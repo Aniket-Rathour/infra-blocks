@@ -7,126 +7,113 @@
 .hero-stage {
   position: sticky;
   top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(14px, 2.4vh, 26px);
   height: 100svh;
   min-height: 600px;
   overflow: hidden;
-  padding: clamp(84px, 11vh, 108px) var(--pad) clamp(14px, 2.4vh, 26px);
+  background: #ffffff;
 }
 
-/* the same two quiet pools of light as the AI section */
-.hero-glow {
+/* the lettering sits behind the scene, so blocks and the hand pass in front of it */
+
+.hero-text {
   position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  pointer-events: none;
+  z-index: 1;
+  top: 50%;
+  left: var(--pad);
+  width: min(62vw, 980px);
+  transform: translateY(-62%);
 }
 
-.hero-glow-a {
-  top: -10%;
-  left: -8vw;
-  width: 40vw;
-  height: 40vw;
-  background: radial-gradient(circle, rgba(17, 18, 20, 0.07), transparent 68%);
+.hero-text .eyebrow {
+  margin-bottom: clamp(6px, 1.4vh, 16px);
 }
 
-.hero-glow-b {
-  right: -6vw;
-  bottom: -10%;
-  width: 36vw;
-  height: 36vw;
-  background: radial-gradient(circle, rgba(17, 18, 20, 0.05), transparent 68%);
-}
-
-/* ---------- headline: big, outlined, see-through ---------- */
-
-.hero-head {
-  position: relative;
-  z-index: 3;
-  margin-bottom: calc(-1 * clamp(36px, 8vw, 118px));
-  pointer-events: none;
-}
-
-.hero-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-}
-
-.hero-top .btn {
-  padding: 9px 18px;
-  font-size: 0.8rem;
-  pointer-events: auto;
-}
-
-.hero-head h1 {
+.hero-text h1 {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
-  font-family: "Anton", "Inter Tight", sans-serif;
-  font-size: clamp(2.2rem, 8.6vw, 9rem);
-  font-weight: 400;
-  line-height: 0.95;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: transparent;
-  -webkit-text-stroke: 1.5px var(--ink);
+  font-weight: 800;
+  line-height: 0.84;
+  letter-spacing: -0.06em;
+  color: var(--ink);
 }
 
-.hero-head h1 i {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 1.04em;
+.h-a {
+  font-size: clamp(5rem, 17vw, 17rem);
+  text-transform: lowercase;
+}
+
+.h-b {
+  margin-top: 0.04em;
+  font-size: clamp(2.2rem, 7.4vw, 7.4rem);
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+}
+
+.hero-foot {
+  position: absolute;
+  z-index: 3;
+  left: var(--pad);
+  bottom: clamp(18px, 3.4vh, 34px);
+  width: min(34ch, 80vw);
+}
+
+.hero-para {
+  max-width: 44ch;
+  font-size: clamp(0.78rem, 0.95vw, 0.92rem);
+  font-weight: 600;
+  line-height: 1.5;
   letter-spacing: -0.01em;
-  text-transform: none;
-  -webkit-text-stroke-width: 1.1px;
+  color: var(--ink);
 }
 
 .hero-cta {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  margin-top: clamp(14px, 2.4vh, 26px);
 }
 
-/* ---------- the window the scene lives in ---------- */
-
-.hero-win {
-  position: relative;
+.hero-side {
+  position: absolute;
+  z-index: 1;
+  top: clamp(90px, 14vh, 130px);
+  right: var(--pad);
   display: flex;
-  flex: 1;
   flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.5);
-  box-shadow:
-    0 0 0 0.5px rgba(20, 24, 30, 0.12),
-    0 40px 100px rgba(20, 24, 34, 0.18),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  align-items: flex-end;
+  font-family: var(--body);
+  font-size: clamp(1.3rem, 2.4vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: var(--ink);
 }
 
-.hero-win .win-bar {
-  padding: 13px 16px;
+.hero-side b {
+  font-weight: 800;
 }
 
-.hero-bar-title {
-  flex: 1;
-  text-align: center;
-  padding-right: 52px;
+.hero-canvas {
+  position: absolute !important;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-/* what the hand is doing, in the title bar */
+/* what the hand is doing */
 .hero-status {
   position: absolute;
-  right: 18px;
+  z-index: 3;
+  right: var(--pad);
+  bottom: clamp(16px, 3vh, 28px);
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   letter-spacing: 0.04em;
 }
 
@@ -144,29 +131,13 @@
   color: var(--muted);
 }
 
-.hero-view {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
-.hero-canvas {
-  position: absolute !important;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.hero-fallback {
-  background: #f4f4f1;
-}
-
 /* ---------- the dock, small and at the foot of the window ---------- */
 
 .dock {
   position: absolute;
+  z-index: 3;
   left: 50%;
-  bottom: 14px;
+  bottom: 18px;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -253,16 +224,25 @@
 }
 
 @media (max-width: 900px) {
-  .hero-stage {
-    min-height: 560px;
+  .hero-text {
+    top: 14%;
+    width: calc(100% - var(--pad) * 2);
+    transform: none;
   }
 
-  .hero-status b {
+  .hero-side {
     display: none;
   }
 
   .hero-status {
-    right: 12px;
+    display: none;
+  }
+
+  .hero-para {
+    display: none;
+  }
+
+  .hero-foot {
+    bottom: 96px;
   }
 }
-

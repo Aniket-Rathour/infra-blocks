@@ -48,71 +48,67 @@ export default function Hero() {
       }}
     >
       <div className="hero-stage">
-        <div className="hero-glow hero-glow-a" aria-hidden="true" />
-        <div className="hero-glow hero-glow-b" aria-hidden="true" />
-
-        <header className="hero-head">
-          <div className="hero-top">
-            <p className="eyebrow">Production-ready code blocks</p>
-            <div className="hero-cta">
-              <button className="btn btn-ink" onClick={() => goBrowse()}>
-                Browse blocks <span aria-hidden="true">↗</span>
-              </button>
-              <button className="btn btn-line" onClick={() => scrollToId("how")}>
-                How it works
-              </button>
-            </div>
-          </div>
+        <div className="hero-text">
+          <p className="eyebrow">Production-ready code blocks</p>
           <h1>
-            <span>Build with blocks</span>
-            <span>
-              that are <i>already built.</i>
-            </span>
+            <span className="h-a">blocks</span>
+            <span className="h-b">already built</span>
           </h1>
-        </header>
+        </div>
 
-        <div className="hero-win mac win">
-          <div className="win-bar">
-            <span className="lights" aria-hidden="true">
-              <i /> <i /> <i />
-            </span>
-            <span className="hero-bar-title">project</span>
-            <span className="hero-status mono" aria-live="polite">
-              <b ref={statusText}>1 block on the table</b>
-              <i ref={statusCount}>4 of 5 placed</i>
-            </span>
+        <div className="hero-foot">
+          <p className="hero-para">
+            Tested, typed code for the parts of every backend you keep
+            rewriting. Pick a block, drop it in, ship. No install step, no lock-in.
+          </p>
+          <div className="hero-cta">
+            <button className="btn btn-ink" onClick={() => goBrowse()}>
+              Browse blocks <span aria-hidden="true">↗</span>
+            </button>
+            <button className="btn btn-line" onClick={() => scrollToId("how")}>
+              How it works
+            </button>
           </div>
+        </div>
 
-          <div className="hero-view">
-            <Boundary fallback={<div className="hero-canvas hero-fallback" aria-hidden="true" />}>
-              <Suspense fallback={<div className="hero-canvas hero-fallback" aria-hidden="true" />}>
-                <HeroScene progress={progress} hoverRef={hover} active={inView} />
-              </Suspense>
-            </Boundary>
+        <p className="hero-side mono" aria-hidden="true">
+          <span>drop</span>
+          <span>it</span>
+          <b>IN</b>
+        </p>
 
-            <div className="dock mac" role="group" aria-label="Block types">
-              {DOCK.map((d, i) => (
-                <button
-                  key={d.name}
-                  className="dock-item"
-                  onMouseEnter={() => (hover.current = i)}
-                  onMouseLeave={() => (hover.current = -1)}
-                  onFocus={() => (hover.current = i)}
-                  onBlur={() => (hover.current = -1)}
-                  onClick={() => goBrowse("")}
-                  aria-label={d.name + ": " + d.note}
-                >
-                  <span className="dock-tip mac">
-                    <b>{d.name}</b>
-                    <small>{d.note}</small>
-                  </span>
-                  <span className="dock-icon" style={{ "--t": d.tint }}>
-                    <i />
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+        <Boundary fallback={<div className="hero-canvas" aria-hidden="true" />}>
+          <Suspense fallback={<div className="hero-canvas" aria-hidden="true" />}>
+            <HeroScene progress={progress} hoverRef={hover} active={inView} />
+          </Suspense>
+        </Boundary>
+
+        <p className="hero-status mono" aria-live="polite">
+          <b ref={statusText}>1 block on the table</b>
+          <i ref={statusCount}>4 of 5 placed</i>
+        </p>
+
+        <div className="dock mac" role="group" aria-label="Block types">
+          {DOCK.map((d, i) => (
+            <button
+              key={d.name}
+              className="dock-item"
+              onMouseEnter={() => (hover.current = i)}
+              onMouseLeave={() => (hover.current = -1)}
+              onFocus={() => (hover.current = i)}
+              onBlur={() => (hover.current = -1)}
+              onClick={() => goBrowse("")}
+              aria-label={d.name + ": " + d.note}
+            >
+              <span className="dock-tip mac">
+                <b>{d.name}</b>
+                <small>{d.note}</small>
+              </span>
+              <span className="dock-icon" style={{ "--t": d.tint }}>
+                <i />
+              </span>
+            </button>
+          ))}
         </div>
       </div>
     </section>

@@ -25,11 +25,58 @@ const SPARE = [
   { name: "JWT", kind: "white", tint: "#b4ebe1", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
 ];
 
+// Light maple: long soft grain with a few darker rings, drawn once.
+function useWood() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#ead8b4";
+    ctx.fillRect(0, 0, 512, 512);
+    let s = 11;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 160; i++) {
+      const y = r() * 512;
+      ctx.strokeStyle = "rgba(150,108,60," + (0.04 + r() * 0.12) + ")";
+      ctx.lineWidth = 0.6 + r() * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= 512; x += 64) ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * (3 + r() * 5));
+      ctx.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, []);
+}
+
+// Brushed metal: fine streaks that break up the reflection.
+function useBrushed() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#4a4a4a";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      const v = 60 + Math.random() * 70;
+      ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 30 + Math.random() * 90, 1);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  }, []);
+}
+
 function BlockBody({ style }) {
+  const wood = useWood();
+  const brushed = useBrushed();
   if (style.kind === "metal")
-    return <meshPhysicalMaterial color="#e3e6ea" metalness={1} roughness={0.16} clearcoat={0.4} envMapIntensity={1.7} />;
+    return <meshPhysicalMaterial color="#dfe3e8" metalness={1} roughness={0.5} roughnessMap={brushed} bumpMap={brushed} bumpScale={0.15} envMapIntensity={1.9} />;
   if (style.kind === "wood")
-    return <meshStandardMaterial color="#e6cfa6" roughness={0.62} envMapIntensity={0.5} />;
+    return <meshPhysicalMaterial map={wood} roughness={0.55} clearcoat={0.25} clearcoatRoughness={0.4} envMapIntensity={0.6} />;
   if (style.kind === "white")
     return <meshPhysicalMaterial color="#fbfbf9" roughness={0.32} clearcoat={0.8} clearcoatRoughness={0.2} />;
   return (
@@ -145,51 +192,31 @@ function BlockMesh({ index, name, style, setRef }) {
   );
 }
 
-// Pale marble: soft clouds and fine grey veins, polished enough to reflect.
-function Table() {
+// The floor is clear: it only catches shadows, with a huge tilted word lying on it
+// like the poster this page borrows from. The page behind shows through.
+function Floor({ x, z }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = "#f3f3f1";
-      ctx.fillRect(0, 0, w, h);
-      let seed = 7;
-      const rnd = () => {
-        seed = (seed * 16807) % 2147483647;
-        return seed / 2147483647;
-      };
-      for (let i = 0; i < 40; i++) {
-        const g = ctx.createRadialGradient(rnd() * w, rnd() * h, 10, rnd() * w, rnd() * h, 260 + rnd() * 380);
-        g.addColorStop(0, "rgba(206,212,224," + (0.1 + rnd() * 0.16) + ")");
-        g.addColorStop(1, "rgba(206,212,224,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
-      ctx.filter = "blur(1.1px)";
-      for (let i = 0; i < 26; i++) {
-        let x = rnd() * w;
-        let y = rnd() * h;
-        const a = 0.05 + rnd() * 0.2;
-        ctx.strokeStyle = "rgba(96,104,122," + a + ")";
-        ctx.lineWidth = 0.6 + rnd() * 2.4;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        for (let k = 0; k < 6; k++) {
-          const nx = x + (rnd() - 0.5) * 420;
-          const ny = y + (rnd() - 0.2) * 320;
-          ctx.bezierCurveTo(x + (rnd() - 0.5) * 220, y + (rnd() - 0.5) * 220, nx + (rnd() - 0.5) * 160, ny + (rnd() - 0.5) * 160, nx, ny);
-          x = nx;
-          y = ny;
-        }
-        ctx.stroke();
-      }
-      ctx.filter = "none";
+      ctx.fillStyle = "#101113";
+      ctx.font = "400 900px Anton, Impact, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SHIP", w / 2, h / 2 + 40);
     },
     [],
   );
-  const tex = useCanvasTexture(2048, 2048, draw);
+  const tex = useCanvasTexture(2048, 1024, draw);
   return (
-    <RoundedBox args={[80, 0.6, 90]} radius={0.14} smoothness={4} position={[0, -0.3, -6]} receiveShadow>
-      <meshPhysicalMaterial map={tex} roughness={0.3} clearcoat={0.7} clearcoatRoughness={0.18} envMapIntensity={0.9} />
-    </RoundedBox>
+    <group>
+      <mesh position={[x, 0.004, z + 2.6]} rotation={[-Math.PI / 2, 0, 0.3]}>
+        <planeGeometry args={[8.4, 4.2]} />
+        <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.012, -6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[80, 90]} />
+        <shadowMaterial transparent opacity={0.26} depthWrite={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -197,14 +224,16 @@ function Table() {
 function Plate({ x, z }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.strokeStyle = "rgba(17,18,20,0.7)";
-      ctx.lineWidth = 6;
-      ctx.setLineDash([24, 16]);
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
       ctx.beginPath();
       ctx.roundRect(36, 30, w - 72, h - 100, 40);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(17,18,20,0.55)";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([24, 16]);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(17,18,20,0.75)";
+      ctx.fillStyle = "rgba(17,18,20,0.8)";
       ctx.font = "500 36px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -214,9 +243,9 @@ function Plate({ x, z }) {
   );
   const tex = useCanvasTexture(1024, 512, draw);
   return (
-    <mesh position={[x, 0.006, z + 0.25]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[4.4, 2.2]} />
-      <meshStandardMaterial map={tex} transparent roughness={0.9} polygonOffset polygonOffsetFactor={-1} />
+    <mesh position={[x, 0.02, z + 0.25]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[4.9, 2.45]} />
+      <meshStandardMaterial map={tex} transparent roughness={0.9} polygonOffset polygonOffsetFactor={-2} />
     </mesh>
   );
 }
@@ -249,9 +278,9 @@ function Skin({ bump }) {
   return (
     <meshPhysicalMaterial
       color={SKIN}
-      roughness={0.55}
+      roughness={0.5}
       bumpMap={bump}
-      bumpScale={0.9}
+      bumpScale={1.4}
       sheen={0.7}
       sheenColor="#ffd8c2"
       sheenRoughness={0.55}
@@ -424,7 +453,7 @@ function Scene({ progress, hoverRef }) {
 
   return (
     <>
-      <Table />
+      <Floor x={layout.project.x + 0.3} z={layout.project.z} />
       <Plate x={layout.project.x} z={layout.project.z} />
       {BLOCK_NAMES.map((name, i) => (
         <BlockMesh key={name} index={i} name={name} style={BLOCKS[i]} setRef={(el) => (blockRefs.current[i] = el)} />
@@ -447,9 +476,9 @@ export default function HeroScene({ progress, hoverRef, active = true }) {
       dpr={[1, 1.75]}
       frameloop={active ? "always" : "never"}
       camera={{ fov: 34, position: [0, 8.4, 9.8], near: 0.5, far: 60 }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
     >
-      <color attach="background" args={[BG]} />
       <hemisphereLight args={["#ffffff", "#c9ced4", 0.5]} />
       <directionalLight
         position={[-6, 10, 7]}
