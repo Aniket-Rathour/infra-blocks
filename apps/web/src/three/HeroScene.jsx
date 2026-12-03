@@ -99,14 +99,14 @@ function BlockMesh({ index, name, style, setRef }) {
           ior={1.45}
           roughness={0.05}
           attenuationColor={style.tint}
-          attenuationDistance={1.5}
+          attenuationDistance={1.05}
           clearcoat={1}
           clearcoatRoughness={0.03}
           envMapIntensity={1.6}
           iridescence={0.35}
           specularIntensity={1}
         />
-        <Edges threshold={20} color="#6f7684" lineWidth={1.2} />
+        <Edges threshold={20} color="#566073" lineWidth={1.3} />
       </RoundedBox>
       {/* the glowing core */}
       <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
@@ -424,10 +424,10 @@ export default function HeroScene({ progress, hoverRef, active = true }) {
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
       <color attach="background" args={[BG]} />
-      <hemisphereLight args={["#ffffff", "#c9ced4", 0.6]} />
+      <hemisphereLight args={["#ffffff", "#c9ced4", 0.5]} />
       <directionalLight
         position={[-6, 10, 7]}
-        intensity={2.6}
+        intensity={3.1}
         color="#ffffff"
         castShadow
         shadow-mapSize={[2048, 2048]}

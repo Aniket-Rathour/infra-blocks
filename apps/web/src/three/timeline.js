@@ -34,12 +34,12 @@ export function layoutFor(aspect) {
   }
   const t = (aspect - 1.0) / 0.75; // 0 at a squarish window, 1 at a wide one
   return {
-    home: { x: -2.7, z: 1.0 },
-    project: { x: 2.1, z: 0.3 },
-    zoom: Math.max(0.62, Math.min(1, aspect / 1.6)) * mix(0.86, 0.98, t),
+    home: { x: -0.9, z: 1.1 },
+    project: { x: 2.0, z: 0.3 },
+    zoom: Math.max(0.62, Math.min(1, aspect / 1.6)) * mix(0.88, 1.04, t),
     lookZ: 0.5,
-    shiftX: mix(0.05, 0.16, t),
-    shiftY: mix(0.2, 0.09, t),
+    shiftX: mix(0.05, 0.13, t),
+    shiftY: mix(0.2, 0.12, t),
   };
 }
 

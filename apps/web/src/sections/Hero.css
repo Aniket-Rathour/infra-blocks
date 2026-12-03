@@ -84,14 +84,14 @@
 .hero-statue {
   position: absolute;
   left: -5vw;
-  top: 4vh;
+  top: -1vh;
   bottom: -2vh;
-  width: min(62vw, 880px);
+  width: min(54vw, 800px);
   margin: 0;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 20%, #000 78%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 44%, rgba(0, 0, 0, 0.32) 72%, transparent 100%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 20%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 44%, rgba(0, 0, 0, 0.32) 72%, transparent 100%);
   mask-composite: intersect;
 }
 
@@ -184,6 +184,7 @@
 }
 
 .hero-sub {
+  text-shadow: 0 0 14px rgba(244, 244, 241, 0.95), 0 0 4px rgba(244, 244, 241, 0.9);
   max-width: 40ch;
   margin-top: 18px;
   font-size: 1rem;
@@ -232,14 +233,15 @@
 }
 
 .fl-2 {
-  right: 34%;
-  top: 20%;
+  right: 36%;
+  top: 19%;
   animation-delay: -2s;
 }
 
 .fl-3 {
-  right: 4%;
-  top: 45%;
+  right: 5%;
+  top: auto;
+  bottom: 22%;
   animation-delay: -4s;
 }
 
