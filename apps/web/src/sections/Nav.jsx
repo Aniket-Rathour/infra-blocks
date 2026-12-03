@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useRaf } from "../lib/dom.js";
+import { pinProgress } from "../lib/scroll.js";
 import { goBrowse, goHome } from "../lib/route.js";
 import { scrollToId } from "../lib/scroll.js";
 import "./Nav.css";
@@ -9,8 +12,14 @@ export default function Nav({ page }) {
     if (page === "browse") goHome(id);
     else scrollToId(id);
   };
+  const [dark, setDark] = useState(false);
+  useRaf(() => {
+    const f = document.getElementById("footer");
+    const d = !!f && (f.getBoundingClientRect().bottom < 60 || pinProgress(f) > 0.38);
+    setDark((v) => (v === d ? v : d));
+  });
   return (
-    <header className="nav mac">
+    <header className={"nav mac" + (dark ? " nav-dark" : "")}>
       <a className="nav-brand" href="#top" onClick={go("top")} aria-label="infra-blocks home">
         <span className="brand-mark" aria-hidden="true">
           <i /> <i /> <i /> <i />

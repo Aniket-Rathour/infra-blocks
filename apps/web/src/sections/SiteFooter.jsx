@@ -1,9 +1,8 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { enterProgress } from "../lib/scroll.js";
 import { goBrowse } from "../lib/route.js";
 import { scrollToId } from "../lib/scroll.js";
-import { useRaf, useReveal } from "../lib/dom.js";
-import BlockWall from "./BlockWall.jsx";
+import { useInView, useRaf, useReveal } from "../lib/dom.js";
 import "./SiteFooter.css";
 
 const COLUMNS = [
@@ -12,13 +11,116 @@ const COLUMNS = [
   { title: "For AI", links: ["Claude plugin · soon", "VS Code · soon", "Command line · soon"], go: "ai" },
 ];
 
+// Stage i lasts durations[i] ms, then the loop restarts.
+function useStages(durations, run, restartAfter = 2800) {
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (!run) {
+      setStage(0);
+      return;
+    }
+    let k = 0;
+    let t;
+    const go = () => {
+      setStage(k);
+      const d = durations[k];
+      k++;
+      if (k >= durations.length) {
+        k = 0;
+        t = setTimeout(go, d + restartAfter);
+      } else t = setTimeout(go, d);
+    };
+    go();
+    return () => clearTimeout(t);
+  }, [durations, run, restartAfter]);
+  return stage;
+}
+
+// The project as it grows: each command adds a file to the tree.
+const TREE = [
+  { depth: 0, name: "my-project/" },
+  { depth: 1, name: "src/" },
+  { depth: 2, name: "auth/" },
+  { depth: 3, name: "password.go", add: 1, tint: "#b9cdff" },
+  { depth: 2, name: "security/" },
+  { depth: 3, name: "csrf.go", add: 2, tint: "#d3c4ff" },
+  { depth: 2, name: "reliability/" },
+  { depth: 3, name: "retry.ts", add: 3, tint: "#ffd9a3" },
+  { depth: 2, name: "observability/" },
+  { depth: 3, name: "redact.go", add: 4, tint: "#b4ebe1" },
+  { depth: 1, name: "main.go" },
+];
+
+const COMMANDS = [
+  ["infra add password-hashing", "wrote src/auth/password.go"],
+  ["infra add csrf-protection", "wrote src/security/csrf.go"],
+  ["infra add retry-backoff", "wrote src/reliability/retry.ts"],
+  ["infra add log-redaction", "wrote src/observability/redact.go"],
+];
+
+const POINTS = [
+  { t: "Open source", d: "The whole library, and this site, live on GitHub. Read it, fork it, send a fix.", href: "https://github.com/Aniket-Rathour/infra-blocks", cta: "GitHub" },
+  { t: "On the roadmap", d: "A Claude plugin, a VS Code extension and a command line tool, so blocks come to you." },
+  { t: "Tested before it lands", d: "Every block ships with tests that run on their own. Suggest one, or send your own." },
+];
+
+const START_STAGES = [900, 1500, 1500, 1500, 1500];
+
+function StartWindow({ run }) {
+  const stage = useStages(START_STAGES, run);
+  return (
+    <div className="start-win">
+      <div className="start-bar">
+        <span className="lights" aria-hidden="true">
+          <i /> <i /> <i />
+        </span>
+        <span className="start-title mono">my-project</span>
+      </div>
+      <div className="start-body">
+        <div className="start-tree mono" aria-label="Project files">
+          <div className="start-h">EXPLORER</div>
+          {TREE.map((n) => {
+            const on = n.add && stage >= n.add;
+            return (
+              <div
+                key={n.name}
+                className={"tn" + (n.add ? (on ? " on" : " off") : "")}
+                style={{ paddingLeft: n.depth * 16 + "px" }}
+              >
+                {n.add ? <i style={{ background: n.tint }} /> : null}
+                {n.name}
+                {on && <small>added</small>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="start-term mono" aria-label="Terminal">
+          <div className="start-h">TERMINAL</div>
+          {COMMANDS.map(([cmd, out], i) =>
+            stage > i ? (
+              <div key={cmd} className="ln2">
+                <div className="c">$ {cmd}</div>
+                <div className="o">✓ {out}</div>
+              </div>
+            ) : null,
+          )}
+          {stage >= 4 && <div className="done">4 blocks added · tests passing</div>}
+          <i className="caret2" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // The footer proper. It sits below the particle scene, on its own, so nothing
 // ever lands on top of the graphic.
 export default function SiteFooter() {
-  const wall = useReveal(0.3);
   const top = useReveal(0.2);
   const cols = useRef(null);
   const poster = useRef(null);
+  const [startView, startIn] = useInView("-60px");
+  const startHead = useReveal();
+  const startStage = useReveal(0.1);
   const word = useRef(null);
   const statue = useRef(null);
   const mist = useRef(null);
@@ -73,6 +175,44 @@ export default function SiteFooter() {
         <p className="poster-credit mono">Winged Victory of Samothrace · Louvre · photo Wilfredor, CC0</p>
       </section>
 
+      <section className="start" id="start" ref={startView}>
+        <div className="start-inner">
+          <header className="start-head reveal" ref={startHead}>
+            <div>
+              <p className="eyebrow">( 05 ) Start</p>
+              <h2>
+                Your next project,
+                <br />
+                <i>already half built.</i>
+              </h2>
+            </div>
+            <p className="start-lede">
+              Pick the blocks you need and add them in one command each. Spend
+              your time on the part that is yours.
+            </p>
+          </header>
+
+          <div className="start-stage reveal" ref={startStage} style={{ "--d": ".1s" }}>
+            <StartWindow run={startIn} />
+          </div>
+
+          <div className="start-points">
+            {POINTS.map((p, i) => (
+              <div key={p.t}>
+                <span className="mono">{String(i + 1).padStart(2, "0")}</span>
+                <h3>{p.t}</h3>
+                <p>{p.d}</p>
+                {p.href && (
+                  <a className="mono" href={p.href} target="_blank" rel="noreferrer">
+                    {p.cta} ↗
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <div className="sf-inner">
         <div className="sf-top reveal" ref={top}>
           <nav className="sf-cols" ref={cols} aria-label="Footer">
@@ -102,10 +242,6 @@ export default function SiteFooter() {
               </div>
             ))}
           </nav>
-        </div>
-
-        <div className="sf-wall reveal" ref={wall}>
-          <BlockWall />
         </div>
 
         <div className="sf-base mono">

@@ -103,3 +103,27 @@
     display: none;
   }
 }
+
+.nav-dark {
+  background: rgba(22, 23, 26, 0.6);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f4f4f1;
+}
+
+.nav-dark .nav-links a {
+  color: #b3b6bb;
+}
+
+.nav-dark .nav-links a:hover,
+.nav-dark .nav-gh {
+  color: #fff;
+}
+
+.nav-dark .brand-mark i {
+  background: #f4f4f1;
+}
+
+.nav-dark .nav-cta {
+  background: #f4f4f1;
+  color: var(--ink);
+}

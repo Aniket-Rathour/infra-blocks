@@ -18,28 +18,28 @@ const MOVER = 2; // RATE LIMIT is the block that gets carried
 // Where things sit for a given screen shape.
 const mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
 
-// Where things sit for a given window shape. The table slides toward the lower
-// right on wide windows, and drops lower and smaller as the window narrows, so
-// it always fills the bottom and never crowds the headline.
+// The scene lives in a window, so this is about the window's shape: a narrow
+// window gets a tight layout, a wide one spreads the block and the project
+// apart so the hand has room to travel.
 export function layoutFor(aspect) {
-  if (aspect < 0.9) {
+  if (aspect < 1.1) {
     return {
-      home: { x: -1.6, z: 2.3 },
-      project: { x: 0.2, z: -1.0 },
+      home: { x: -1.5, z: 2.2 },
+      project: { x: 0.1, z: -1.0 },
       zoom: Math.max(0.5, Math.min(1, aspect * 1.02)),
       lookZ: 0.4,
       shiftX: 0,
-      shiftY: 0.2,
+      shiftY: 0.03,
     };
   }
-  const t = (aspect - 1.0) / 0.75; // 0 at a squarish window, 1 at a wide one
+  const t = (aspect - 1.1) / 1.3; // 0 at a squarish window, 1 at a very wide one
   return {
-    home: { x: -0.9, z: 1.1 },
-    project: { x: 2.0, z: 0.3 },
-    zoom: Math.max(0.62, Math.min(1, aspect / 1.6)) * mix(0.88, 1.04, t),
+    home: { x: mix(-2.0, -4.1, t), z: mix(1.6, 1.0, t) },
+    project: { x: mix(1.2, 3.5, t), z: 0.3 },
+    zoom: mix(0.86, 1.62, t),
     lookZ: 0.5,
-    shiftX: mix(0.05, 0.13, t),
-    shiftY: mix(0.2, 0.12, t),
+    shiftX: 0,
+    shiftY: mix(0.03, 0.05, t),
   };
 }
 
