@@ -1478,3 +1478,84 @@ button.stat:hover {
   flex-direction: column;
   gap: 18px;
 }
+
+/* a small bar that follows you once the header is gone */
+.bp-dock {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 20px;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translate(-50%, -14px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease), transform 0.5s var(--ease);
+}
+
+.bp-dock.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.bp-dock b {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bp-dock-langs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(17, 18, 20, 0.07);
+}
+
+.bp-dock-langs button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 0.78rem;
+  color: #55585d;
+}
+
+.bp-dock-langs button.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.bp-dock-n {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(190, 205, 255, 0.55);
+  font-size: 0.68rem;
+}
+
+.bp-dock-copy {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 700px) {
+  .bp-dock b {
+    display: none;
+  }
+
+  .bp-dock {
+    padding-left: 8px;
+  }
+}

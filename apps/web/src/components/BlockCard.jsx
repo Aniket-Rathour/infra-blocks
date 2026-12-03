@@ -13,9 +13,20 @@ export default function BlockCard({ block, lang, index = 0 }) {
   const v = variantOf(block, l);
 
   const onMove = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", e.clientX - r.left + "px");
-    e.currentTarget.style.setProperty("--my", e.clientY - r.top + "px");
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    el.style.setProperty("--mx", x + "px");
+    el.style.setProperty("--my", y + "px");
+    if (e.pointerType === "touch") return;
+    // lean toward the pointer, just a little
+    el.style.setProperty("--ry", ((x / r.width - 0.5) * 5).toFixed(2) + "deg");
+    el.style.setProperty("--rx", ((0.5 - y / r.height) * 4).toFixed(2) + "deg");
+  };
+  const onLeave = (e) => {
+    e.currentTarget.style.setProperty("--ry", "0deg");
+    e.currentTarget.style.setProperty("--rx", "0deg");
   };
 
   return (
@@ -23,6 +34,7 @@ export default function BlockCard({ block, lang, index = 0 }) {
       className="bc"
       style={{ "--i": index % 12 }}
       onPointerMove={onMove}
+      onPointerLeave={onLeave}
       onClick={(e) => {
         if (e.target.closest("button, a")) return;
         goBlock(block.id, l);

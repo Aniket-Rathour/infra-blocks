@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { codeFor, variantOf } from "../data/blocks.js";
 import Customizer from "../components/Customizer.jsx";
 import Page, { CodePanel, Command, SaveButton } from "../components/Page.jsx";
@@ -56,6 +57,16 @@ export default function BlockPage({ id, query = {} }) {
     b?.languages.includes(query.lang) ? query.lang : b?.languages.includes(remembered) ? remembered : first,
   );
   const [values, setValues] = useState(() => parseOpts(query.o));
+  const head = useRef(null);
+  const [stuck, setStuck] = useState(false);
+  const [dockLabel, flashDock] = useFlash("Copy", "Copied ✓");
+  useEffect(() => {
+    const el = head.current;
+    if (!el || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: "-90px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [b?.id]);
   const curLang = b?.languages.includes(lang) ? lang : first;
 
   // keep the address bar shareable without a history entry per click
@@ -105,7 +116,7 @@ export default function BlockPage({ id, query = {} }) {
         / <b>{b.title}</b>
       </nav>
 
-      <header className="bp-head">
+      <header className="bp-head" ref={head}>
         <div>
           <p className="eyebrow">
             {b.category} · {b.languages.length} languages
@@ -272,6 +283,34 @@ export default function BlockPage({ id, query = {} }) {
           ))}
         </div>
       </section>
+
+      {createPortal(
+        <div className={"bp-dock mac" + (stuck ? " on" : "")} aria-hidden={!stuck}>
+          <b>{b.title}</b>
+          <div className="bp-dock-langs" role="group" aria-label="Language">
+            {b.languages.map((l) => (
+              <button key={l} tabIndex={stuck ? 0 : -1} className={l === curLang ? "on" : ""} onClick={() => onChange(null, null, l)}>
+                {l}
+              </button>
+            ))}
+          </div>
+          {changed > 0 && <span className="mono bp-dock-n">⚙ {changed}</span>}
+          <button
+            className="bp-dock-copy"
+            tabIndex={stuck ? 0 : -1}
+            onClick={async () => {
+              if (await copyText(result.code)) {
+                flashDock();
+                actions.countCopy();
+                toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
+              }
+            }}
+          >
+            {dockLabel}
+          </button>
+        </div>,
+        document.body,
+      )}
 
       <nav className="pager" aria-label="Other blocks">
         <button onClick={() => goBlock(prev.id)}>
