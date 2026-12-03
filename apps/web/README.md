@@ -18,8 +18,8 @@ All routes are hash routes, so the site works on any static host. Every inner pa
 | Route | Page |
 | --- | --- |
 | `#/` | Landing page |
-| `#/browse` | Every block, with search, category and language filters, sorting, and a grid or list view. Filters stay in the URL. |
-| `#/blocks/:id` | One block: source, usage and tests in tabs, notes, install command, copy, download, save, share, related blocks. |
+| `#/browse` | Every block, with a filter sidebar (search, category, language, customizable, saved, sort) and a card or list view. Filters stay in the URL. |
+| `#/blocks/:id` | One block: pick a language, flip the admin's toggles and choices and watch the code change, copy a matching install command, share the exact setup by link. |
 | `#/saved` | Starred blocks, with one command to add them all and a download of the lot. |
 | `#/docs/:page` | Introduction, quick start, anatomy of a block, CLI, Claude plugin, VS Code, writing a block, FAQ. |
 | `#/tools/:id` | Claude plugin, VS Code and CLI, each with its live demo, progress and a waitlist. |
@@ -28,7 +28,13 @@ All routes are hash routes, so the site works on any static host. Every inner pa
 | `#/submit` | Propose a block, with validation and a list of your submissions. |
 | `#/about` | Why the library exists. |
 | `#/login`, `#/signup`, `#/account` | Sign in (email or GitHub, simulated) and an account page. |
+| `#/aniket/admin` (typed in, never linked) | The workshop: every block (drafts too), inbox of submissions, export, import and reset. |
+| `#/aniket/admin/new`, `#/aniket/admin/edit/:id` | The block editor: details, code per language, options with a live diff, a visitor preview, and version history. |
 | anything else | A 404 page. |
+
+## Blocks, languages and options
+
+A block has one main version of its code per language and any number of options (toggles or choices). An option does not store code; it stores a *patch* (which lines to drop and which to add), so editing the main code later keeps the options attached. The engine is `src/lib/patch.js`, the admin checks are in `src/lib/admin.js`, and `src/data/blocks.js` holds the seed library. The library lives in localStorage today (`catalog` in `src/lib/store.js`); every record is plain JSON, ready for a database table.
 
 Press ⌘K (Ctrl K) or `/` anywhere to search blocks, docs and pages.
 

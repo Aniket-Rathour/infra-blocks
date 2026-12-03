@@ -1,10 +1,23 @@
-// Sample blocks for the site. Short, real, and typed. The real library will
-// come from packages/registry later; until then this file is the catalogue.
+import { after, append, rep, resolveCode } from "../lib/patch.js";
 
-const L = (...lines) => lines.join("\n");
+// The catalogue. Short, real, and typed. The real library will come from
+// packages/registry and a database later; until then this file is the seed,
+// and anything an admin changes is kept in the browser (see lib/store.js).
+//
+// A block has one variant per language, and any number of options. Options are
+// toggles or selects; each choice carries a patch (see lib/patch.js) that is
+// laid over the base code of the language the visitor picked.
 
+// ---- tiny writing helpers: code goes in as plain blocks of text ----
+
+const C = (s) => s.raw[0].replace(/^\n/, "").replace(/\n$/, "");
+// Go is written with 4 spaces here and stored with tabs, like gofmt
+const GO = (s) => C(s).replace(/^( {4})+/gm, (m) => "\t".repeat(m.length / 4));
+const V = (filename, code, usage, tests) => ({ filename, code, usage, tests });
+
+export const LANGUAGES = ["Go", "TypeScript", "Python", "Rust", "Java", "Ruby", "PHP", "C#", "Kotlin", "Swift"];
 export const categories = ["All", "Auth", "Security", "Reliability", "Observability"];
-export const languages = ["All", "Go", "TypeScript"];
+export const languages = ["All", "Go", "TypeScript", "Python"];
 
 export const categoryNotes = {
   Auth: "Hashing, tokens and sessions, done the boring, correct way.",
@@ -13,554 +26,1512 @@ export const categoryNotes = {
   Observability: "Logs and IDs that help you instead of leaking secrets.",
 };
 
-export const blocks = [
+const toggle = (id, label, help, patches) => ({
+  id,
+  label,
+  help,
+  type: "toggle",
+  default: "off",
+  choices: [
+    { id: "off", label: "Off" },
+    { id: "on", label: "On" },
+  ],
+  patches,
+});
+
+const select = (id, label, help, choices, def, patches) => ({ id, label, help, type: "select", default: def, choices, patches });
+
+// ---------------------------------------------------------------- 1. password hashing
+
+const pwGo = V(
+  "password.go",
+  GO`
+// Cost profile: OWASP minimum for interactive logins.
+const (
+    timeCost  = 2
+    memoryKiB = 19 * 1024
+    threads   = 1
+)
+
+func Hash(pw string) (string, error) {
+    salt := make([]byte, 16)
+    if _, err := rand.Read(salt); err != nil {
+        return "", err
+    }
+    key := argon2.IDKey([]byte(pw), salt, timeCost, memoryKiB, threads, 32)
+    return encode(timeCost, memoryKiB, threads, salt, key), nil
+}`,
+  GO`
+hash, err := password.Hash("correct horse battery staple")
+ok, rehash := password.Verify(input, hash)
+if ok && rehash {
+    // cost settings changed since this hash was made: store a fresh one
+    saveHash(user, mustHash(input))
+}`,
+  GO`
+func TestHashVerify(t *testing.T) {
+    hash, _ := Hash("secret")
+    if ok, _ := Verify("secret", hash); !ok {
+        t.Fatal("expected match")
+    }
+    if ok, _ := Verify("wrong", hash); ok {
+        t.Fatal("expected mismatch")
+    }
+}`,
+);
+
+const pwTs = V(
+  "password.ts",
+  C`
+import { randomBytes, scrypt as scryptCb } from "node:crypto";
+import { promisify } from "node:util";
+
+const scrypt = promisify(scryptCb);
+
+// Cost profile: interactive logins.
+const COST = { N: 2 ** 14, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
+export async function hash(pw: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = (await scrypt(pw, salt, 32, COST)) as Buffer;
+  return ["scrypt", COST.N, COST.r, COST.p, salt.toString("base64"), key.toString("base64")].join("$");
+}`,
+  C`
+const stored = await hash("correct horse battery staple");
+const ok = await verify(input, stored); // constant-time compare`,
+  C`
+test("verifies the right password only", async () => {
+  const stored = await hash("secret");
+  expect(await verify("secret", stored)).toBe(true);
+  expect(await verify("wrong", stored)).toBe(false);
+});`,
+);
+
+const pwPy = V(
+  "password.py",
+  C`
+import base64
+import hashlib
+import os
+
+# Cost profile: interactive logins.
+N, R, P = 2**14, 8, 1
+
+
+def hash_password(pw: str) -> str:
+    salt = os.urandom(16)
+    key = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)
+    return "$".join(["scrypt", str(N), str(R), str(P), b64(salt), b64(key)])
+
+
+def b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode()`,
+  C`
+stored = hash_password("correct horse battery staple")
+assert verify_password(attempt, stored)  # constant-time compare`,
+  C`
+def test_verifies_the_right_password_only():
+    stored = hash_password("secret")
+    assert verify_password("secret", stored)
+    assert not verify_password("wrong", stored)`,
+);
+
+// ---------------------------------------------------------------- 2. jwt
+
+const jwtTs = V(
+  "jwt.ts",
+  C`
+export async function sign(payload: object, key: CryptoKey, ttlSec = 900) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = { ...payload, iat: now, exp: now + ttlSec };
+  const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const data = head + "." + b64url(JSON.stringify(body));
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return data + "." + b64url(sig);
+}`,
+  C`
+const key = await importKey(process.env.JWT_SECRET!);
+
+const token = await sign({ sub: user.id }, key, 15 * 60);
+const claims = await verify(token, key); // throws if expired or forged`,
+  C`
+test("rejects alg none", async () => {
+  const forged = unsignedToken({ sub: "admin" });
+  await expect(verify(forged, key)).rejects.toThrow("bad algorithm");
+});`,
+);
+
+const jwtGo = V(
+  "jwt.go",
+  GO`
+func Sign(claims map[string]any, key []byte, ttl time.Duration) (string, error) {
+    now := time.Now().Unix()
+    claims["iat"], claims["exp"] = now, now+int64(ttl.Seconds())
+    body, err := json.Marshal(claims)
+    if err != nil {
+        return "", err
+    }
+    head := b64([]byte("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"))
+    data := head + "." + b64(body)
+    mac := hmac.New(sha256.New, key)
+    mac.Write([]byte(data))
+    return data + "." + b64(mac.Sum(nil)), nil
+}`,
+  GO`
+token, _ := jwt.Sign(map[string]any{"sub": user.ID}, key, 15*time.Minute)
+claims, err := jwt.Verify(token, key) // error if expired or forged`,
+  GO`
+func TestRejectsAlgNone(t *testing.T) {
+    forged := unsignedToken(map[string]any{"sub": "admin"})
+    if _, err := Verify(forged, key); err == nil {
+        t.Fatal("accepted alg none")
+    }
+}`,
+);
+
+const jwtPy = V(
+  "jwt_tokens.py",
+  C`
+def sign(payload: dict, key: bytes, ttl: int = 900) -> str:
+    now = int(time.time())
+    body = {**payload, "iat": now, "exp": now + ttl}
+    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    data = head + "." + b64(json.dumps(body).encode())
+    sig = hmac.new(key, data.encode(), hashlib.sha256).digest()
+    return data + "." + b64(sig)`,
+  C`
+token = sign({"sub": user.id}, KEY, ttl=15 * 60)
+claims = verify(token, KEY)  # raises if expired or forged`,
+  C`
+def test_rejects_alg_none():
+    forged = unsigned_token({"sub": "admin"})
+    with pytest.raises(ValueError):
+        verify(forged, KEY)`,
+);
+
+// ---------------------------------------------------------------- 3. csrf
+
+const csrfGo = V(
+  "csrf.go",
+  GO`
+func (g *Guard) Protect(next http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        if safeMethod(r.Method) {
+            next.ServeHTTP(w, r)
+            return
+        }
+        sessionID, viaCookie := g.cfg.Session(r)
+        if viaCookie && (sessionID == "" || !g.valid(r, sessionID)) {
+            forbidden(w)
+            return
+        }
+        next.ServeHTTP(w, r)
+    })
+}`,
+  GO`
+guard := csrf.New(csrf.Config{
+    Key:     []byte(os.Getenv("CSRF_KEY")),
+    Session: sessionFromCookie,
+})
+
+http.ListenAndServe(":8080", guard.Protect(mux))`,
+  GO`
+func TestRejectsMissingToken(t *testing.T) {
+    req := httptest.NewRequest("POST", "/transfer", nil)
+    req.AddCookie(&http.Cookie{Name: "sid", Value: "abc"})
+    rec := httptest.NewRecorder()
+    guard.Protect(ok).ServeHTTP(rec, req)
+    if rec.Code != 403 {
+        t.Fatalf("got %d, want 403", rec.Code)
+    }
+}`,
+);
+
+const csrfTs = V(
+  "csrf.ts",
+  C`
+export function csrf(secret: string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (["GET", "HEAD", "OPTIONS", "TRACE"].includes(req.method)) return next();
+    const sid = req.cookies?.sid;
+    if (!sid) return next(); // not cookie-driven: bearer requests are skipped
+    const sent = req.get("x-csrf-token") ?? "";
+    if (!safeEqual(sent, sign(secret, sid))) return res.status(403).end();
+    next();
+  };
+}`,
+  C`
+app.use(cookieParser());
+app.use(csrf(process.env.CSRF_KEY!));`,
+  C`
+test("rejects a cookie request with no token", async () => {
+  const res = await request(app).post("/transfer").set("Cookie", "sid=abc");
+  expect(res.status).toBe(403);
+});`,
+);
+
+const csrfPy = V(
+  "csrf_guard.py",
+  C`
+def csrf_protect(secret: bytes):
+    def check():
+        if request.method in SAFE_METHODS:
+            return
+        sid = request.cookies.get("sid")
+        if sid is None:
+            return  # bearer requests are not cookie-driven
+        sent = request.headers.get("X-CSRF-Token", "")
+        if not hmac.compare_digest(sent, sign(secret, sid)):
+            abort(403)
+
+    return check`,
+  C`
+app.before_request(csrf_protect(CSRF_KEY))`,
+  C`
+def test_rejects_cookie_request_without_token(client):
+    client.set_cookie("sid", "abc")
+    assert client.post("/transfer").status_code == 403`,
+);
+
+// ---------------------------------------------------------------- 4. cors
+
+const corsGo = V(
+  "cors.go",
+  GO`
+func Allow(origins ...string) func(http.Handler) http.Handler {
+    ok := make(map[string]bool, len(origins))
+    for _, o := range origins {
+        ok[o] = true
+    }
+    return func(next http.Handler) http.Handler {
+        return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+            w.Header().Add("Vary", "Origin")
+            if o := r.Header.Get("Origin"); ok[o] {
+                w.Header().Set("Access-Control-Allow-Origin", o)
+            }
+            next.ServeHTTP(w, r)
+        })
+    }
+}`,
+  GO`
+handler := cors.Allow(
+    "https://app.example.com",
+    "https://admin.example.com",
+)(mux)`,
+  GO`
+func TestUnknownOriginGetsNothing(t *testing.T) {
+    req := httptest.NewRequest("GET", "/", nil)
+    req.Header.Set("Origin", "https://evil.test")
+    rec := httptest.NewRecorder()
+    Allow("https://app.test")(ok).ServeHTTP(rec, req)
+    if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+        t.Fatal("leaked allow header")
+    }
+}`,
+);
+
+const corsTs = V(
+  "cors.ts",
+  C`
+export function cors(...allowed: string[]) {
+  const ok = new Set(allowed);
+  return (req: Request, res: Response, next: NextFunction) => {
+    res.vary("Origin");
+    const origin = req.get("origin");
+    if (origin && ok.has(origin)) {
+      res.set("Access-Control-Allow-Origin", origin);
+    }
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+  };
+}`,
+  C`
+app.use(cors("https://app.example.com", "https://admin.example.com"));`,
+  C`
+test("unknown origin gets no allow header", async () => {
+  const res = await request(app).get("/").set("Origin", "https://evil.test");
+  expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+});`,
+);
+
+const corsPy = V(
+  "cors_allow.py",
+  C`
+def allow_origins(app, *allowed):
+    ok = set(allowed)
+
+    @app.after_request
+    def add_headers(resp):
+        resp.vary.add("Origin")
+        origin = request.headers.get("Origin")
+        if origin in ok:
+            resp.headers["Access-Control-Allow-Origin"] = origin
+        return resp`,
+  C`
+allow_origins(app, "https://app.example.com", "https://admin.example.com")`,
+  C`
+def test_unknown_origin_gets_nothing(client):
+    resp = client.get("/", headers={"Origin": "https://evil.test"})
+    assert "Access-Control-Allow-Origin" not in resp.headers`,
+);
+
+// ---------------------------------------------------------------- 5. client ip
+
+const ipGo = V(
+  "clientip.go",
+  GO`
+trusted, _ := ParseTrustedProxies([]string{"10.0.0.0/8"})
+find := ClientIP(trusted)
+
+// X-Forwarded-For is read from the right: your own proxies are skipped,
+// and the first address that is not one of them is the client.
+ip := find(r)`,
+  GO`
+trusted, err := clientip.ParseTrustedProxies(cfg.TrustedCIDRs)
+if err != nil {
+    log.Fatal(err)
+}
+ipOf := clientip.ClientIP(trusted)
+
+limiter.Take(ipOf(r).String())`,
+  GO`
+func TestForgedLeftmostIgnored(t *testing.T) {
+    r := req("10.0.0.2:443", "6.6.6.6, 203.0.113.9, 10.0.0.1")
+    if got := find(r).String(); got != "203.0.113.9" {
+        t.Fatalf("got %s", got)
+    }
+}`,
+);
+
+const ipTs = V(
+  "client-ip.ts",
+  C`
+export function clientIp(trusted: string[]) {
+  const nets = trusted.map(parseCidr);
+  const isTrusted = (ip: string) => nets.some((n) => n.contains(ip));
+  return (req: Request): string => {
+    const peer = req.socket.remoteAddress ?? "";
+    if (!isTrusted(peer)) return peer; // headers are ignored for untrusted peers
+    const hops = (req.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim());
+    for (let i = hops.length - 1; i >= 0; i--) {
+      if (hops[i] && !isTrusted(hops[i])) return hops[i];
+    }
+    return peer;
+  };
+}`,
+  C`
+const ipOf = clientIp(["10.0.0.0/8"]);
+limiter.take(ipOf(req));`,
+  C`
+test("a forged leftmost address is ignored", () => {
+  const req = fakeReq("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1");
+  expect(clientIp(["10.0.0.0/8"])(req)).toBe("203.0.113.9");
+});`,
+);
+
+const ipPy = V(
+  "client_ip.py",
+  C`
+def client_ip(trusted_cidrs):
+    nets = [ipaddress.ip_network(c) for c in trusted_cidrs]
+    is_trusted = lambda ip: any(ipaddress.ip_address(ip) in n for n in nets)
+
+    def find(peer: str, forwarded: str) -> str:
+        if not is_trusted(peer):
+            return peer  # headers are ignored for untrusted peers
+        for hop in reversed([h.strip() for h in forwarded.split(",")]):
+            if hop and not is_trusted(hop):
+                return hop
+        return peer
+
+    return find`,
+  C`
+ip_of = client_ip(["10.0.0.0/8"])
+limiter.take(ip_of(request.remote_addr, request.headers.get("X-Forwarded-For", "")))`,
+  C`
+def test_forged_leftmost_is_ignored():
+    find = client_ip(["10.0.0.0/8"])
+    assert find("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1") == "203.0.113.9"`,
+);
+
+// ---------------------------------------------------------------- 6. retry
+
+const retryTs = V(
+  "retry.ts",
+  C`
+export async function retry<T>(
+  fn: () => Promise<T>,
+  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},
+): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const delay = Math.min(maxMs, baseMs * 2 ** i);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  throw lastError;
+}`,
+  C`
+const user = await retry(() => api.getUser(id), {
+  attempts: 4,
+  baseMs: 250,
+});`,
+  C`
+test("succeeds on the third try", async () => {
+  let n = 0;
+  const fn = async () => (++n < 3 ? Promise.reject("no") : "ok");
+  await expect(retry(fn, { baseMs: 1 })).resolves.toBe("ok");
+  expect(n).toBe(3);
+});`,
+);
+
+const retryGo = V(
+  "retry.go",
+  GO`
+func Retry(ctx context.Context, attempts int, base time.Duration, fn func() error) error {
+    var err error
+    for i := 0; i < attempts; i++ {
+        if err = fn(); err == nil {
+            return nil
+        }
+        delay := base << i
+        select {
+        case <-ctx.Done():
+            return ctx.Err()
+        case <-time.After(delay):
+        }
+    }
+    return err
+}`,
+  GO`
+err := retry.Retry(ctx, 4, 250*time.Millisecond, func() error {
+    return client.Ping(ctx)
+})`,
+  GO`
+func TestSucceedsOnThirdTry(t *testing.T) {
+    n := 0
+    err := Retry(context.Background(), 5, time.Millisecond, func() error {
+        if n++; n < 3 {
+            return errors.New("no")
+        }
+        return nil
+    })
+    if err != nil || n != 3 {
+        t.Fatalf("err=%v n=%d", err, n)
+    }
+}`,
+);
+
+const retryPy = V(
+  "retry.py",
+  C`
+def retry(fn, attempts=5, base=0.2, cap=5.0):
+    last = None
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as err:
+            last = err
+            delay = min(cap, base * 2 ** i)
+            time.sleep(delay)
+    raise last`,
+  C`
+user = retry(lambda: api.get_user(user_id), attempts=4, base=0.25)`,
+  C`
+def test_succeeds_on_third_try():
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise RuntimeError("no")
+        return "ok"
+
+    assert retry(flaky, base=0.001) == "ok"
+    assert len(calls) == 3`,
+);
+
+const retryOptions = [
+  toggle("jitter", "Add jitter", "Spread retries out so many clients don't hit a recovering service together.", {
+    TypeScript: { on: [rep(retryTs.code, "await new Promise((r) => setTimeout(r, delay));", "await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5));")] },
+    Go: { on: [rep(retryGo.code, "case <-time.After(delay):", "case <-time.After(delay + time.Duration(rand.Int63n(int64(delay)/2+1))):")] },
+    Python: { on: [rep(retryPy.code, "time.sleep(delay)", "time.sleep(delay + random.random() * delay * 0.5)")] },
+  }),
+  toggle("log", "Log each failure", "Print a line every time an attempt fails.", {
+    TypeScript: { on: [after(retryTs.code, "lastError = err;", 'console.warn("attempt " + (i + 1) + " failed", err);')] },
+    Go: { on: [{ at: 6, del: 0, ins: ['\t\tlog.Printf("attempt %d failed: %v", i+1, err)'] }] },
+    Python: { on: [after(retryPy.code, "last = err", 'logging.warning("attempt %d failed: %s", i + 1, err)')] },
+  }),
+  select(
+    "strategy",
+    "Backoff",
+    "How long to wait between attempts.",
+    [
+      { id: "exponential", label: "Exponential" },
+      { id: "linear", label: "Linear" },
+      { id: "fixed", label: "Fixed" },
+    ],
+    "exponential",
+    {
+      TypeScript: {
+        linear: [rep(retryTs.code, "const delay = Math.min(maxMs, baseMs * 2 ** i);", "const delay = Math.min(maxMs, baseMs * (i + 1));")],
+        fixed: [rep(retryTs.code, "const delay = Math.min(maxMs, baseMs * 2 ** i);", "const delay = baseMs;")],
+      },
+      Go: {
+        linear: [rep(retryGo.code, "delay := base << i", "delay := base * time.Duration(i+1)")],
+        fixed: [rep(retryGo.code, "delay := base << i", "delay := base")],
+      },
+      Python: {
+        linear: [rep(retryPy.code, "delay = min(cap, base * 2 ** i)", "delay = min(cap, base * (i + 1))")],
+        fixed: [rep(retryPy.code, "delay = min(cap, base * 2 ** i)", "delay = base")],
+      },
+    },
+  ),
+];
+
+// ---------------------------------------------------------------- 7. token bucket
+
+const bucketTs = V(
+  "token-bucket.ts",
+  C`
+export class TokenBucket {
+  private tokens: number;
+  private last = Date.now();
+  constructor(private capacity: number, private refillPerSec: number) {
+    this.tokens = capacity;
+  }
+  take(cost = 1): boolean {
+    const now = Date.now();
+    this.tokens = Math.min(
+      this.capacity,
+      this.tokens + ((now - this.last) / 1000) * this.refillPerSec,
+    );
+    this.last = now;
+    if (this.tokens < cost) return false;
+    this.tokens -= cost;
+    return true;
+  }
+}`,
+  C`
+const limiter = new TokenBucket(5, 5 / 60); // 5 per minute
+
+app.post("/login", (req, res, next) => {
+  if (!limiter.take()) return res.status(429).end();
+  next();
+});`,
+  C`
+test("allows a burst, then refuses", () => {
+  const b = new TokenBucket(3, 1);
+  expect([b.take(), b.take(), b.take(), b.take()])
+    .toEqual([true, true, true, false]);
+});`,
+);
+
+const bucketGo = V(
+  "bucket.go",
+  GO`
+type Bucket struct {
+    mu       sync.Mutex
+    tokens   float64
+    capacity float64
+    rate     float64 // tokens per second
+    last     time.Time
+}
+
+func (b *Bucket) Take(cost float64) bool {
+    b.mu.Lock()
+    defer b.mu.Unlock()
+    now := time.Now()
+    b.tokens = math.Min(b.capacity, b.tokens+now.Sub(b.last).Seconds()*b.rate)
+    b.last = now
+    if b.tokens < cost {
+        return false
+    }
+    b.tokens -= cost
+    return true
+}`,
+  GO`
+limiter := ratelimit.New(5, 5.0/60) // 5 per minute
+
+if !limiter.Take(1) {
+    http.Error(w, "slow down", http.StatusTooManyRequests)
+    return
+}`,
+  GO`
+func TestBurstThenRefuse(t *testing.T) {
+    b := New(3, 1)
+    for i := 0; i < 3; i++ {
+        if !b.Take(1) {
+            t.Fatal("burst refused")
+        }
+    }
+    if b.Take(1) {
+        t.Fatal("expected refusal")
+    }
+}`,
+);
+
+const bucketPy = V(
+  "token_bucket.py",
+  C`
+class TokenBucket:
+    def __init__(self, capacity: float, refill_per_sec: float):
+        self.capacity, self.rate = capacity, refill_per_sec
+        self.tokens, self.last = capacity, time.monotonic()
+        self.lock = threading.Lock()
+
+    def take(self, cost: float = 1) -> bool:
+        with self.lock:
+            now = time.monotonic()
+            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+            self.last = now
+            if self.tokens < cost:
+                return False
+            self.tokens -= cost
+            return True`,
+  C`
+limiter = TokenBucket(5, 5 / 60)  # 5 per minute
+
+if not limiter.take():
+    abort(429)`,
+  C`
+def test_burst_then_refuse():
+    b = TokenBucket(3, 1)
+    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]`,
+);
+
+const bucketOptions = [
+  toggle("retry-after", "Add retryAfter()", "Tell callers how long to wait before the next request will succeed.", {
+    TypeScript: {
+      on: [
+        append(
+          bucketTs.code,
+          ["", "  retryAfter(cost = 1): number {", "    const missing = Math.max(0, cost - this.tokens);", "    return Math.ceil((missing / this.refillPerSec) * 1000); // ms", "  }"],
+          true,
+        ),
+      ],
+    },
+    Go: {
+      on: [
+        append(bucketGo.code, [
+          "",
+          "func (b *Bucket) RetryAfter(cost float64) time.Duration {",
+          "\tb.mu.Lock()",
+          "\tdefer b.mu.Unlock()",
+          "\tmissing := math.Max(0, cost-b.tokens)",
+          "\treturn time.Duration(missing / b.rate * float64(time.Second))",
+          "}",
+        ]),
+      ],
+    },
+    Python: {
+      on: [
+        append(bucketPy.code, [
+          "",
+          "    def retry_after(self, cost: float = 1) -> float:",
+          "        with self.lock:",
+          "            return max(0.0, cost - self.tokens) / self.rate",
+        ]),
+      ],
+    },
+  }),
+];
+
+// ---------------------------------------------------------------- 8. circuit breaker
+
+const breakerTs = V(
+  "breaker.ts",
+  C`
+export class Breaker {
+  private fails = 0;
+  private openedAt = 0;
+  constructor(private limit = 5, private coolMs = 10_000) {}
+  async call<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.fails >= this.limit && Date.now() - this.openedAt < this.coolMs) {
+      throw new Error("circuit open");
+    }
+    try {
+      const out = await fn();
+      this.fails = 0;
+      return out;
+    } catch (err) {
+      if (++this.fails >= this.limit) this.openedAt = Date.now();
+      throw err;
+    }
+  }
+}`,
+  C`
+const payments = new Breaker(5, 30_000);
+
+const charge = (order) => payments.call(() => stripe.charge(order));`,
+  C`
+test("opens after the limit", async () => {
+  const b = new Breaker(2, 1000);
+  await b.call(fail).catch(() => {});
+  await b.call(fail).catch(() => {});
+  await expect(b.call(ok)).rejects.toThrow("circuit open");
+});`,
+);
+
+const breakerGo = V(
+  "breaker.go",
+  GO`
+type Breaker struct {
+    mu       sync.Mutex
+    fails    int
+    limit    int
+    cooldown time.Duration
+    openedAt time.Time
+}
+
+var ErrOpen = errors.New("circuit open")
+
+func (b *Breaker) Call(fn func() error) error {
+    b.mu.Lock()
+    if b.fails >= b.limit && time.Since(b.openedAt) < b.cooldown {
+        b.mu.Unlock()
+        return ErrOpen
+    }
+    b.mu.Unlock()
+    err := fn()
+    b.mu.Lock()
+    defer b.mu.Unlock()
+    if err != nil {
+        if b.fails++; b.fails >= b.limit {
+            b.openedAt = time.Now()
+        }
+        return err
+    }
+    b.fails = 0
+    return nil
+}`,
+  GO`
+payments := &breaker.Breaker{Limit: 5, Cooldown: 30 * time.Second}
+
+err := payments.Call(func() error { return stripe.Charge(order) })`,
+  GO`
+func TestOpensAfterLimit(t *testing.T) {
+    b := &Breaker{limit: 2, cooldown: time.Second}
+    b.Call(fail)
+    b.Call(fail)
+    if err := b.Call(ok); !errors.Is(err, ErrOpen) {
+        t.Fatalf("got %v", err)
+    }
+}`,
+);
+
+const breakerPy = V(
+  "breaker.py",
+  C`
+class Breaker:
+    def __init__(self, limit: int = 5, cool_down: float = 10.0):
+        self.limit, self.cool_down = limit, cool_down
+        self.fails, self.opened_at = 0, 0.0
+
+    def call(self, fn):
+        if self.fails >= self.limit and time.monotonic() - self.opened_at < self.cool_down:
+            raise RuntimeError("circuit open")
+        try:
+            out = fn()
+        except Exception:
+            self.fails += 1
+            if self.fails >= self.limit:
+                self.opened_at = time.monotonic()
+            raise
+        self.fails = 0
+        return out`,
+  C`
+payments = Breaker(limit=5, cool_down=30)
+
+charge = lambda order: payments.call(lambda: stripe.charge(order))`,
+  C`
+def test_opens_after_the_limit():
+    b = Breaker(limit=2, cool_down=1)
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            b.call(fail)
+    with pytest.raises(RuntimeError, match="circuit open"):
+        b.call(ok)`,
+);
+
+// ---------------------------------------------------------------- 9. idempotency
+
+const idemGo = V(
+  "idempotency.go",
+  GO`
+func (s *Store) Middleware(next http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        key := r.Header.Get("Idempotency-Key")
+        if key == "" || r.Method != http.MethodPost {
+            next.ServeHTTP(w, r)
+            return
+        }
+        if saved, ok := s.Get(key); ok {
+            saved.WriteTo(w)
+            return
+        }
+        rec := record(w)
+        next.ServeHTTP(rec, r)
+        s.Put(key, rec.Result(), 24*time.Hour)
+    })
+}`,
+  GO`
+store := idempotency.NewMemory()
+mux.Handle("/payments", store.Middleware(payHandler))`,
+  GO`
+func TestReplaysSecondCall(t *testing.T) {
+    calls := 0
+    h := store.Middleware(counting(&calls))
+    do(h, "key-1")
+    do(h, "key-1")
+    if calls != 1 {
+        t.Fatalf("handler ran %d times", calls)
+    }
+}`,
+);
+
+const idemTs = V(
+  "idempotency.ts",
+  C`
+export function idempotent(store: Store, ttlSec = 86400) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const key = req.get("idempotency-key");
+    if (!key || req.method !== "POST") return next();
+    const saved = await store.get(key);
+    if (saved) return res.status(saved.status).set(saved.headers).send(saved.body);
+    const send = res.send.bind(res);
+    res.send = (body) => {
+      store.set(key, { status: res.statusCode, headers: res.getHeaders(), body }, ttlSec);
+      return send(body);
+    };
+    next();
+  };
+}`,
+  C`
+app.post("/payments", idempotent(redisStore), payHandler);`,
+  C`
+test("the handler runs once for the same key", async () => {
+  await request(app).post("/pay").set("Idempotency-Key", "k1");
+  await request(app).post("/pay").set("Idempotency-Key", "k1");
+  expect(calls).toBe(1);
+});`,
+);
+
+const idemPy = V(
+  "idempotency.py",
+  C`
+def idempotent(store, ttl=86400):
+    def before():
+        key = request.headers.get("Idempotency-Key")
+        if key and request.method == "POST":
+            saved = store.get(key)
+            if saved:
+                return saved  # replay the first response
+            g.idem_key = key
+
+    def after(resp):
+        key = g.pop("idem_key", None)
+        if key:
+            store.set(key, resp, ttl)
+        return resp
+
+    return before, after`,
+  C`
+before, after = idempotent(store)
+app.before_request(before)
+app.after_request(after)`,
+  C`
+def test_handler_runs_once(client):
+    client.post("/pay", headers={"Idempotency-Key": "k1"})
+    client.post("/pay", headers={"Idempotency-Key": "k1"})
+    assert CALLS == 1`,
+);
+
+// ---------------------------------------------------------------- 10. log redaction
+
+const redactGo = V(
+  "redact.go",
+  GO`
+logger := slog.New(redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil)))
+
+logger.Info("login",
+    "email", "alice@example.com",   // -> [REDACTED]
+    "token", jwt,                    // -> [REDACTED]
+    "path", "/auth/reset/"+rawToken, // -> /auth/reset/[REDACTED]
+)`,
+  GO`
+h := redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil),
+    redact.WithKeys("ssn", "iban"),
+)
+slog.SetDefault(slog.New(h))`,
+  GO`
+func TestMasksJWTByShape(t *testing.T) {
+    out := logLine("note", "eyJhbGciOi.eyJzdWIi.sig")
+    if strings.Contains(out, "eyJ") {
+        t.Fatal("token leaked")
+    }
+}`,
+);
+
+const redactTs = V(
+  "redact.ts",
+  C`
+const SENSITIVE = /pass(word)?|token|secret|authorization|email|ssn/i;
+const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+
+export function redact(value: unknown, key = ""): unknown {
+  if (SENSITIVE.test(key)) return "[REDACTED]";
+  if (typeof value === "string") return value.replace(JWT, "[REDACTED]");
+  if (Array.isArray(value)) return value.map((v) => redact(v));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v, k)]));
+  }
+  return value;
+}`,
+  C`
+logger.info(redact({ email: "alice@example.com", path: "/auth/reset/abc" }));`,
+  C`
+test("masks a JWT by its shape", () => {
+  expect(redact({ note: "eyJhbGciOi.eyJzdWIi.sig" })).toEqual({ note: "[REDACTED]" });
+});`,
+);
+
+const redactPy = V(
+  "redact.py",
+  C`
+SENSITIVE = re.compile(r"pass(word)?|token|secret|authorization|email|ssn", re.I)
+JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
+
+
+def redact(value, key=""):
+    if SENSITIVE.search(key):
+        return "[REDACTED]"
+    if isinstance(value, str):
+        return JWT.sub("[REDACTED]", value)
+    if isinstance(value, dict):
+        return {k: redact(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value`,
+  C`
+log.info(redact({"email": "alice@example.com", "path": "/auth/reset/abc"}))`,
+  C`
+def test_masks_jwt_by_shape():
+    assert redact({"note": "eyJhbGciOi.eyJzdWIi.sig"}) == {"note": "[REDACTED]"}`,
+);
+
+// ---------------------------------------------------------------- 11. request id
+
+const ridTs = V(
+  "request-id.ts",
+  C`
+const store = new AsyncLocalStorage<string>();
+
+export function requestId(req, res, next) {
+  const incoming = req.get("x-request-id");
+  const id = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+  res.set("x-request-id", id);
+  store.run(id, next);
+}
+
+export const currentRequestId = () => store.getStore();`,
+  C`
+app.use(requestId);
+
+log.info({ rid: currentRequestId() }, "charged card");`,
+  C`
+test("rejects a hostile incoming id", async () => {
+  const res = await request(app).get("/").set("x-request-id", "<script>");
+  expect(res.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+});`,
+);
+
+const ridGo = V(
+  "requestid.go",
+  GO`
+type ctxKey struct{}
+
+func RequestID(next http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        id := r.Header.Get("X-Request-ID")
+        if !validID.MatchString(id) {
+            id = uuid.NewString()
+        }
+        w.Header().Set("X-Request-ID", id)
+        next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
+    })
+}
+
+func FromContext(ctx context.Context) string {
+    id, _ := ctx.Value(ctxKey{}).(string)
+    return id
+}`,
+  GO`
+mux := requestid.RequestID(router)
+
+slog.Info("charged card", "rid", requestid.FromContext(ctx))`,
+  GO`
+func TestHostileIDIsReplaced(t *testing.T) {
+    rec := serve(RequestID(ok), "X-Request-ID", "<script>")
+    if rec.Header().Get("X-Request-ID") == "<script>" {
+        t.Fatal("kept a hostile id")
+    }
+}`,
+);
+
+const ridPy = V(
+  "request_id.py",
+  C`
+request_id: ContextVar[str] = ContextVar("request_id", default="")
+VALID = re.compile(r"^[\w-]{8,64}$")
+
+
+def assign_request_id():
+    incoming = request.headers.get("X-Request-ID", "")
+    request_id.set(incoming if VALID.match(incoming) else str(uuid.uuid4()))
+
+
+def add_request_id_header(resp):
+    resp.headers["X-Request-ID"] = request_id.get()
+    return resp`,
+  C`
+app.before_request(assign_request_id)
+app.after_request(add_request_id_header)
+
+log.info("charged card", extra={"rid": request_id.get()})`,
+  C`
+def test_hostile_id_is_replaced(client):
+    resp = client.get("/", headers={"X-Request-ID": "<script>"})
+    assert resp.headers["X-Request-ID"] != "<script>"`,
+);
+
+// ---------------------------------------------------------------- 12. structured logger
+
+const logGo = V(
+  "logger.go",
+  GO`
+func New(env string, level string) *slog.Logger {
+    var lv slog.Level
+    _ = lv.UnmarshalText([]byte(level))
+    opts := &slog.HandlerOptions{Level: lv}
+    if env == "production" {
+        return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+    }
+    return slog.New(slog.NewTextHandler(os.Stdout, opts))
+}`,
+  GO`
+log := logger.New(os.Getenv("APP_ENV"), os.Getenv("LOG_LEVEL"))
+log.Info("server started", "port", 8080)`,
+  GO`
+func TestProductionIsJSON(t *testing.T) {
+    out := capture(func() { New("production", "info").Info("hi") })
+    if !json.Valid([]byte(out)) {
+        t.Fatal("not json")
+    }
+}`,
+);
+
+const logTs = V(
+  "logger.ts",
+  C`
+import pino from "pino";
+
+export function createLogger(env = process.env.APP_ENV, level = process.env.LOG_LEVEL) {
+  return pino({
+    level: level ?? "info",
+    ...(env === "production" ? {} : { transport: { target: "pino-pretty" } }),
+  });
+}`,
+  C`
+const log = createLogger();
+log.info({ port: 8080 }, "server started");`,
+  C`
+test("production logs are one JSON object per line", () => {
+  const out = capture(() => createLogger("production").info("hi"));
+  expect(() => JSON.parse(out)).not.toThrow();
+});`,
+);
+
+const logPy = V(
+  "logging_setup.py",
+  C`
+class JsonFormatter(logging.Formatter):
+    def format(self, record):
+        return json.dumps({"level": record.levelname, "msg": record.getMessage(), "logger": record.name})
+
+
+def setup_logging(env: str = "development", level: str = "INFO") -> None:
+    handler = logging.StreamHandler()
+    if env == "production":
+        handler.setFormatter(JsonFormatter())  # one JSON object per line
+    else:
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=level, handlers=[handler])`,
+  C`
+setup_logging(os.environ.get("APP_ENV", "development"), os.environ.get("LOG_LEVEL", "INFO"))
+logging.getLogger(__name__).info("server started")`,
+  C`
+def test_production_is_json(capsys):
+    setup_logging("production")
+    logging.getLogger("t").info("hi")
+    json.loads(capsys.readouterr().err)`,
+);
+
+// ---------------------------------------------------------------- the catalogue
+
+const common = { published: true };
+
+export const SEED = [
   {
+    ...common,
     id: "password-hashing",
     title: "Password hashing",
     category: "Auth",
-    language: "Go",
-    filename: "password.go",
-    deps: "golang.org/x/crypto",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: pwGo, TypeScript: pwTs, Python: pwPy },
+    deps: "golang.org/x/crypto (Go) · standard library (TS, Python)",
     updated: "2026-11-24",
-    note: "Argon2id, one self-describing string, rehash when you raise the cost.",
+    note: "Slow, salted hashes, one self-describing string, rehash when you raise the cost.",
     about:
-      "Hashes passwords with Argon2id and stores the parameters alongside the hash, so you can raise the cost later and rehash users the next time they sign in.",
-    code: L(
-      "func (h *Hasher) Hash(pw string) (string, error) {",
-      "\tsalt := make([]byte, h.p.SaltLen)",
-      "\tif _, err := rand.Read(salt); err != nil {",
-      "\t\treturn \"\", err",
-      "\t}",
-      "\tkey := argon2.IDKey([]byte(pw), salt, h.p.Time, h.p.MemoryKiB, h.p.Threads, h.p.KeyLen)",
-      "\treturn encode(h.p, salt, key), nil",
-      "}",
-    ),
-    usage: L(
-      "h := password.New(password.Default)",
-      "",
-      "hash, err := h.Hash(\"correct horse battery staple\")",
-      "ok, rehash, err := h.Verify(input, hash)",
-      "if ok && rehash {",
-      "\t// parameters changed since this hash was made: store a fresh one",
-      "\tnewHash, _ := h.Hash(input)",
-      "\tsaveHash(user, newHash)",
-      "}",
-    ),
-    tests: L(
-      "func TestHashVerify(t *testing.T) {",
-      "\th := New(Default)",
-      "\thash, _ := h.Hash(\"secret\")",
-      "\tif ok, _, _ := h.Verify(\"secret\", hash); !ok {",
-      "\t\tt.Fatal(\"expected match\")",
-      "\t}",
-      "\tif ok, _, _ := h.Verify(\"wrong\", hash); ok {",
-      "\t\tt.Fatal(\"expected mismatch\")",
-      "\t}",
-      "}",
-    ),
+      "Hashes passwords with a memory-hard algorithm (Argon2id in Go, scrypt in TypeScript and Python) and stores the parameters alongside the hash, so you can raise the cost later and rehash users the next time they sign in.",
     notes: [
       "Comparison is constant-time, so verification does not leak timing.",
-      "The default parameters follow the OWASP recommendation for Argon2id.",
-      "Hashes are self-describing: version, cost and salt travel with the key.",
+      "The default cost follows the OWASP recommendation for interactive logins.",
+      "Hashes are self-describing: algorithm, cost and salt travel with the key.",
     ],
+    options: [
+      select(
+        "cost",
+        "Cost profile",
+        "How expensive each hash is to compute. Higher is safer and slower.",
+        [
+          { id: "interactive", label: "Interactive" },
+          { id: "strong", label: "Strong" },
+        ],
+        "interactive",
+        {
+          Go: {
+            strong: [
+              rep(pwGo.code, "// Cost profile: OWASP minimum for interactive logins.", "// Cost profile: stronger settings for admins and secrets."),
+              rep(pwGo.code, "timeCost  = 2", "timeCost  = 3"),
+              rep(pwGo.code, "memoryKiB = 19 * 1024", "memoryKiB = 64 * 1024"),
+              rep(pwGo.code, "threads   = 1", "threads   = 4"),
+            ],
+          },
+          TypeScript: {
+            strong: [
+              rep(pwTs.code, "// Cost profile: interactive logins.", "// Cost profile: stronger settings for admins and secrets."),
+              rep(pwTs.code, "const COST = { N: 2 ** 14, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };", "const COST = { N: 2 ** 15, r: 8, p: 2, maxmem: 64 * 1024 * 1024 };"),
+            ],
+          },
+          Python: {
+            strong: [
+              rep(pwPy.code, "# Cost profile: interactive logins.", "# Cost profile: stronger settings for admins and secrets."),
+              rep(pwPy.code, "N, R, P = 2**14, 8, 1", "N, R, P = 2**15, 8, 2"),
+            ],
+          },
+        },
+      ),
+      toggle("pepper", "Add a pepper", "Mix a server-side secret into every hash, so a stolen database alone is not enough.", {
+        Go: { on: [rep(pwGo.code, "key := argon2.IDKey([]byte(pw), salt, timeCost, memoryKiB, threads, 32)", 'key := argon2.IDKey([]byte(pw+os.Getenv("PEPPER")), salt, timeCost, memoryKiB, threads, 32)')] },
+        TypeScript: { on: [rep(pwTs.code, "const key = (await scrypt(pw, salt, 32, COST)) as Buffer;", "const key = (await scrypt(pw + process.env.PEPPER, salt, 32, COST)) as Buffer;")] },
+        Python: { on: [rep(pwPy.code, "key = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)", 'key = hashlib.scrypt(pw.encode() + os.environ["PEPPER"].encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)')] },
+      }),
+    ],
+    presets: [{ id: "hardened", label: "Hardened", values: { cost: "strong", pepper: "on" } }],
   },
   {
+    ...common,
     id: "jwt-signing",
     title: "JWT signing",
     category: "Auth",
-    language: "TypeScript",
-    filename: "jwt.ts",
-    deps: "none (Web Crypto)",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: jwtTs, Go: jwtGo, Python: jwtPy },
+    deps: "none (Web Crypto · standard library)",
     updated: "2026-11-19",
     note: "HMAC-signed tokens with expiry and a strict algorithm check.",
     about:
-      "Signs and verifies compact JWTs with HS256 using the Web Crypto API. It refuses any token whose header names a different algorithm, which closes the classic 'alg: none' hole.",
-    code: L(
-      "export async function sign(payload: object, key: CryptoKey, ttlSec = 900) {",
-      "  const now = Math.floor(Date.now() / 1000);",
-      "  const body = { ...payload, iat: now, exp: now + ttlSec };",
-      "  const head = b64url(JSON.stringify({ alg: \"HS256\", typ: \"JWT\" }));",
-      "  const data = head + \".\" + b64url(JSON.stringify(body));",
-      "  const sig = await crypto.subtle.sign(\"HMAC\", key, enc.encode(data));",
-      "  return data + \".\" + b64url(sig);",
-      "}",
-    ),
-    usage: L(
-      "const key = await importKey(process.env.JWT_SECRET!);",
-      "",
-      "const token = await sign({ sub: user.id }, key, 15 * 60);",
-      "const claims = await verify(token, key); // throws if expired or forged",
-    ),
-    tests: L(
-      "test(\"rejects alg none\", async () => {",
-      "  const forged = unsignedToken({ sub: \"admin\" });",
-      "  await expect(verify(forged, key)).rejects.toThrow(\"bad algorithm\");",
-      "});",
-    ),
+      "Signs and verifies compact JWTs with HS256 using only the standard library. It refuses any token whose header names a different algorithm, which closes the classic 'alg: none' hole.",
     notes: [
       "Only HS256 is accepted. The header is checked before the signature.",
       "Expiry is enforced with a small, configurable clock skew.",
       "No dependencies: it runs on Node 20+, Deno, Bun and edge runtimes.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "csrf-protection",
     title: "CSRF protection",
     category: "Security",
-    language: "Go",
-    filename: "csrf.go",
-    deps: "standard library",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: csrfGo, TypeScript: csrfTs, Python: csrfPy },
+    deps: "standard library (Go) · Express (TS) · Flask (Python)",
     updated: "2026-11-28",
     note: "Signed tokens bound to the session. Bearer requests are skipped.",
     about:
       "Middleware that issues a signed token per session and checks it on every unsafe request. Requests authenticated with a bearer token are not cookie-driven, so they are let through.",
-    code: L(
-      "func (g *Guard) Protect(next http.Handler) http.Handler {",
-      "\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {",
-      "\t\tif safeMethod(r.Method) {",
-      "\t\t\tnext.ServeHTTP(w, r)",
-      "\t\t\treturn",
-      "\t\t}",
-      "\t\tsessionID, viaCookie := g.cfg.Session(r)",
-      "\t\tif viaCookie && (sessionID == \"\" || !g.valid(r, sessionID)) {",
-      "\t\t\tforbidden(w)",
-      "\t\t\treturn",
-      "\t\t}",
-      "\t\tnext.ServeHTTP(w, r)",
-      "\t})",
-      "}",
-    ),
-    usage: L(
-      "guard := csrf.New(csrf.Config{",
-      "\tKey:     []byte(os.Getenv(\"CSRF_KEY\")),",
-      "\tSession: sessionFromCookie,",
-      "})",
-      "",
-      "http.ListenAndServe(\":8080\", guard.Protect(mux))",
-    ),
-    tests: L(
-      "func TestRejectsMissingToken(t *testing.T) {",
-      "\treq := httptest.NewRequest(\"POST\", \"/transfer\", nil)",
-      "\treq.AddCookie(&http.Cookie{Name: \"sid\", Value: \"abc\"})",
-      "\trec := httptest.NewRecorder()",
-      "\tguard.Protect(ok).ServeHTTP(rec, req)",
-      "\tif rec.Code != 403 {",
-      "\t\tt.Fatalf(\"got %d, want 403\", rec.Code)",
-      "\t}",
-      "}",
-    ),
     notes: [
       "Tokens are HMAC-signed and bound to the session ID, not stored server-side.",
       "GET, HEAD, OPTIONS and TRACE are treated as safe and never checked.",
       "Reads the token from a header or a form field, your choice.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "cors-allowlist",
     title: "CORS allowlist",
     category: "Security",
-    language: "Go",
-    filename: "cors.go",
-    deps: "standard library",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: corsGo, TypeScript: corsTs, Python: corsPy },
+    deps: "standard library (Go) · Express (TS) · Flask (Python)",
     updated: "2026-11-12",
     note: "Exact-match origins, correct preflights, and a Vary header that caches right.",
     about:
       "A CORS middleware that only reflects origins you list, answers preflight requests properly and always sets Vary: Origin so shared caches do not serve one origin's answer to another.",
-    code: L(
-      "func Allow(origins ...string) func(http.Handler) http.Handler {",
-      "\tok := make(map[string]bool, len(origins))",
-      "\tfor _, o := range origins {",
-      "\t\tok[o] = true",
-      "\t}",
-      "\treturn func(next http.Handler) http.Handler {",
-      "\t\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {",
-      "\t\t\tw.Header().Add(\"Vary\", \"Origin\")",
-      "\t\t\tif o := r.Header.Get(\"Origin\"); ok[o] {",
-      "\t\t\t\tw.Header().Set(\"Access-Control-Allow-Origin\", o)",
-      "\t\t\t}",
-      "\t\t\tnext.ServeHTTP(w, r)",
-      "\t\t})",
-      "\t}",
-      "}",
-    ),
-    usage: L(
-      "handler := cors.Allow(",
-      "\t\"https://app.example.com\",",
-      "\t\"https://admin.example.com\",",
-      ")(mux)",
-    ),
-    tests: L(
-      "func TestUnknownOriginGetsNothing(t *testing.T) {",
-      "\treq := httptest.NewRequest(\"GET\", \"/\", nil)",
-      "\treq.Header.Set(\"Origin\", \"https://evil.test\")",
-      "\trec := httptest.NewRecorder()",
-      "\tAllow(\"https://app.test\")(ok).ServeHTTP(rec, req)",
-      "\tif rec.Header().Get(\"Access-Control-Allow-Origin\") != \"\" {",
-      "\t\tt.Fatal(\"leaked allow header\")",
-      "\t}",
-      "}",
-    ),
     notes: [
       "No wildcards and no regex: exact origins only, on purpose.",
       "Vary: Origin is always set, even when the origin is refused.",
     ],
+    options: [
+      toggle("credentials", "Allow credentials", "Let browsers send cookies and auth headers with cross-origin requests.", {
+        Go: { on: [after(corsGo.code, 'w.Header().Set("Access-Control-Allow-Origin", o)', 'w.Header().Set("Access-Control-Allow-Credentials", "true")')] },
+        TypeScript: { on: [after(corsTs.code, 'res.set("Access-Control-Allow-Origin", origin);', 'res.set("Access-Control-Allow-Credentials", "true");')] },
+        Python: { on: [after(corsPy.code, 'resp.headers["Access-Control-Allow-Origin"] = origin', 'resp.headers["Access-Control-Allow-Credentials"] = "true"')] },
+      }),
+    ],
   },
   {
+    ...common,
     id: "client-ip",
     title: "Client IP",
     category: "Security",
-    language: "Go",
-    filename: "clientip.go",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: ipGo, TypeScript: ipTs, Python: ipPy },
     deps: "standard library",
     updated: "2026-11-02",
     note: "The real client behind proxies. Forged headers are never believed.",
     about:
       "Finds the address of the real client when your service sits behind load balancers. X-Forwarded-For is read from the right, skipping only proxies you trust.",
-    code: L(
-      "trusted, _ := ParseTrustedProxies([]string{\"10.0.0.0/8\"})",
-      "find := ClientIP(trusted)",
-      "",
-      "// X-Forwarded-For is read from the right: your own proxies are skipped,",
-      "// and the first address that is not one of them is the client.",
-      "ip := find(r)",
-    ),
-    usage: L(
-      "trusted, err := clientip.ParseTrustedProxies(cfg.TrustedCIDRs)",
-      "if err != nil {",
-      "\tlog.Fatal(err)",
-      "}",
-      "ipOf := clientip.ClientIP(trusted)",
-      "",
-      "limiter.Take(ipOf(r).String())",
-    ),
-    tests: L(
-      "func TestForgedLeftmostIgnored(t *testing.T) {",
-      "\tr := req(\"10.0.0.2:443\", \"6.6.6.6, 203.0.113.9, 10.0.0.1\")",
-      "\tif got := find(r).String(); got != \"203.0.113.9\" {",
-      "\t\tt.Fatalf(\"got %s\", got)",
-      "\t}",
-      "}",
-    ),
     notes: [
       "If the direct peer is not a trusted proxy, headers are ignored entirely.",
       "Handles IPv6, ports and zone identifiers.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "retry-backoff",
     title: "Retry with backoff",
     category: "Reliability",
-    language: "TypeScript",
-    filename: "retry.ts",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: retryTs, Go: retryGo, Python: retryPy },
     deps: "none",
     updated: "2026-11-21",
-    note: "Exponential backoff with jitter, then give up cleanly.",
+    note: "Backoff between attempts, then give up cleanly. Add jitter and logging with a click.",
     about:
-      "Retries an async function with exponential backoff and jitter, so a fleet of clients does not hammer a recovering service in lockstep.",
-    code: L(
-      "export async function retry<T>(",
-      "  fn: () => Promise<T>,",
-      "  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},",
-      "): Promise<T> {",
-      "  let lastError: unknown;",
-      "  for (let i = 0; i < attempts; i++) {",
-      "    try {",
-      "      return await fn();",
-      "    } catch (err) {",
-      "      lastError = err;",
-      "      const delay = Math.min(maxMs, baseMs * 2 ** i);",
-      "      await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5));",
-      "    }",
-      "  }",
-      "  throw lastError;",
-      "}",
-    ),
-    usage: L(
-      "const user = await retry(() => api.getUser(id), {",
-      "  attempts: 4,",
-      "  baseMs: 250,",
-      "});",
-    ),
-    tests: L(
-      "test(\"succeeds on the third try\", async () => {",
-      "  let n = 0;",
-      "  const fn = async () => (++n < 3 ? Promise.reject(\"no\") : \"ok\");",
-      "  await expect(retry(fn, { baseMs: 1 })).resolves.toBe(\"ok\");",
-      "  expect(n).toBe(3);",
-      "});",
-    ),
+      "Retries a failing call with growing delays so a struggling service gets room to recover. Turn on jitter so a fleet of clients does not retry in lockstep, and pick the backoff curve that fits.",
     notes: [
       "Jitter spreads retries out so recovering services are not stampeded.",
       "The last error is rethrown unchanged, so your catch blocks still work.",
     ],
+    options: retryOptions,
+    presets: [
+      { id: "production", label: "Production", values: { jitter: "on", log: "on", strategy: "exponential" } },
+      { id: "quiet", label: "Quiet and simple", values: { jitter: "off", log: "off", strategy: "fixed" } },
+    ],
   },
   {
+    ...common,
     id: "token-bucket",
     title: "Rate limiter",
     category: "Reliability",
-    language: "TypeScript",
-    filename: "token-bucket.ts",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: bucketTs, Go: bucketGo, Python: bucketPy },
     deps: "none",
     updated: "2026-11-30",
     note: "A token bucket that refills over time. Cheap and easy to reason about.",
     about:
       "A small in-memory token bucket. Each request takes a token; tokens refill at a steady rate up to a cap, which allows short bursts but holds a long-term average.",
-    code: L(
-      "export class TokenBucket {",
-      "  private tokens: number;",
-      "  private last = Date.now();",
-      "  constructor(private capacity: number, private refillPerSec: number) {",
-      "    this.tokens = capacity;",
-      "  }",
-      "  take(cost = 1): boolean {",
-      "    const now = Date.now();",
-      "    this.tokens = Math.min(",
-      "      this.capacity,",
-      "      this.tokens + ((now - this.last) / 1000) * this.refillPerSec,",
-      "    );",
-      "    this.last = now;",
-      "    if (this.tokens < cost) return false;",
-      "    this.tokens -= cost;",
-      "    return true;",
-      "  }",
-      "}",
-    ),
-    usage: L(
-      "const limiter = new TokenBucket(5, 5 / 60); // 5 per minute",
-      "",
-      "app.post(\"/login\", (req, res, next) => {",
-      "  if (!limiter.take()) return res.status(429).end();",
-      "  next();",
-      "});",
-    ),
-    tests: L(
-      "test(\"allows a burst, then refuses\", () => {",
-      "  const b = new TokenBucket(3, 1);",
-      "  expect([b.take(), b.take(), b.take(), b.take()])",
-      "    .toEqual([true, true, true, false]);",
-      "});",
-    ),
     notes: [
       "In-memory: use one bucket per key, or swap the store for Redis.",
       "Time is read once per call, so it is safe under load.",
     ],
+    options: bucketOptions,
   },
   {
+    ...common,
     id: "circuit-breaker",
     title: "Circuit breaker",
     category: "Reliability",
-    language: "TypeScript",
-    filename: "breaker.ts",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: breakerTs, Go: breakerGo, Python: breakerPy },
     deps: "none",
     updated: "2026-11-08",
     note: "Stop calling what is broken, then probe gently until it is back.",
     about:
       "Wraps a call and trips open after repeated failures. While open it fails fast; after a cool-down it lets one probe through and closes again if it succeeds.",
-    code: L(
-      "export class Breaker {",
-      "  private fails = 0;",
-      "  private openedAt = 0;",
-      "  constructor(private limit = 5, private coolMs = 10_000) {}",
-      "  async call<T>(fn: () => Promise<T>): Promise<T> {",
-      "    if (this.fails >= this.limit && Date.now() - this.openedAt < this.coolMs) {",
-      "      throw new Error(\"circuit open\");",
-      "    }",
-      "    try {",
-      "      const out = await fn();",
-      "      this.fails = 0;",
-      "      return out;",
-      "    } catch (err) {",
-      "      if (++this.fails >= this.limit) this.openedAt = Date.now();",
-      "      throw err;",
-      "    }",
-      "  }",
-      "}",
-    ),
-    usage: L(
-      "const payments = new Breaker(5, 30_000);",
-      "",
-      "const charge = (order) => payments.call(() => stripe.charge(order));",
-    ),
-    tests: L(
-      "test(\"opens after the limit\", async () => {",
-      "  const b = new Breaker(2, 1000);",
-      "  await b.call(fail).catch(() => {});",
-      "  await b.call(fail).catch(() => {});",
-      "  await expect(b.call(ok)).rejects.toThrow(\"circuit open\");",
-      "});",
-    ),
     notes: [
       "Fails fast while open, which protects both you and the dependency.",
       "One success closes the circuit and resets the count.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "idempotency-key",
     title: "Idempotency keys",
     category: "Reliability",
-    language: "Go",
-    filename: "idempotency.go",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: idemGo, TypeScript: idemTs, Python: idemPy },
     deps: "standard library",
     updated: "2026-10-27",
     note: "Run a POST once, however many times the client retries it.",
     about:
       "Middleware that remembers the response to each Idempotency-Key header and replays it for retries, so a double-clicked 'Pay' button only charges once.",
-    code: L(
-      "func (s *Store) Middleware(next http.Handler) http.Handler {",
-      "\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {",
-      "\t\tkey := r.Header.Get(\"Idempotency-Key\")",
-      "\t\tif key == \"\" || r.Method != http.MethodPost {",
-      "\t\t\tnext.ServeHTTP(w, r)",
-      "\t\t\treturn",
-      "\t\t}",
-      "\t\tif saved, ok := s.Get(key); ok {",
-      "\t\t\tsaved.WriteTo(w)",
-      "\t\t\treturn",
-      "\t\t}",
-      "\t\trec := record(w)",
-      "\t\tnext.ServeHTTP(rec, r)",
-      "\t\ts.Put(key, rec.Result(), 24*time.Hour)",
-      "\t})",
-      "}",
-    ),
-    usage: L(
-      "store := idempotency.NewMemory()",
-      "mux.Handle(\"/payments\", store.Middleware(payHandler))",
-    ),
-    tests: L(
-      "func TestReplaysSecondCall(t *testing.T) {",
-      "\tcalls := 0",
-      "\th := store.Middleware(counting(&calls))",
-      "\tdo(h, \"key-1\")",
-      "\tdo(h, \"key-1\")",
-      "\tif calls != 1 {",
-      "\t\tt.Fatalf(\"handler ran %d times\", calls)",
-      "\t}",
-      "}",
-    ),
     notes: [
       "Only POST requests with a key are recorded.",
       "The memory store is for one instance; plug in Redis for many.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "log-redaction",
     title: "Log redaction",
     category: "Observability",
-    language: "Go",
-    filename: "redact.go",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: redactGo, TypeScript: redactTs, Python: redactPy },
     deps: "standard library (slog)",
     updated: "2026-11-16",
     note: "Mask secrets before they reach your logs, by name and by shape.",
     about:
-      "A slog handler that masks sensitive values before they are written: by key name (token, password, email) and by shape (JWTs, card numbers, reset links).",
-    code: L(
-      "logger := slog.New(redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil)))",
-      "",
-      "logger.Info(\"login\",",
-      "\t\"email\", \"alice@example.com\",   // -> [REDACTED]",
-      "\t\"token\", jwt,                    // -> [REDACTED]",
-      "\t\"path\", \"/auth/reset/\"+rawToken, // -> /auth/reset/[REDACTED]",
-      ")",
-    ),
-    usage: L(
-      "h := redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil),",
-      "\tredact.WithKeys(\"ssn\", \"iban\"),",
-      ")",
-      "slog.SetDefault(slog.New(h))",
-    ),
-    tests: L(
-      "func TestMasksJWTByShape(t *testing.T) {",
-      "\tout := logLine(\"note\", \"eyJhbGciOi.eyJzdWIi.sig\")",
-      "\tif strings.Contains(out, \"eyJ\") {",
-      "\t\tt.Fatal(\"token leaked\")",
-      "\t}",
-      "}",
-    ),
+      "Masks sensitive values before they are written: by key name (token, password, email) and by shape (JWTs, card numbers, reset links).",
     notes: [
       "Works with any slog handler: it wraps, it does not replace.",
       "Groups and nested attributes are walked and masked too.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "request-id",
     title: "Request ID",
     category: "Observability",
-    language: "TypeScript",
-    filename: "request-id.ts",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: ridTs, Go: ridGo, Python: ridPy },
     deps: "none",
     updated: "2026-10-30",
     note: "One ID per request, passed along and printed in every log line.",
     about:
-      "Express-style middleware that reuses a sane incoming X-Request-ID or makes a new one, puts it on the response, and stores it in AsyncLocalStorage so your logger can read it anywhere.",
-    code: L(
-      "const store = new AsyncLocalStorage<string>();",
-      "",
-      "export function requestId(req, res, next) {",
-      "  const incoming = req.get(\"x-request-id\");",
-      "  const id = incoming && /^[\\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();",
-      "  res.set(\"x-request-id\", id);",
-      "  store.run(id, next);",
-      "}",
-      "",
-      "export const currentRequestId = () => store.getStore();",
-    ),
-    usage: L(
-      "app.use(requestId);",
-      "",
-      "log.info({ rid: currentRequestId() }, \"charged card\");",
-    ),
-    tests: L(
-      "test(\"rejects a hostile incoming id\", async () => {",
-      "  const res = await request(app).get(\"/\").set(\"x-request-id\", \"<script>\");",
-      "  expect(res.headers[\"x-request-id\"]).toMatch(/^[0-9a-f-]{36}$/);",
-      "});",
-    ),
+      "Middleware that reuses a sane incoming X-Request-ID or makes a new one, puts it on the response, and keeps it in the request context so your logger can read it anywhere.",
     notes: [
       "Incoming IDs are validated, so logs cannot be injected through them.",
-      "AsyncLocalStorage keeps the ID available across awaits.",
+      "The ID stays available across awaits, goroutines and async calls.",
     ],
+    options: [],
   },
   {
+    ...common,
     id: "structured-logger",
     title: "Structured logger",
     category: "Observability",
-    language: "Go",
-    filename: "logger.go",
-    deps: "standard library (slog)",
+    languages: ["Go", "TypeScript", "Python"],
+    variants: { Go: logGo, TypeScript: logTs, Python: logPy },
+    deps: "standard library (slog, logging) · pino (TS)",
     updated: "2026-10-18",
     note: "JSON in production, readable text locally, one switch between them.",
     about:
-      "Sets up slog once: JSON with a fixed set of fields in production, colourless readable text on your machine, and the level from an environment variable.",
-    code: L(
-      "func New(env string, level string) *slog.Logger {",
-      "\tvar lv slog.Level",
-      "\t_ = lv.UnmarshalText([]byte(level))",
-      "\topts := &slog.HandlerOptions{Level: lv}",
-      "\tif env == \"production\" {",
-      "\t\treturn slog.New(slog.NewJSONHandler(os.Stdout, opts))",
-      "\t}",
-      "\treturn slog.New(slog.NewTextHandler(os.Stdout, opts))",
-      "}",
-    ),
-    usage: L(
-      "log := logger.New(os.Getenv(\"APP_ENV\"), os.Getenv(\"LOG_LEVEL\"))",
-      "log.Info(\"server started\", \"port\", 8080)",
-    ),
-    tests: L(
-      "func TestProductionIsJSON(t *testing.T) {",
-      "\tout := capture(func() { New(\"production\", \"info\").Info(\"hi\") })",
-      "\tif !json.Valid([]byte(out)) {",
-      "\t\tt.Fatal(\"not json\")",
-      "\t}",
-      "}",
-    ),
+      "Sets up logging once: JSON with a fixed set of fields in production, readable text on your machine, and the level from an environment variable.",
     notes: [
       "An unknown level falls back to info rather than failing to start.",
-      "No third-party logger: slog is in the standard library since Go 1.21.",
+      "Go and Python use the standard library; the TypeScript version uses pino.",
     ],
+    options: [],
   },
 ];
 
+const TAGS = {
+  "password-hashing": ["crypto", "login"],
+  "jwt-signing": ["tokens", "crypto"],
+  "csrf-protection": ["http", "middleware"],
+  "cors-allowlist": ["http", "middleware"],
+  "client-ip": ["http", "proxy"],
+  "retry-backoff": ["resilience", "http"],
+  "token-bucket": ["rate-limit", "resilience"],
+  "circuit-breaker": ["resilience"],
+  "idempotency-key": ["http", "payments"],
+  "log-redaction": ["logging", "privacy"],
+  "request-id": ["http", "logging"],
+  "structured-logger": ["logging"],
+};
+SEED.forEach((b) => (b.tags = TAGS[b.id] || []));
+
+// ---------------------------------------------------------------- reading blocks
+
+// A block as the pages read it: the first language is the "main" one, and its
+// code is also exposed at the top level (block.code and friends).
+export function normalize(raw) {
+  const langs = (raw.languages || []).filter((l) => raw.variants && raw.variants[l]);
+  const lang = langs[0] || "";
+  const v = (raw.variants && raw.variants[lang]) || V("", "", "", "");
+  return {
+    ...raw,
+    languages: langs,
+    options: raw.options || [],
+    notes: raw.notes || [],
+    tags: raw.tags || [],
+    presets: raw.presets || [],
+    license: raw.license || "MIT",
+    version: raw.version || "1.0.0",
+    language: lang,
+    filename: v.filename,
+    code: v.code,
+    usage: v.usage,
+    tests: v.tests,
+  };
+}
+
+export const variantOf = (block, lang) => (block.variants && block.variants[lang]) || block.variants[block.languages[0]];
+
+// The code a visitor sees for a language and a set of option choices.
+export function codeFor(block, lang, values) {
+  const l = block.languages.includes(lang) ? lang : block.languages[0];
+  const base = variantOf(block, l);
+  if (!base) return { lang: l, code: "", added: new Set(), conflicts: [] };
+  return { lang: l, ...resolveCode(base.code, block.options, l, values) };
+}
+
+export const blocks = SEED.map(normalize);
 export const blockById = (id) => blocks.find((b) => b.id === id);
-export const lineCount = (b) => b.code.split("\n").length;
+export const lineCount = (b, lang) => {
+  const v = lang ? variantOf(b, lang) : b;
+  return (v.code || "").split("\n").length;
+};
+
+// What the filters show comes from the blocks that exist: add a block in a new
+// language, category or tag and it appears here by itself.
+export function categoriesOf(list) {
+  const present = new Set(list.map((b) => b.category).filter(Boolean));
+  const known = categories.slice(1).filter((c) => present.has(c));
+  const extra = [...present].filter((c) => !categories.includes(c)).sort();
+  return ["All", ...known, ...extra];
+}
+
+export function tagsOf(list) {
+  const n = {};
+  list.forEach((b) => (b.tags || []).forEach((t) => (n[t] = (n[t] || 0) + 1)));
+  return Object.keys(n).sort((a, z) => n[z] - n[a] || a.localeCompare(z));
+}
+
+export function languagesOf(list) {
+  const seen = [];
+  list.forEach((b) => b.languages.forEach((l) => !seen.includes(l) && seen.push(l)));
+  const order = LANGUAGES;
+  return seen.sort((a, z) => (order.indexOf(a) + 99) % 99 - (order.indexOf(z) + 99) % 99 || a.localeCompare(z));
+}

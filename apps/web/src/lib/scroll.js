@@ -1,38 +1,63 @@
 import Lenis from "lenis";
 
-// Smooth scrolling for the whole page. Everything that animates with scroll reads
-// the live scroll position from here, so DOM and WebGL stay in step.
+// Smooth, slightly slow scrolling is part of the landing page's feel, so it
+// only runs there. Every other page uses the browser's own scrolling, which is
+// the fastest and most natural. App.jsx switches between them on each route.
+//
+// Everything that animates with scroll reads the live scroll position from
+// here, so DOM and WebGL stay in step in both modes.
 
 export const scrollState = { y: 0, velocity: 0 };
 
 let lenis = null;
+let rafId = 0;
+let lastY = 0;
 
-export function initScroll() {
-  if (lenis) return lenis;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  lenis = new Lenis({
-    lerp: reduce ? 1 : 0.085,
-    smoothWheel: !reduce,
-    wheelMultiplier: 0.9,
-  });
-  lenis.on("scroll", (e) => {
-    scrollState.y = e.scroll;
-    scrollState.velocity = e.velocity;
-  });
-  scrollState.y = window.scrollY;
-  const raf = (t) => {
-    lenis.raf(t);
-    requestAnimationFrame(raf);
-  };
-  requestAnimationFrame(raf);
-  return lenis;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "scroll",
+    () => {
+      scrollState.velocity = window.scrollY - lastY;
+      lastY = scrollState.y = window.scrollY;
+    },
+    { passive: true },
+  );
 }
+
+export function setSmooth(on) {
+  if (on === !!lenis) return;
+  if (on) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lenis = new Lenis({
+      lerp: reduce ? 1 : 0.085,
+      smoothWheel: !reduce,
+      wheelMultiplier: 0.9,
+    });
+    const raf = (t) => {
+      if (!lenis) return;
+      lenis.raf(t);
+      rafId = requestAnimationFrame(raf);
+    };
+    rafId = requestAnimationFrame(raf);
+  } else {
+    cancelAnimationFrame(rafId);
+    lenis.destroy();
+    lenis = null;
+  }
+}
+
+export const isSmooth = () => !!lenis;
 
 export function scrollToId(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (lenis) lenis.scrollTo(el, { duration: 1.4 });
   else el.scrollIntoView({ behavior: "smooth" });
+}
+
+export function scrollToY(y, duration = 1) {
+  if (lenis) lenis.scrollTo(y, { duration });
+  else window.scrollTo({ top: y, behavior: "smooth" });
 }
 
 export const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -73,7 +98,9 @@ export function refreshScroll() {
 
 // Pause smooth scrolling while a dialog is open.
 export function lockScroll(on) {
-  if (!lenis) return;
-  if (on) lenis.stop();
-  else lenis.start();
+  if (lenis) {
+    if (on) lenis.stop();
+    else lenis.start();
+  }
+  document.documentElement.style.overflow = on ? "hidden" : "";
 }

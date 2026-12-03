@@ -18,10 +18,9 @@
 .hero-text {
   position: absolute;
   z-index: 1;
-  top: 50%;
+  top: clamp(84px, 10.6vh, 128px);
   left: var(--pad);
   width: min(62vw, 980px);
-  transform: translateY(-62%);
 }
 
 .hero-text .eyebrow {
@@ -38,13 +37,13 @@
 }
 
 .h-a {
-  font-size: clamp(5rem, 17vw, 17rem);
+  font-size: clamp(3.8rem, min(15vw, 19.5vh), 14rem);
   text-transform: lowercase;
 }
 
 .h-b {
   margin-top: 0.04em;
-  font-size: clamp(2.2rem, 7.4vw, 7.4rem);
+  font-size: clamp(1.7rem, min(6.2vw, 8.2vh), 6rem);
   letter-spacing: -0.05em;
   text-transform: uppercase;
 }

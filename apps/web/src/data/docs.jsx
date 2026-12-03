@@ -196,25 +196,83 @@ export const DOCS = [
           <li>Notes say what it assumes and what it trades away.</li>
         </ul>
         <h3>The manifest</h3>
+        <p>
+          A block is one JSON record. It has a main version of the code for each language, and any number of options.
+        </p>
         <CodePanel
           tabs={[
             {
               label: "block.json",
               code: L(
                 "{",
-                '  "id": "token-bucket",',
-                '  "title": "Rate limiter",',
+                '  "id": "retry-backoff",',
+                '  "title": "Retry with backoff",',
                 '  "category": "Reliability",',
-                '  "language": "TypeScript",',
-                '  "files": ["token-bucket.ts", "token-bucket.test.ts"],',
-                '  "dependencies": []',
+                '  "languages": ["TypeScript", "Go", "Python"],',
+                '  "variants": {',
+                '    "TypeScript": { "filename": "retry.ts", "code": "…", "usage": "…", "tests": "…" },',
+                '    "Go": { "filename": "retry.go", "code": "…", "usage": "…", "tests": "…" }',
+                "  },",
+                '  "options": [',
+                '    { "id": "jitter", "type": "toggle", "default": "off",',
+                '      "patches": { "TypeScript": { "on": [{ "at": 12, "del": 1, "ins": ["…"] }] } } }',
+                "  ],",
+                '  "published": true',
                 "}",
               ),
             },
           ]}
         />
         <p>
+          Read <Link to="/docs/options">Options and toggles</Link> for how the patches work.
+        </p>
+        <p>
           Ready? <Link to="/submit">Submit a block</Link> and it goes into review.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "options",
+    group: "Contribute",
+    title: "Options and toggles",
+    summary: "How a block changes its code when a visitor flips a switch.",
+    body: (
+      <>
+        <p>
+          Every block can offer options. A <b>toggle</b> is a switch, like “Add jitter”. A <b>choice</b> is a pick of one, like Exponential, Linear or Fixed.
+          When a visitor changes one, the code on the page updates at once, the install command follows, and the link they share remembers it.
+        </p>
+        <h3>How one is defined</h3>
+        <ol>
+          <li>Write the main version of the code once, per language.</li>
+          <li>Add an option and give it a label and a sentence of help.</li>
+          <li>Pick a language and a choice, then edit the code the way it should look. That is all.</li>
+        </ol>
+        <p>
+          Only the difference is saved: which lines go away and which come in. So when the main code is edited later, the options move with it, and any
+          option whose lines were rewritten is flagged for a look.
+        </p>
+        <h3>What is stored</h3>
+        <CodePanel
+          tabs={[
+            {
+              label: "a patch",
+              code: L(
+                "// remove 1 line at line 12, put 2 in its place",
+                '{ "at": 12, "del": 1, "ins": ["const wait = delay + jitter();", "await sleep(wait);"] }',
+              ),
+            },
+          ]}
+        />
+        <h3>Good options</h3>
+        <ul>
+          <li>Small and independent: each one should make sense alone.</li>
+          <li>Honest in their help text about the trade-off.</li>
+          <li>Available in every language the block ships in. The editor warns when one is missing.</li>
+        </ul>
+        <p>
+          Try it: open the <Link to="/blocks/retry-backoff">retry block</Link> and flip a switch.
         </p>
       </>
     ),

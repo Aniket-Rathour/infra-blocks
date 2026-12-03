@@ -1,0 +1,258 @@
+import { useMemo, useRef, useState } from "react";
+import Page, { Empty, PageHead } from "../../components/Page.jsx";
+import { toast } from "../../components/Toast.jsx";
+import { downloadText } from "../../lib/dom.js";
+import { actions, rawCatalog, useAllBlocks, useStore } from "../../lib/store.js";
+import { ADMIN, clone, fromSubmission, slug } from "../../lib/admin.js";
+import { go, Link } from "../../lib/route.jsx";
+import "./admin.css";
+
+const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+// The shelf behind the shelf: every block, drafts too. Nothing here talks to a
+// server yet; the library is kept in this browser until there is a database.
+export default function Admin() {
+  const all = useAllBlocks();
+  const inbox = useStore((s) => s.submissions).filter((x) => x.status === "In review");
+  const [q, setQ] = useState("");
+  const [show, setShow] = useState("all");
+  const file = useRef(null);
+
+  const list = useMemo(() => {
+    const n = q.trim().toLowerCase();
+    return all.filter(
+      (b) =>
+        (show === "all" || (show === "live" ? b.published !== false : b.published === false)) &&
+        (!n || (b.title + " " + b.id + " " + b.category + " " + (b.tags || []).join(" ")).toLowerCase().includes(n)),
+    );
+  }, [all, q, show]);
+
+  const live = all.filter((b) => b.published !== false).length;
+  const opts = all.reduce((t, b) => t + b.options.length, 0);
+  const langs = new Set(all.flatMap((b) => b.languages)).size;
+
+  const duplicate = (b) => {
+    const raw = clone(rawCatalog().find((x) => x.id === b.id));
+    let id = slug(raw.id + "-copy");
+    for (let n = 2; all.some((x) => x.id === id); n++) id = slug(raw.id + "-copy-" + n);
+    actions.saveBlock({ ...raw, id, title: raw.title + " (copy)", published: false, version: "0.1.0" });
+    toast("Duplicated", { sub: id });
+    go(ADMIN + "/edit/" + id);
+  };
+
+  const remove = (b) => {
+    if (!window.confirm("Delete “" + b.title + "”? This cannot be undone.")) return;
+    actions.deleteBlock(b.id);
+    toast("Deleted", { sub: b.title, icon: "×" });
+  };
+
+  const accept = (sub) => {
+    const draft = fromSubmission(sub, all.map((b) => b.id));
+    actions.saveBlock(draft);
+    actions.setSubmissionStatus(sub.id, "Accepted");
+    toast("Draft created", { sub: draft.title });
+    go(ADMIN + "/edit/" + draft.id);
+  };
+
+  const exportAll = () => {
+    downloadText("infra-blocks-catalog.json", JSON.stringify(rawCatalog(), null, 2) + "\n");
+    toast("Catalogue exported", { sub: all.length + " blocks", icon: "↓" });
+  };
+
+  const importFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!Array.isArray(data) || !data.every((b) => b && b.id && b.variants && Array.isArray(b.languages)))
+        throw new Error("That is not an infra-blocks catalogue.");
+      if (!window.confirm("Replace the whole library with " + data.length + " blocks from this file?")) return;
+      actions.importCatalog(data);
+      toast("Imported", { sub: data.length + " blocks" });
+    } catch (err) {
+      toast("Could not import", { sub: err.message, icon: "!" });
+    }
+  };
+
+  return (
+    <Page className="admin">
+      <PageHead
+        eyebrow="Admin · this browser only"
+        title={
+          <>
+            The <i>workshop.</i>
+          </>
+        }
+        lede="Add a block, give it a few languages, then decide what visitors can switch on and off. Changes are kept in this browser until the database exists."
+      >
+        <nav className="crumbs" aria-label="Breadcrumb">
+          <Link to="/">Home</Link> / <b>Admin</b>
+        </nav>
+      </PageHead>
+
+      <div className="stats">
+        <div className="stat">
+          <b>{all.length}</b>
+          <span className="mono">blocks</span>
+        </div>
+        <div className="stat">
+          <b>{live}</b>
+          <span className="mono">live</span>
+        </div>
+        <div className="stat">
+          <b>{langs}</b>
+          <span className="mono">languages</span>
+        </div>
+        <div className="stat">
+          <b>{opts}</b>
+          <span className="mono">options</span>
+        </div>
+      </div>
+
+      {inbox.length > 0 && (
+        <section className="ad-inbox mac" aria-label="Submissions waiting for review">
+          <header>
+            <p className="eyebrow">Inbox · {inbox.length} waiting</p>
+            <small className="mono">From the “Submit a block” page</small>
+          </header>
+          <ul>
+            {inbox.map((sub) => (
+              <li key={sub.id}>
+                <div>
+                  <b>{sub.title}</b>
+                  <small className="mono">
+                    {sub.category} · {sub.language} · {sub.email}
+                  </small>
+                  <p>{String(sub.problem || "").slice(0, 140)}</p>
+                </div>
+                <span className="ad-row-acts">
+                  <button className="btn btn-ink" onClick={() => accept(sub)}>
+                    Make a draft →
+                  </button>
+                  <button
+                    className="btn btn-line"
+                    onClick={() => {
+                      actions.setSubmissionStatus(sub.id, "Declined");
+                      toast("Declined", { sub: sub.title, icon: "×" });
+                    }}
+                  >
+                    Decline
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="ad-bar">
+        <label className="ad-search mac">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="m13.5 13.5 4 4" strokeLinecap="round" />
+          </svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a block…" aria-label="Find a block" />
+        </label>
+        <div className="ad-seg mac" role="group" aria-label="Show">
+          {[
+            ["all", "All"],
+            ["live", "Live"],
+            ["draft", "Drafts"],
+          ].map(([k, l]) => (
+            <button key={k} className={show === k ? "on" : ""} aria-pressed={show === k} onClick={() => setShow(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <div className="ad-acts">
+          <button className="btn btn-line" onClick={exportAll}>
+            Export JSON ↓
+          </button>
+          <button className="btn btn-line" onClick={() => file.current?.click()}>
+            Import ↑
+          </button>
+          <input ref={file} type="file" accept="application/json,.json" hidden onChange={importFile} />
+          <button className="btn btn-ink" onClick={() => go(ADMIN + "/new")}>
+            New block +
+          </button>
+        </div>
+      </div>
+
+      {list.length ? (
+        <ul className="ad-list mac">
+          <li className="ad-head mono" aria-hidden="true">
+            <span>Block</span>
+            <span>Languages</span>
+            <span>Options</span>
+            <span>Updated</span>
+            <span />
+          </li>
+          {list.map((b) => (
+            <li key={b.id} className="ad-row">
+              <button className="ad-name" onClick={() => go(ADMIN + "/edit/" + b.id)}>
+                <b>{b.title}</b>
+                <small className="mono">
+                  {b.category} · {b.id} · v{b.version || "1.0.0"}
+                </small>
+              </button>
+              <span className="ad-langs">
+                {b.languages.map((l) => (
+                  <i className="tag" key={l}>
+                    {l}
+                  </i>
+                ))}
+              </span>
+              <span className="ad-n mono">{b.options.length ? "⚙ " + b.options.length : "–"}</span>
+              <span className="ad-date mono">{day(b.updated)}</span>
+              <span className="ad-row-acts">
+                <button
+                  className={"ad-pub" + (b.published !== false ? " on" : "")}
+                  role="switch"
+                  aria-checked={b.published !== false}
+                  onClick={() => {
+                    actions.setPublished(b.id, b.published === false);
+                    toast(b.published === false ? "Published" : "Moved to drafts", { sub: b.title });
+                  }}
+                >
+                  {b.published !== false ? "Live" : "Draft"}
+                </button>
+                <Link className="ad-ic" to={"/blocks/" + b.id} title="View on the site" aria-label={"View " + b.title}>
+                  ↗
+                </Link>
+                <button className="ad-ic" onClick={() => duplicate(b)} title="Duplicate" aria-label={"Duplicate " + b.title}>
+                  ⧉
+                </button>
+                <button className="ad-ic danger" onClick={() => remove(b)} title="Delete" aria-label={"Delete " + b.title}>
+                  ×
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty
+          title={all.length ? "Nothing matches." : "The library is empty."}
+          action={
+            <button className="btn btn-ink" onClick={() => (all.length ? (setQ(""), setShow("all")) : go(ADMIN + "/new"))}>
+              {all.length ? "Clear the search" : "Add the first block"}
+            </button>
+          }
+        />
+      )}
+
+      <p className="ad-foot mono">
+        <button
+          onClick={() => {
+            if (window.confirm("Throw away every change and go back to the built-in library?")) {
+              actions.resetCatalog();
+              toast("Library reset");
+            }
+          }}
+        >
+          Reset to the built-in library ↺
+        </button>
+      </p>
+    </Page>
+  );
+}

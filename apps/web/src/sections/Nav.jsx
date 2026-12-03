@@ -4,6 +4,7 @@ import { pinProgress } from "../lib/scroll.js";
 import { go, goHome, Link } from "../lib/route.jsx";
 import { useStore } from "../lib/store.js";
 import { openPalette } from "../components/Palette.jsx";
+import StarRepo from "../components/StarRepo.jsx";
 import "./Nav.css";
 
 const LINKS = [
@@ -70,6 +71,7 @@ export default function Nav({ page }) {
       </nav>
 
       <div className="nav-right">
+        <StarRepo />
         <button className="nav-search" onClick={openPalette} aria-label="Search blocks and pages">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
             <circle cx="9" cy="9" r="5.5" />
@@ -122,6 +124,7 @@ export default function Nav({ page }) {
             About
             <span aria-hidden="true">↗</span>
           </Link>
+          <StarRepo wide />
         </div>
       )}
     </header>

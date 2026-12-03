@@ -6,6 +6,7 @@
   padding: 120px var(--pad) clamp(70px, 9vw, 120px);
   background: linear-gradient(to bottom, var(--paper-2), #ffffff 46%, var(--paper) 100%);
   overflow: hidden;
+  overflow: clip; /* clip, not hidden: sticky sidebars keep working */
 }
 
 /* two soft lights, the same ones that sit behind the AI section */

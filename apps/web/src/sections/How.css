@@ -1,26 +1,45 @@
 .how {
   position: relative;
-  padding: clamp(60px, 9vw, 120px) var(--pad) clamp(70px, 10vw, 130px);
   background: #ffffff;
 }
 
+/* tall track: the scroll position inside it chooses the open step */
+.how-track {
+  height: calc(100svh + 165vh);
+}
+
+.how-pin {
+  --t: clamp(2.6rem, min(8.4vw, 11.5vh), 8.6rem);
+  --pp: clamp(6px, 1.2vh, 14px);
+  --rowh: calc(var(--t) + 2 * var(--pp) + 1px);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  box-sizing: border-box;
+  padding: clamp(78px, 11vh, 104px) var(--pad) clamp(14px, 3vh, 30px);
+  overflow: hidden;
+}
+
 .how-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   max-width: 1360px;
   margin: 0 auto;
 }
 
 .how-head {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px 48px;
-  margin-bottom: clamp(28px, 5vw, 56px);
+  gap: 16px 48px;
+  margin-bottom: clamp(8px, 2vh, 22px);
 }
 
 .how-lede {
-  max-width: 24ch;
-  font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+  max-width: 26ch;
+  font-size: clamp(1.05rem, min(2.3vw, 3.4vh), 1.9rem);
   font-weight: 300;
   line-height: 1.08;
   letter-spacing: -0.03em;
@@ -32,26 +51,36 @@
   font-weight: 400;
 }
 
-/* three big rows: the open one shows what that step looks like */
+/* three big rows: the open one takes whatever height is left */
 
 .rows {
+  display: grid;
+  flex: 1;
+  grid-template-rows: var(--r);
+  min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
   border-bottom: 1px solid var(--ink);
+  transition: grid-template-rows 0.6s var(--ease);
 }
 
 .row {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   border-top: 1px solid var(--ink);
 }
 
 .row-head {
   display: grid;
+  flex: none;
   grid-template-columns: 56px 1fr auto;
   align-items: center;
   gap: 16px;
   width: 100%;
-  padding: clamp(10px, 1.6vw, 22px) 0;
+  padding: var(--pp) 0;
   border: 0;
   background: none;
   text-align: left;
@@ -67,7 +96,7 @@
 
 .row-title {
   font-family: "Anton", "Inter Tight", sans-serif;
-  font-size: clamp(3.4rem, 11.5vw, 11rem);
+  font-size: var(--t);
   line-height: 1;
   text-transform: uppercase;
   color: transparent;
@@ -88,8 +117,8 @@
 .row-arrow {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: clamp(38px, 5.4vh, 52px);
+  height: clamp(38px, 5.4vh, 52px);
   border: 1px solid var(--ink);
   border-radius: 50%;
   transition:
@@ -105,38 +134,35 @@
 }
 
 .row-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.7s var(--ease);
-}
-
-.row.on .row-panel {
-  grid-template-rows: 1fr;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .row-inner {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.1fr);
-  align-items: start;
+  align-items: stretch;
   gap: 16px 32px;
-  min-height: 0;
-  overflow: hidden;
-  padding-bottom: 0;
+  height: 100%;
+  padding-bottom: clamp(10px, 2vh, 24px);
   opacity: 0;
+  transform: translateY(14px);
   transition:
-    opacity 0.5s var(--ease),
-    padding 0.7s var(--ease);
+    opacity 0.4s var(--ease),
+    transform 0.5s var(--ease);
 }
 
 .row.on .row-inner {
-  padding-bottom: clamp(24px, 3vw, 40px);
   opacity: 1;
+  transform: none;
+  transition-delay: 0.18s;
 }
 
 .row-text {
   grid-column: 2;
   max-width: 34ch;
-  font-size: clamp(1.05rem, 1.7vw, 1.35rem);
+  font-size: clamp(0.98rem, min(1.7vw, 2.6vh), 1.35rem);
   line-height: 1.35;
   color: #3a3d42;
 }
@@ -145,11 +171,62 @@
   grid-column: 3;
 }
 
+.how-prog {
+  flex: none;
+  height: 2px;
+  margin-top: clamp(8px, 1.6vh, 16px);
+  background: rgba(17, 18, 20, 0.1);
+}
+
+.how-prog i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+}
+
+.how-after {
+  padding: clamp(20px, 4vw, 60px) var(--pad) clamp(70px, 10vw, 130px);
+}
+
+.how-after .spec {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+@media (max-width: 760px) {
+  .row-inner {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .row-text,
+  .row-inner .demo {
+    grid-column: 1;
+  }
+
+  .row-head {
+    grid-template-columns: 30px 1fr auto;
+    gap: 8px;
+  }
+
+  .how-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .how-lede {
+    text-align: left;
+  }
+}
+
 /* the little window inside a row */
 
 .demo {
+  min-height: 0;
+  overflow: hidden;
   background: rgba(244, 244, 241, 0.7);
-  min-height: 292px;
 }
 
 .demo.mac-dark {

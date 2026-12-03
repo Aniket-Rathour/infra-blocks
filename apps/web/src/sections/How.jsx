@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { blocks } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
-import { useInView, useReveal } from "../lib/dom.js";
+import { useInView, useRaf, useReveal } from "../lib/dom.js";
+import { pinProgress, scrollToY } from "../lib/scroll.js";
 import { Link } from "../lib/route.jsx";
 import "./How.css";
 
@@ -146,56 +147,88 @@ export default function How() {
   const head = useReveal();
   const spec = useReveal(0.2);
   const [viewRef, inView] = useInView("-80px");
+  const track = useRef(null);
+  const pin = useRef(null);
   const [open, setOpen] = useState(0);
-  const [held, setHeld] = useState(false);
+  const idx = useRef(0);
 
-  // walk through the steps on their own until someone takes over
-  useEffect(() => {
-    if (!inView || held) return;
-    const id = setInterval(() => setOpen((v) => (v + 1) % STEPS.length), 6500);
-    return () => clearInterval(id);
-  }, [inView, held]);
+  // The section pins to the screen and the scroll position picks the step, so
+  // nothing on the page moves while a step opens. That is what keeps it smooth.
+  useRaf(() => {
+    const t = track.current;
+    if (!t) return;
+    const p = pinProgress(t);
+    if (pin.current) pin.current.style.setProperty("--p", p.toFixed(4));
+    const i = Math.min(STEPS.length - 1, Math.floor(p * STEPS.length));
+    if (i !== idx.current) {
+      idx.current = i;
+      setOpen(i);
+    }
+  });
+
+  // clicking a row scrolls to the middle of its stretch of the page
+  const jump = (i) => {
+    const t = track.current;
+    if (!t) return;
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    const span = t.offsetHeight - window.innerHeight;
+    scrollToY(top + ((i + 0.5) / STEPS.length) * span, 0.9);
+  };
 
   return (
     <section className="how" id="how" ref={viewRef}>
-      <div className="how-inner">
-        <header className="how-head reveal" ref={head}>
-          <p className="eyebrow">( 02 ) How it works</p>
-          <p className="how-lede">
-            From a problem to working code in the time it takes to <i>read this row.</i>
-          </p>
-        </header>
+      <div className="how-track" ref={track}>
+        <div className="how-pin" ref={pin}>
+          <div className="how-inner">
+            <header className="how-head reveal" ref={head}>
+              <p className="eyebrow">( 02 ) How it works</p>
+              <p className="how-lede">
+                From a problem to working code in the time it takes to <i>read this row.</i>
+              </p>
+            </header>
 
-        <ol className="rows" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-          {STEPS.map((s, i) => (
-            <li key={s.n} className={"row" + (open === i ? " on" : "")}>
-              <button className="row-head" onClick={() => setOpen(i)} aria-expanded={open === i}>
-                <span className="row-n mono">{s.n}</span>
-                <span className="row-title">{s.title}</span>
-                <span className="row-arrow" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <path d="M4 10h12M11 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </button>
-              <div className="row-panel">
-                <div className="row-inner">
-                  <p className="row-text">{s.text}</p>
-                  <div className={s.cls}>
-                    <div className="win-bar">
-                      <span className="lights" aria-hidden="true">
-                        <i /> <i /> <i />
-                      </span>
-                      <span className="win-title">{s.win}</span>
+            <ol
+              className="rows"
+              style={{
+                "--r": STEPS.map((_, i) => (i === open ? "calc(100% - " + (STEPS.length - 1) + " * var(--rowh))" : "var(--rowh)")).join(" "),
+              }}
+            >
+              {STEPS.map((s, i) => (
+                <li key={s.n} className={"row" + (open === i ? " on" : "")}>
+                  <button className="row-head" onClick={() => jump(i)} aria-expanded={open === i}>
+                    <span className="row-n mono">{s.n}</span>
+                    <span className="row-title">{s.title}</span>
+                    <span className="row-arrow" aria-hidden="true">
+                      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6">
+                        <path d="M4 10h12M11 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div className="row-panel">
+                    <div className="row-inner">
+                      <p className="row-text">{s.text}</p>
+                      <div className={s.cls}>
+                        <div className="win-bar">
+                          <span className="lights" aria-hidden="true">
+                            <i /> <i /> <i />
+                          </span>
+                          <span className="win-title">{s.win}</span>
+                        </div>
+                        <s.Demo run={inView && open === i} />
+                      </div>
                     </div>
-                    <s.Demo run={inView && open === i} />
                   </div>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
+                </li>
+              ))}
+            </ol>
+            <div className="how-prog" aria-hidden="true">
+              <i />
+            </div>
+          </div>
+        </div>
+      </div>
 
+      <div className="how-after">
         <div className="spec reveal" ref={spec}>
           <p className="eyebrow">Every block ships with</p>
           <dl>

@@ -31,8 +31,8 @@ export function goBrowse(q = "", cat = "") {
   go("/browse", { q, cat });
 }
 
-export function goBlock(id) {
-  go("/blocks/" + id);
+export function goBlock(id, lang) {
+  go("/blocks/" + id, lang ? { lang } : undefined);
 }
 
 export function goHome(sectionId) {

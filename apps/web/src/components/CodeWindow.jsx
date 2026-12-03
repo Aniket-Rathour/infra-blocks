@@ -58,7 +58,7 @@ export default function CodeWindow({ block, max = 12, wm, className = "" }) {
           <p>{block.note}</p>
           <span className="cw-tags mono">
             <b>{block.category}</b>
-            <b>{block.language}</b>
+            {block.languages.length > 1 ? <b>{block.languages.length} languages</b> : <b>{block.language}</b>}
           </span>
         </div>
         <div className="cw-acts">

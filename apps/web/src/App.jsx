@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { initScroll } from "./lib/scroll.js";
+import { setSmooth } from "./lib/scroll.js";
 import { useRoute } from "./lib/route.jsx";
 import Nav from "./sections/Nav.jsx";
 import Hero from "./sections/Hero.jsx";
@@ -22,7 +22,9 @@ import About from "./pages/About.jsx";
 import Auth from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
 import NotFound from "./pages/NotFound.jsx";
-import { blockById } from "./data/blocks.js";
+import Admin from "./pages/admin/Admin.jsx";
+import Editor from "./pages/admin/Editor.jsx";
+import { findBlock as blockById } from "./lib/store.js";
 import { docById } from "./data/docs.jsx";
 
 function Home() {
@@ -47,7 +49,7 @@ function resolve({ page, parts, query, n }) {
     case "browse":
       return [<Browse key={n} query={query} />, query.cat ? query.cat + " blocks" : "Browse blocks"];
     case "blocks":
-      return a ? [<BlockPage key={a} id={a} />, blockById(a)?.title] : [<Browse key={n} query={query} />, "Browse blocks"];
+      return a ? [<BlockPage key={a} id={a} query={query} />, blockById(a)?.title] : [<Browse key={n} query={query} />, "Browse blocks"];
     case "docs":
       return [<Docs section={a} />, (docById(a || "introduction")?.title || "Docs") + " · Docs"];
     case "tools":
@@ -68,6 +70,14 @@ function resolve({ page, parts, query, n }) {
       return [<Auth key="signup" mode="signup" />, "Create an account"];
     case "account":
       return [<Account />, "Account"];
+    case "aniket": {
+      // the workshop: reachable only by typing /aniket/admin
+      if (a !== "admin") return [<NotFound />, "Not found"];
+      const [, , sub, bid] = parts;
+      if (sub === "new") return [<Editor key="new" />, "New block"];
+      if (sub === "edit" && bid) return [<Editor key={bid} id={bid} />, "Edit block"];
+      return [<Admin />, "Workshop"];
+    }
     default:
       return [<NotFound />, "Not found"];
   }
@@ -75,9 +85,10 @@ function resolve({ page, parts, query, n }) {
 
 export default function App() {
   const route = useRoute();
+  // slow, smooth scrolling only on the landing page; native (fast) everywhere else
   useEffect(() => {
-    initScroll();
-  }, []);
+    setSmooth(route.page === "home");
+  }, [route.page]);
 
   const [view, title] = resolve(route);
 

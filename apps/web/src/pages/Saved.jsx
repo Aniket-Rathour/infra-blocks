@@ -1,16 +1,16 @@
 import CodeWindow from "../components/CodeWindow.jsx";
 import Page, { Command, Empty, PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
-import { blockById } from "../data/blocks.js";
 import { downloadText } from "../lib/dom.js";
-import { actions, useStore } from "../lib/store.js";
+import { actions, useAllBlocks, useStore } from "../lib/store.js";
 import { goBrowse, Link } from "../lib/route.jsx";
 import "./Browse.css";
 import "./pages.css";
 
 export default function Saved() {
   const ids = useStore((s) => s.saved);
-  const list = ids.map(blockById).filter(Boolean);
+  const all = useAllBlocks();
+  const list = ids.map((id) => all.find((b) => b.id === id)).filter(Boolean);
 
   const downloadAll = () => {
     const text = list

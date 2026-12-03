@@ -1,0 +1,765 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import BlockCard from "../../components/BlockCard.jsx";
+import CodeEditor from "../../components/CodeEditor.jsx";
+import Customizer from "../../components/Customizer.jsx";
+import Page from "../../components/Page.jsx";
+import { toast } from "../../components/Toast.jsx";
+import { CodeLines } from "../../lib/highlight.jsx";
+import { categoriesOf, codeFor, LANGUAGES, normalize, variantOf } from "../../data/blocks.js";
+import { applyHunks, choiceOf, hunksFor, hunksFromText, previewText, rebaseHunks, stat } from "../../lib/patch.js";
+import { ADMIN, availableLanguages, clone, defaultFile, diffRows, emptyBlock, newOption, nextVersion, slug, starter, validate } from "../../lib/admin.js";
+import { actions, rawBlock, useAllBlocks } from "../../lib/store.js";
+import { go, Link } from "../../lib/route.jsx";
+import NotFound from "../NotFound.jsx";
+import "./admin.css";
+
+const TABS = [
+  ["details", "Details"],
+  ["code", "Code"],
+  ["options", "Options"],
+  ["preview", "Preview"],
+  ["history", "History"],
+];
+
+const strip = (x) => {
+  const { history, ...rest } = x; // eslint-disable-line no-unused-vars
+  return rest;
+};
+const when = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+const tabSize = (lang) => (lang === "Go" ? "\t" : lang === "Python" || lang === "Rust" || lang === "Kotlin" || lang === "Swift" || lang === "Java" || lang === "C#" ? "    " : "  ");
+
+function Field({ label, hint, children, wide }) {
+  return (
+    <label className={"field" + (wide ? " wide" : "")}>
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------- details
+
+function Details({ d, set, isNew, lockSlug, setLockSlug, all }) {
+  const cats = categoriesOf(all).slice(1);
+  return (
+    <div className="ed-pane ed-details">
+      <div className="ed-cols">
+        <Field label="Title" hint="What people see. Two or three words.">
+          <input
+            value={d.title}
+            placeholder="Retry with backoff"
+            onChange={(e) => {
+              const title = e.target.value;
+              set((x) => ({ ...x, title, id: lockSlug ? x.id : slug(title) }));
+            }}
+          />
+        </Field>
+        <Field label="Slug" hint={isNew ? "The address and the install name. Fixed once saved." : "Fixed, so links and installs keep working."}>
+          <input
+            value={d.id}
+            disabled={!isNew}
+            placeholder="retry-backoff"
+            onChange={(e) => {
+              setLockSlug(true);
+              set((x) => ({ ...x, id: slug(e.target.value) }));
+            }}
+          />
+        </Field>
+        <Field label="Category" hint="Pick one, or type a new one.">
+          <input list="ed-cats" value={d.category} onChange={(e) => set((x) => ({ ...x, category: e.target.value }))} />
+          <datalist id="ed-cats">
+            {cats.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="Tags" hint="Comma separated. Helps search.">
+          <input
+            value={d.tags.join(", ")}
+            placeholder="http, middleware, resilience"
+            onChange={(e) => set((x) => ({ ...x, tags: e.target.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean) }))}
+          />
+        </Field>
+      </div>
+      <Field label="Summary" hint={d.note.length + " / 120 · the line under the title on cards"}>
+        <input value={d.note} onChange={(e) => set((x) => ({ ...x, note: e.target.value }))} placeholder="Backoff between attempts, then give up cleanly." />
+      </Field>
+      <Field label="Description" hint="A short paragraph for the block page.">
+        <textarea rows={4} value={d.about} onChange={(e) => set((x) => ({ ...x, about: e.target.value }))} />
+      </Field>
+      <div className="ed-cols">
+        <Field label="Depends on" hint="Packages or “none”.">
+          <input value={d.deps} onChange={(e) => set((x) => ({ ...x, deps: e.target.value }))} />
+        </Field>
+        <Field label="License">
+          <select value={d.license} onChange={(e) => set((x) => ({ ...x, license: e.target.value }))}>
+            {["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Unlicense"].map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div className="ed-notes">
+        <span className="ed-sub mono">Notes & trade-offs</span>
+        {d.notes.map((n, i) => (
+          <div className="ed-note" key={i}>
+            <input
+              value={n}
+              placeholder="One thing worth knowing…"
+              aria-label={"Note " + (i + 1)}
+              onChange={(e) => set((x) => ({ ...x, notes: x.notes.map((v, k) => (k === i ? e.target.value : v)) }))}
+            />
+            <button className="ad-ic danger" aria-label="Remove note" onClick={() => set((x) => ({ ...x, notes: x.notes.filter((_, k) => k !== i) }))}>
+              ×
+            </button>
+          </div>
+        ))}
+        <button className="btn btn-line ed-add" onClick={() => set((x) => ({ ...x, notes: [...x.notes, ""] }))}>
+          Add a note +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- code
+
+function CodeTab({ d, set, lang, setLang }) {
+  const [file, setFile] = useState("code");
+  const last = useRef(0);
+  const v = d.variants[lang];
+  const free = availableLanguages(d);
+
+  const setVariant = (patch) => set((x) => ({ ...x, variants: { ...x.variants, [lang]: { ...x.variants[lang], ...patch } } }));
+
+  // editing the main code moves every option patch with it
+  const editMain = (text) =>
+    set((x) => {
+      const old = x.variants[lang].code;
+      let dropped = 0;
+      const options = x.options.map((o) => {
+        const cur = o.patches?.[lang];
+        if (!cur) return o;
+        const next = {};
+        Object.entries(cur).forEach(([c, hunks]) => {
+          const r = rebaseHunks(old, text, hunks);
+          dropped += r.dropped;
+          next[c] = r.hunks;
+        });
+        return { ...o, patches: { ...o.patches, [lang]: next } };
+      });
+      if (dropped && Date.now() - last.current > 4000) {
+        last.current = Date.now();
+        setTimeout(() => toast("An option lost its place", { sub: "You edited lines it changed. Check the Options tab.", icon: "!" }), 0);
+      }
+      return { ...x, options, variants: { ...x.variants, [lang]: { ...x.variants[lang], code: text } } };
+    });
+
+  const addLang = (l) => {
+    if (!l) return;
+    set((x) => ({
+      ...x,
+      languages: [...x.languages, l],
+      variants: { ...x.variants, [l]: { filename: defaultFile(l, x.id), code: starter(l, x.title), usage: "", tests: "" } },
+    }));
+    setLang(l);
+    setFile("code");
+  };
+
+  const removeLang = () => {
+    if (d.languages.length < 2) return toast("A block needs at least one language", { icon: "!" });
+    if (!window.confirm("Remove " + lang + " and every option edit made for it?")) return;
+    const rest = d.languages.filter((l) => l !== lang);
+    set((x) => {
+      const variants = { ...x.variants };
+      delete variants[lang];
+      return {
+        ...x,
+        languages: rest,
+        variants,
+        options: x.options.map((o) => {
+          const patches = { ...o.patches };
+          delete patches[lang];
+          return { ...o, patches };
+        }),
+      };
+    });
+    setLang(rest[0]);
+  };
+
+  const makeMain = () => set((x) => ({ ...x, languages: [lang, ...x.languages.filter((l) => l !== lang)] }));
+
+  const value = v ? v[file] : "";
+  return (
+    <div className="ed-pane">
+      <div className="ed-langbar">
+        <div className="cz-langs" role="tablist" aria-label="Language">
+          {d.languages.map((l, i) => (
+            <button key={l} role="tab" aria-selected={l === lang} className={l === lang ? "on" : ""} onClick={() => setLang(l)}>
+              {l}
+              {i === 0 && <sup className="mono">main</sup>}
+            </button>
+          ))}
+        </div>
+        {free.length > 0 && (
+          <select className="ed-addlang" value="" aria-label="Add a language" onChange={(e) => addLang(e.target.value)}>
+            <option value="">+ Add language</option>
+            {free.map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
+        )}
+        <span className="ed-spacer" />
+        {d.languages[0] !== lang && (
+          <button className="btn btn-line" onClick={makeMain}>
+            Make main
+          </button>
+        )}
+        <button className="btn btn-line" onClick={removeLang}>
+          Remove {lang}
+        </button>
+      </div>
+
+      {v && (
+        <>
+          <div className="ed-filerow">
+            <Field label="File name" hint="What the visitor's file is called.">
+              <input value={v.filename} onChange={(e) => setVariant({ filename: e.target.value.trim() })} />
+            </Field>
+            <div className="ed-files" role="tablist" aria-label="File">
+              {[
+                ["code", "Main code"],
+                ["usage", "Usage"],
+                ["tests", "Tests"],
+              ].map(([k, l]) => (
+                <button key={k} role="tab" aria-selected={file === k} className={file === k ? "on" : ""} onClick={() => setFile(k)}>
+                  {l}
+                  {k !== "code" && !v[k].trim() && <i className="ed-dot" title="Empty" />}
+                </button>
+              ))}
+            </div>
+          </div>
+          <CodeEditor
+            key={lang + file}
+            value={value}
+            onChange={(t) => (file === "code" ? editMain(t) : setVariant({ [file]: t }))}
+            tab={tabSize(lang)}
+            rows={20}
+            label={file === "code" ? "The main version. Options change this." : file === "usage" ? "A short example of using it" : "A test that proves it works"}
+            placeholder="Paste or write code here…"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- options
+
+function OptionsTab({ d, set, lang, setLang }) {
+  const [sel, setSel] = useState(d.options[0]?.id || null);
+  const [choiceId, setChoiceId] = useState(null);
+  const o = d.options.find((x) => x.id === sel) || d.options[0] || null;
+  const ch = o ? o.choices.find((c) => c.id === choiceId) || o.choices.find((c) => c.id !== o.default) || o.choices[0] : null;
+
+  const update = (patch) => set((x) => ({ ...x, options: x.options.map((v) => (v.id === o.id ? { ...v, ...patch } : v)) }));
+
+  const add = (type) => {
+    const n = newOption(type, d.options.map((x) => x.id));
+    set((x) => ({ ...x, options: [...x.options, n] }));
+    setSel(n.id);
+    setChoiceId(null);
+  };
+  const remove = () => {
+    if (!window.confirm("Delete “" + o.label + "” and its code changes?")) return;
+    set((x) => ({ ...x, options: x.options.filter((v) => v.id !== o.id) }));
+    setSel(null);
+  };
+  const move = (dir) =>
+    set((x) => {
+      const i = x.options.findIndex((v) => v.id === o.id);
+      const j = i + dir;
+      if (j < 0 || j >= x.options.length) return x;
+      const next = [...x.options];
+      [next[i], next[j]] = [next[j], next[i]];
+      return { ...x, options: next };
+    });
+
+  const rename = (id) => {
+    // keep the patches attached when the id changes
+    const clean = slug(id);
+    update({ id: clean });
+    setSel(clean);
+  };
+
+  const setChoice = (cid, patch) =>
+    update({
+      choices: o.choices.map((c) => (c.id === cid ? { ...c, ...patch } : c)),
+      ...(patch.id && patch.id !== cid
+        ? {
+            default: o.default === cid ? patch.id : o.default,
+            patches: Object.fromEntries(
+              Object.entries(o.patches || {}).map(([l, byChoice]) => [l, Object.fromEntries(Object.entries(byChoice).map(([k, h]) => [k === cid ? patch.id : k, h]))]),
+            ),
+          }
+        : {}),
+    });
+
+  const addChoice = () => {
+    let n = o.choices.length + 1;
+    while (o.choices.some((c) => c.id === "choice-" + n)) n++;
+    update({ choices: [...o.choices, { id: "choice-" + n, label: "Choice " + n }] });
+  };
+  const removeChoice = (cid) => {
+    if (o.choices.length <= 2) return;
+    const rest = o.choices.filter((c) => c.id !== cid);
+    const patches = Object.fromEntries(Object.entries(o.patches || {}).map(([l, m]) => [l, Object.fromEntries(Object.entries(m).filter(([k]) => k !== cid))]));
+    update({ choices: rest, default: o.default === cid ? rest[0].id : o.default, patches });
+  };
+
+  const base = d.variants[lang]?.code || "";
+  const hunks = o && ch ? hunksFor(o, lang, ch.id) : [];
+  const text = previewText(base, hunks);
+  const marks = applyHunks(base.split("\n"), hunks).added;
+  const s = stat(hunks);
+
+  const setPatch = (t) => {
+    const next = hunksFromText(base, t);
+    update({ patches: { ...o.patches, [lang]: { ...(o.patches?.[lang] || {}), [ch.id]: next } } });
+  };
+
+  return (
+    <div className="ed-pane ed-opts">
+      <aside className="ed-optlist">
+        <p className="ed-sub mono">Options · {d.options.length}</p>
+        <ul>
+          {d.options.map((x) => (
+            <li key={x.id}>
+              <button className={x.id === o?.id ? "on" : ""} onClick={() => (setSel(x.id), setChoiceId(null))}>
+                <b>{x.label || "Untitled"}</b>
+                <small className="mono">{x.type === "toggle" ? "toggle" : x.choices.length + " choices"}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="ed-addrow">
+          <button className="btn btn-line" onClick={() => add("toggle")}>
+            + Toggle
+          </button>
+          <button className="btn btn-line" onClick={() => add("select")}>
+            + Choice
+          </button>
+        </div>
+        {!d.options.length && (
+          <p className="ed-hint">
+            A toggle is a switch (like “Add jitter”). A choice is a pick of one (like “Linear / Fixed”). Each one changes the code when flipped.
+          </p>
+        )}
+      </aside>
+
+      {!o ? (
+        <div className="ed-empty">
+          <h3>No options yet.</h3>
+          <p>Add a toggle or a choice on the left, then edit the code for it. Visitors will see it above the code.</p>
+        </div>
+      ) : (
+        <div className="ed-optedit">
+          <div className="ed-optbar">
+            <Field label="Label" hint="What visitors read.">
+              <input
+                value={o.label}
+                onChange={(e) => {
+                  const label = e.target.value;
+                  const auto = o.id === slug(o.label) || /^(toggle|choice)-\d+$/.test(o.id);
+                  update({ label });
+                  if (auto && slug(label)) {
+                    const id = slug(label);
+                    if (!d.options.some((x) => x.id === id && x !== o)) rename(id);
+                  }
+                }}
+              />
+            </Field>
+            <Field label="Id" hint="Used in the URL and the CLI.">
+              <input value={o.id} onChange={(e) => rename(e.target.value)} />
+            </Field>
+            <span className="ed-optbtns">
+              <button className="ad-ic" onClick={() => move(-1)} aria-label="Move up" title="Move up">
+                ↑
+              </button>
+              <button className="ad-ic" onClick={() => move(1)} aria-label="Move down" title="Move down">
+                ↓
+              </button>
+              <button className="ad-ic danger" onClick={remove} aria-label="Delete option" title="Delete option">
+                ×
+              </button>
+            </span>
+          </div>
+          <Field label="Help text" hint="One sentence on what it does and why.">
+            <input value={o.help || ""} onChange={(e) => update({ help: e.target.value })} />
+          </Field>
+
+          {o.type === "toggle" ? (
+            <label className="ed-check">
+              <input type="checkbox" checked={o.default === "on"} onChange={(e) => update({ default: e.target.checked ? "on" : "off" })} />
+              <span>On by default</span>
+            </label>
+          ) : (
+            <div className="ed-choices">
+              <span className="ed-sub mono">Choices · the dot marks the default</span>
+              {o.choices.map((c) => (
+                <div className="ed-choice" key={c.id}>
+                  <button className={"ed-radio" + (o.default === c.id ? " on" : "")} role="radio" aria-checked={o.default === c.id} aria-label={"Default: " + c.label} onClick={() => update({ default: c.id })} />
+                  <input value={c.label} aria-label="Choice label" onChange={(e) => setChoice(c.id, { label: e.target.value })} />
+                  <input className="mono" value={c.id} aria-label="Choice id" onChange={(e) => setChoice(c.id, { id: slug(e.target.value) || c.id })} />
+                  <button className="ad-ic danger" disabled={o.choices.length <= 2} onClick={() => removeChoice(c.id)} aria-label="Remove choice">
+                    ×
+                  </button>
+                </div>
+              ))}
+              <button className="btn btn-line ed-add" onClick={addChoice}>
+                Add a choice +
+              </button>
+            </div>
+          )}
+
+          <div className="ed-patch">
+            <div className="ed-patchhead">
+              <div>
+                <span className="ed-sub mono">What it changes</span>
+                <p className="ed-hint">Edit the code below the way it should look with this choice picked. Only your edits are saved, so it follows the main code.</p>
+              </div>
+            </div>
+            <div className="ed-patchbar">
+              <div className="cz-langs" role="tablist" aria-label="Language">
+                {d.languages.map((l) => (
+                  <button key={l} role="tab" aria-selected={l === lang} className={l === lang ? "on" : ""} onClick={() => setLang(l)}>
+                    {l}
+                    {o.choices.some((c) => c.id !== o.default && !hunksFor(o, l, c.id).length) && <i className="ed-dot" title="Some choices change nothing here" />}
+                  </button>
+                ))}
+              </div>
+              <div className="cz-seg" role="tablist" aria-label="Choice">
+                {o.choices.map((c) => (
+                  <button key={c.id} role="tab" aria-selected={c.id === ch.id} className={c.id === ch.id ? "on" : ""} onClick={() => setChoiceId(c.id)}>
+                    {c.label || c.id}
+                    {c.id === o.default ? " ·" : ""}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {ch.id === o.default && <p className="ed-hint">This is the default pick, so it normally stays as the main code. You can still change it.</p>}
+
+            <div className="ed-split">
+              <CodeEditor
+                key={lang + o.id + ch.id}
+                value={text}
+                onChange={setPatch}
+                tab={tabSize(lang)}
+                rows={16}
+                marks={marks}
+                label={lang + " with “" + (ch.label || ch.id) + "”"}
+              />
+              <div className="ed-diff">
+                <span className="ed-label mono">
+                  Difference <b className="plus">+{s.add}</b> <b className="minus">−{s.del}</b>
+                </span>
+                <div className="ed-diffbox mono" data-empty={!hunks.length}>
+                  {hunks.length ? (
+                    diffRows(base, text)
+                      .map((r, i) => ({ ...r, i }))
+                      .filter((r, _, all) => r.t !== " " || all.some((x) => x.t !== " " && Math.abs(x.i - r.i) <= 2))
+                      .map((r) => (
+                        <div key={r.i} className={"df df-" + (r.t === "+" ? "add" : r.t === "-" ? "del" : "same")}>
+                          <i>{r.t}</i>
+                          <span>{r.s || " "}</span>
+                        </div>
+                      ))
+                  ) : (
+                    <p>No change. The code stays as written.</p>
+                  )}
+                </div>
+                <button className="btn btn-line" disabled={!hunks.length} onClick={() => setPatch(base)}>
+                  Reset to the main code
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- preview
+
+function Preview({ d, lang, setLang }) {
+  const b = useMemo(() => normalize(d), [d]);
+  const [values, setValues] = useState({});
+  const cur = b.languages.includes(lang) ? lang : b.languages[0];
+  const r = useMemo(() => (b.languages.length ? codeFor(b, cur, values) : null), [b, cur, values]);
+  const changed = b.options.filter((o) => choiceOf(o, values) !== o.default).length;
+  if (!r) return <div className="ed-empty"><h3>Nothing to preview.</h3><p>Add some code first.</p></div>;
+  return (
+    <div className="ed-pane ed-preview">
+      <p className="ed-hint">This is what a visitor sees. Try your options out.</p>
+      <Customizer
+        block={b}
+        lang={cur}
+        values={values}
+        changed={changed}
+        onChange={(id, c, l) => (l ? setLang(l) : setValues((v) => ({ ...v, [id]: c })))}
+        onReset={() => setValues({})}
+        onPreset={(v) => setValues({ ...v })}
+      />
+      <div className="code-panel mac win">
+        <div className="win-bar">
+          <span className="lights" aria-hidden="true">
+            <i /> <i /> <i />
+          </span>
+          <div className="cp-tabs">
+            <button className="on">{variantOf(b, cur).filename}</button>
+          </div>
+        </div>
+        <div className="code-view mono" tabIndex={0}>
+          <CodeLines code={r.code} added={r.added} />
+        </div>
+      </div>
+      <div className="ed-cardprev">
+        <span className="ed-sub mono">The card on the browse page</span>
+        <div className="ed-cardwrap">
+          <BlockCard block={b} index={0} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- history
+
+function History({ d, set, isNew }) {
+  const list = d.history || [];
+  if (isNew || !list.length)
+    return (
+      <div className="ed-empty">
+        <h3>No history yet.</h3>
+        <p>Every save becomes a version you can come back to. Add a note when you save so future you knows why.</p>
+      </div>
+    );
+  return (
+    <div className="ed-pane">
+      <p className="ed-hint">The newest version is on top. Restoring loads an old version into the editor; nothing changes until you save.</p>
+      <ul className="ed-hist">
+        {list.map((h, i) => (
+          <li key={h.version + h.at} className={i === 0 ? "now" : ""}>
+            <div>
+              <b className="mono">v{h.version}</b>
+              <span className="mono">{when(h.at)}</span>
+              {i === 0 && <em className="tag tag-ink">Current</em>}
+              <p>{h.note || "No note."}</p>
+              <small className="mono">
+                {h.snapshot.languages.join(" · ")} · {h.snapshot.options.length} options
+              </small>
+            </div>
+            <span className="ad-row-acts">
+              <button
+                className="btn btn-line"
+                disabled={i === 0}
+                onClick={() => {
+                  set((x) => ({ ...clone(h.snapshot), history: x.history, version: x.version }));
+                  toast("Loaded v" + h.version, { sub: "Save to keep it", icon: "↺" });
+                }}
+              >
+                Restore
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the editor
+
+export default function Editor({ id }) {
+  const all = useAllBlocks();
+  const isNew = !id;
+  const raw = id ? rawBlock(id) : null;
+
+  const [base] = useState(() => (raw ? { ...emptyBlock(), version: "1.0.0", ...clone(raw) } : emptyBlock()));
+  const [d, setD] = useState(() => base);
+  const [tab, setTab] = useState("details");
+  const [lang, setLang] = useState(() => base.languages[0]);
+  const [lockSlug, setLockSlug] = useState(!isNew);
+  const [saved, setSaved] = useState(JSON.stringify(base));
+  const [note, setNote] = useState("");
+
+  const dirty = JSON.stringify(d) !== saved;
+  const check = useMemo(() => validate(d, all.filter((b) => b.id !== (raw ? raw.id : null)).map((b) => b.id)), [d, all, raw]);
+
+  // leaving with unsaved work
+  useEffect(() => {
+    if (!dirty) return;
+    const on = (e) => (e.preventDefault(), (e.returnValue = ""));
+    window.addEventListener("beforeunload", on);
+    return () => window.removeEventListener("beforeunload", on);
+  }, [dirty]);
+
+  // new blocks pick up a filename as soon as there is a slug
+  useEffect(() => {
+    if (!isNew) return;
+    setD((x) => {
+      const v = x.variants[x.languages[0]];
+      if (!v) return x;
+      const auto = !v.filename || v.filename === defaultFile(x.languages[0], "") || /^[\w-]*\.\w+$/.test(v.filename);
+      return auto && x.id ? { ...x, variants: { ...x.variants, [x.languages[0]]: { ...v, filename: defaultFile(x.languages[0], x.id) } } } : x;
+    });
+  }, [d.id, isNew]);
+
+  if (!isNew && !raw) return <NotFound what="block" />;
+
+  const language = d.languages.includes(lang) ? lang : d.languages[0];
+
+  const save = (publish) => {
+    if (check.errors.length) {
+      const first = check.errors[0];
+      setTab(first.where);
+      toast("Not saved yet", { sub: first.msg, icon: "!" });
+      return false;
+    }
+    const now = new Date().toISOString();
+    const entry = {
+      ...d,
+      published: publish == null ? d.published : publish,
+      updated: now.slice(0, 10),
+      version: isNew || !dirty ? d.version : nextVersion(d.version),
+    };
+    // keep the last 15 saves; a seeded block gets its "original" first
+    let history = d.history || [];
+    if (!isNew && !history.length) history = [{ version: base.version, at: base.updated + "T00:00:00Z", note: "Original", snapshot: strip(base) }];
+    if (isNew || dirty) history = [{ version: entry.version, at: now, note: note.trim() || (isNew ? "First version" : ""), snapshot: strip(entry) }, ...history].slice(0, 15);
+    entry.history = history;
+    actions.saveBlock(entry);
+    setD(entry);
+    setSaved(JSON.stringify(entry));
+    setNote("");
+    toast(isNew ? "Block created" : "Saved", { sub: entry.title + " · v" + entry.version });
+    if (isNew) go(ADMIN + "/edit/" + entry.id);
+    return true;
+  };
+
+  const leave = () => {
+    if (dirty && !window.confirm("Leave without saving your changes?")) return;
+    go(ADMIN);
+  };
+
+  const counts = {
+    details: check.errors.filter((e) => e.where === "details").length,
+    code: check.errors.filter((e) => e.where === "code").length,
+    options: check.errors.filter((e) => e.where === "options").length,
+  };
+  const warnCounts = (w) => check.warnings.filter((x) => x.where === w).length;
+
+  return (
+    <Page className="admin ed" cta={false}>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to="/">Home</Link> / <Link to={ADMIN}>Admin</Link> / <b>{isNew ? "New block" : d.title || id}</b>
+      </nav>
+
+      <header className="ed-head">
+        <div>
+          <p className="eyebrow">
+            {isNew ? "New block" : "Editing · v" + d.version} · {d.published ? "Live" : "Draft"}
+          </p>
+          <h1>{d.title.trim() || (isNew ? "Untitled block" : id)}</h1>
+        </div>
+        <div className="ed-acts">
+          {dirty && <span className="ed-dirty mono">● Unsaved</span>}
+          <button className="btn btn-line" onClick={leave}>
+            {dirty ? "Discard" : "Back"}
+          </button>
+          {!isNew && (
+            <Link className="btn btn-line" to={"/blocks/" + d.id}>
+              View ↗
+            </Link>
+          )}
+          {d.published ? (
+            <>
+              <button className="btn btn-line" onClick={() => save(false)}>
+                Unpublish
+              </button>
+              <button className="btn btn-ink" onClick={() => save(true)} disabled={!dirty}>
+                Save changes
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-line" onClick={() => save(false)} disabled={!dirty && !isNew}>
+                Save draft
+              </button>
+              <button className="btn btn-ink" onClick={() => save(true)}>
+                Publish
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className="ed-tabs" role="tablist">
+        {TABS.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+            {l}
+            {counts[k] > 0 && <b className="ed-badge err">{counts[k]}</b>}
+            {!counts[k] && warnCounts(k) > 0 && <b className="ed-badge">{warnCounts(k)}</b>}
+          </button>
+        ))}
+      </div>
+
+      <div className="ed-wrap">
+        <div className="ed-main card mac">
+          {tab === "details" && <Details d={d} set={setD} isNew={isNew} lockSlug={lockSlug} setLockSlug={setLockSlug} all={all} />}
+          {tab === "code" && <CodeTab d={d} set={setD} lang={language} setLang={setLang} />}
+          {tab === "options" && <OptionsTab d={d} set={setD} lang={language} setLang={setLang} />}
+          {tab === "preview" && <Preview d={d} lang={language} setLang={setLang} />}
+          {tab === "history" && <History d={d} set={setD} isNew={isNew} />}
+        </div>
+
+        <aside className="ed-checks card mac" aria-label="Checks">
+          <p className="eyebrow">Checks</p>
+          {!check.errors.length && !check.warnings.length ? (
+            <p className="ed-ok">All good. Ready to ship.</p>
+          ) : (
+            <ul>
+              {check.errors.map((e, i) => (
+                <li key={"e" + i} className="err">
+                  <button onClick={() => setTab(e.where)}>
+                    <i aria-hidden="true">✕</i>
+                    {e.msg}
+                  </button>
+                </li>
+              ))}
+              {check.warnings.map((e, i) => (
+                <li key={"w" + i} className="warn">
+                  <button onClick={() => setTab(e.where)}>
+                    <i aria-hidden="true">!</i>
+                    {e.msg}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="ed-note-field">
+            <span className="mono">Change note</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What changed? (optional)" maxLength={90} />
+          </label>
+          <p className="ed-keys mono">Errors stop saving. Warnings are only advice.</p>
+        </aside>
+      </div>
+    </Page>
+  );
+}
+
+export { LANGUAGES };
