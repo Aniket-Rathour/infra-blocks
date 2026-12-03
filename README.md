@@ -1,8 +1,14 @@
 # infra-blocks
 
-A library of production-ready code blocks. Copy a block, drop it into your project, and ship it.
+A website for browsing, searching, and copying production-ready code blocks. Find a block, copy it or download it, drop it into your project, and ship it.
 
 Each block is a small, self-contained piece of code that solves one real problem well: the kind of code you end up writing again and again, done properly once, with its edge cases handled and its behavior documented.
+
+## How it works
+
+- **Website.** Browse blocks by category, search by problem or keyword, read the docs, and copy or download the code directly. The site is the main product; the repository is where its source lives.
+- **Claude plugin (planned).** Lets Claude search the infra-blocks library and pull a block into your project in one step, so the AI works from tested code instead of writing it from scratch.
+- **VS Code extension (planned).** Lets you search the library from the editor and import a block straight into your file, with the same search the plugin uses.
 
 ## Goals
 
@@ -38,7 +44,7 @@ Contributions are welcome once the initial structure is in place. A good block i
 
 ## Status
 
-Early stage. The structure, the first blocks, and the website that will browse them are still being designed.
+Early stage. The website, the first blocks, and the Claude plugin and VS Code extension are still being designed.
 
 ## License
 
