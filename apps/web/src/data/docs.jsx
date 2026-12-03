@@ -278,6 +278,35 @@ export const DOCS = [
     ),
   },
   {
+    id: "folders",
+    group: "Contribute",
+    title: "Blocks with many files",
+    summary: "When one file is not enough, a block can be a whole folder.",
+    body: (
+      <>
+        <p>
+          Some things do not fit in one file: a webhook verifier with its types, a replay guard and a test helper. A block can ship as a folder.
+          Visitors get a small file explorer right on the block page: a tree, tabs, and a path bar. They can copy one file, copy everything, or
+          download the lot as a <b>.zip</b>.
+        </p>
+        <h3>How it works</h3>
+        <ul>
+          <li>One file stays the <b>main</b> file. Options and toggles change that one.</li>
+          <li>Every other file sits next to it as plain code, with its own path like <span className="mono">src/verify.ts</span>.</li>
+          <li>Usage and test examples show up as files too, beside the main file.</li>
+        </ul>
+        <h3>Adding a folder</h3>
+        <p>
+          In the editor, open Code, then Files. Drag a folder in or press “Folder”. Binaries, <span className="mono">node_modules</span> and anything
+          over 200 KB are skipped, and a single wrapping folder is stripped. Then rename, edit or delete any file.
+        </p>
+        <p>
+          See one: <Link to="/blocks/webhook-signatures">the webhook receiver</Link>.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "faq",
     group: "Contribute",
     title: "FAQ",

@@ -970,3 +970,189 @@
 .ed-note-field input:focus {
   border-color: var(--ink);
 }
+
+/* folder editor */
+
+.ed-files sup {
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: rgba(230, 184, 74, 0.35);
+  font-size: 0.6rem;
+}
+
+.fe-wrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) 1fr;
+  gap: 16px;
+  align-items: start;
+  transition: outline-color 0.2s;
+  outline: 2px dashed transparent;
+  outline-offset: 8px;
+  border-radius: 14px;
+}
+
+.fe-wrap.over {
+  outline-color: #e6b84a;
+}
+
+.fe-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--line, rgba(17, 18, 20, 0.12));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.6);
+  max-height: 560px;
+  overflow: auto;
+}
+
+.fe-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+}
+
+.fe-head span {
+  display: flex;
+  gap: 6px;
+}
+
+.fe-head .btn {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+}
+
+.fe-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 0.8rem;
+  text-align: left;
+  color: inherit;
+  transition: background 0.2s;
+}
+
+button.fe-row:hover {
+  background: rgba(17, 18, 20, 0.05);
+}
+
+.fe-row.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fe-row.empty span {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.fe-row i {
+  flex: none;
+  min-width: 26px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  color: var(--c);
+  font-size: 0.5rem;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+
+.fe-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fe-row em {
+  font-size: 0.55rem;
+  font-style: normal;
+  opacity: 0.55;
+}
+
+.fe-row.main {
+  cursor: default;
+  margin-bottom: 4px;
+  background: rgba(230, 184, 74, 0.18);
+}
+
+.fe-none {
+  padding: 10px 6px;
+  font-size: 0.78rem;
+  color: #6c6f75;
+}
+
+.fe-path {
+  display: flex;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.fe-path .field {
+  flex: 1;
+}
+
+.fe-path .btn {
+  margin-bottom: 1px;
+}
+
+.fe-warn {
+  margin-bottom: 8px;
+  color: #b4532a;
+  font-size: 0.8rem;
+}
+
+.fe-drop {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 260px;
+  border: 2px dashed rgba(17, 18, 20, 0.18);
+  border-radius: 14px;
+  text-align: center;
+  padding: 20px;
+  color: #6c6f75;
+}
+
+.fe-drop h3 {
+  color: var(--ink);
+}
+
+.fe-over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(247, 245, 240, 0.86);
+  backdrop-filter: blur(3px);
+  font-family: var(--serif, serif);
+  font-style: italic;
+  font-size: 1.4rem;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .fe-wrap {
+    grid-template-columns: 1fr;
+  }
+  .fe-list {
+    max-height: 240px;
+  }
+}

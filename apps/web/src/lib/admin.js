@@ -1,3 +1,4 @@
+import { cleanPath } from "./files.js";
 import { LANGUAGES } from "../data/blocks.js";
 import { applyHunks, diffHunks, hunksFor, resolveCode, choiceOf } from "./patch.js";
 
@@ -126,7 +127,14 @@ export function validate(d, others = []) {
     const v = d.variants[l];
     if (!v || !v.code.trim()) err("code", l + ": the main code is empty.");
     if (v && !v.filename.trim()) err("code", l + ": the file needs a name.");
-    if (v && v.filename && !/^[\w.\-]+$/.test(v.filename)) err("code", l + ": the file name has odd characters.");
+    if (v && v.filename && !/^[\w.\-/]+$/.test(v.filename)) err("code", l + ": the file name has odd characters.");
+    const seen = new Set(v ? [v.filename] : []);
+    ((v && v.files) || []).forEach((f) => {
+      if (!f.path || f.path !== cleanPath(f.path)) err("code", l + ": “" + f.path + "” is not a valid path.");
+      else if (seen.has(f.path)) err("code", l + ": two files share the path “" + f.path + "”.");
+      seen.add(f.path);
+      if (!f.code.trim()) warn("code", l + ": " + f.path + " is empty.");
+    });
     if (v && !v.usage.trim()) warn("code", l + ": no usage example.");
     if (v && !v.tests.trim()) warn("code", l + ": no tests. Blocks should ship with one.");
   });

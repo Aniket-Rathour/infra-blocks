@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlockCard from "../../components/BlockCard.jsx";
 import CodeEditor from "../../components/CodeEditor.jsx";
+import FileExplorer from "../../components/FileExplorer.jsx";
+import FolderEditor from "./FolderEditor.jsx";
+import { entriesOf, isFolder } from "../../lib/files.js";
 import Customizer from "../../components/Customizer.jsx";
 import Page from "../../components/Page.jsx";
 import { toast } from "../../components/Toast.jsx";
@@ -234,14 +237,18 @@ function CodeTab({ d, set, lang, setLang }) {
                 ["code", "Main code"],
                 ["usage", "Usage"],
                 ["tests", "Tests"],
+                ["files", "Files"],
               ].map(([k, l]) => (
                 <button key={k} role="tab" aria-selected={file === k} className={file === k ? "on" : ""} onClick={() => setFile(k)}>
                   {l}
-                  {k !== "code" && !v[k].trim() && <i className="ed-dot" title="Empty" />}
+                  {k === "files" ? <sup className="mono">{(v.files || []).length || "+"}</sup> : k !== "code" && !v[k].trim() && <i className="ed-dot" title="Empty" />}
                 </button>
               ))}
             </div>
           </div>
+          {file === "files" ? (
+            <FolderEditor key={lang} files={v.files || []} main={v.filename} tab={tabSize(lang)} onChange={(files) => setVariant({ files })} />
+          ) : (
           <CodeEditor
             key={lang + file}
             value={value}
@@ -251,6 +258,7 @@ function CodeTab({ d, set, lang, setLang }) {
             label={file === "code" ? "The main version. Options change this." : file === "usage" ? "A short example of using it" : "A test that proves it works"}
             placeholder="Paste or write code here…"
           />
+          )}
         </>
       )}
     </div>
@@ -514,6 +522,9 @@ function Preview({ d, lang, setLang }) {
         onReset={() => setValues({})}
         onPreset={(v) => setValues({ ...v })}
       />
+      {isFolder(variantOf(b, cur)) ? (
+        <FileExplorer id={b.id || "block"} entries={entriesOf(variantOf(b, cur), r.code)} main={variantOf(b, cur).filename} added={r.added} customized={changed > 0} />
+      ) : (
       <div className="code-panel mac win">
         <div className="win-bar">
           <span className="lights" aria-hidden="true">
@@ -527,6 +538,7 @@ function Preview({ d, lang, setLang }) {
           <CodeLines code={r.code} added={r.added} />
         </div>
       </div>
+      )}
       <div className="ed-cardprev">
         <span className="ed-sub mono">The card on the browse page</span>
         <div className="ed-cardwrap">
