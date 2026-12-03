@@ -835,3 +835,138 @@
     justify-self: start;
   }
 }
+
+/* the inbox */
+
+.ad-inbox {
+  margin-bottom: 26px;
+  padding: 18px 20px 6px;
+  border-radius: 20px;
+}
+
+.ad-inbox header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ad-inbox header small {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ad-inbox li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 0.5px solid rgba(17, 18, 20, 0.08);
+}
+
+.ad-inbox li:first-child {
+  margin-top: 12px;
+}
+
+.ad-inbox li > div {
+  flex: 1;
+  min-width: 220px;
+}
+
+.ad-inbox b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.ad-inbox small {
+  font-size: 0.64rem;
+  color: var(--muted);
+}
+
+.ad-inbox p {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  color: #5c5f64;
+}
+
+/* history + change note */
+
+.ed-hist {
+  display: flex;
+  flex-direction: column;
+}
+
+.ed-hist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 0.5px solid rgba(17, 18, 20, 0.09);
+}
+
+.ed-hist li > div {
+  flex: 1;
+  min-width: 220px;
+}
+
+.ed-hist b {
+  margin-right: 12px;
+  font-size: 0.82rem;
+}
+
+.ed-hist span.mono {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.ed-hist em {
+  margin-left: 10px;
+  font-style: normal;
+}
+
+.ed-hist p {
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+.ed-hist small {
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ed-note-field {
+  display: block;
+  margin-top: 16px;
+}
+
+.ed-note-field span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ed-note-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.7);
+  outline: none;
+  font-size: 0.84rem;
+}
+
+.ed-note-field input:focus {
+  border-color: var(--ink);
+}

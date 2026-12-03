@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { categoriesOf, categoryNotes, lineCount, languagesOf } from "../data/blocks.js";
 import BlockCard from "../components/BlockCard.jsx";
 import Page, { Empty, PageHead, SaveButton } from "../components/Page.jsx";
@@ -313,7 +314,8 @@ export default function Browse({ query }) {
         </section>
       </div>
 
-      {drawer && (
+      {drawer &&
+        createPortal(
         <div className="bz-drawer" role="presentation" onMouseDown={() => setDrawer(false)}>
           <div className="bz-sheet" role="dialog" aria-modal="true" aria-label="Filters" onMouseDown={(e) => e.stopPropagation()}>
             <header>
@@ -327,7 +329,8 @@ export default function Browse({ query }) {
               Show {list.length} {list.length === 1 ? "block" : "blocks"}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </Page>
   );

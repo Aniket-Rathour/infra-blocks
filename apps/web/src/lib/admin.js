@@ -175,3 +175,22 @@ export function validate(d, others = []) {
 
 export const availableLanguages = (d) => LANGUAGES.filter((l) => !d.languages.includes(l));
 export { choiceOf };
+
+// A visitor's submission, turned into a draft block the admin can finish.
+export function fromSubmission(sub, taken = []) {
+  const lang = LANGUAGES.includes(sub.language) ? sub.language : "TypeScript";
+  let id = slug(sub.title) || "submitted-block";
+  for (let n = 2; taken.includes(id); n++) id = slug(sub.title) + "-" + n;
+  const d = emptyBlock();
+  return {
+    ...d,
+    id,
+    title: sub.title,
+    category: sub.category || d.category,
+    note: String(sub.problem || "").split(/[.\n]/)[0].slice(0, 110),
+    about: sub.problem || "",
+    languages: [lang],
+    variants: { [lang]: { filename: defaultFile(lang, id), code: sub.code || starter(lang, sub.title), usage: "", tests: "" } },
+    source: { submission: sub.id, by: sub.email },
+  };
+}

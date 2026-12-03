@@ -2,8 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import Page, { Empty, PageHead } from "../../components/Page.jsx";
 import { toast } from "../../components/Toast.jsx";
 import { downloadText } from "../../lib/dom.js";
-import { actions, rawCatalog, useAllBlocks } from "../../lib/store.js";
-import { clone, slug } from "../../lib/admin.js";
+import { actions, rawCatalog, useAllBlocks, useStore } from "../../lib/store.js";
+import { clone, fromSubmission, slug } from "../../lib/admin.js";
 import { go, Link } from "../../lib/route.jsx";
 import "./admin.css";
 
@@ -13,6 +13,7 @@ const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", m
 // server yet; the library is kept in this browser until there is a database.
 export default function Admin() {
   const all = useAllBlocks();
+  const inbox = useStore((s) => s.submissions).filter((x) => x.status === "In review");
   const [q, setQ] = useState("");
   const [show, setShow] = useState("all");
   const file = useRef(null);
@@ -43,6 +44,14 @@ export default function Admin() {
     if (!window.confirm("Delete “" + b.title + "”? This cannot be undone.")) return;
     actions.deleteBlock(b.id);
     toast("Deleted", { sub: b.title, icon: "×" });
+  };
+
+  const accept = (sub) => {
+    const draft = fromSubmission(sub, all.map((b) => b.id));
+    actions.saveBlock(draft);
+    actions.setSubmissionStatus(sub.id, "Accepted");
+    toast("Draft created", { sub: draft.title });
+    go("/admin/edit/" + draft.id);
   };
 
   const exportAll = () => {
@@ -100,6 +109,42 @@ export default function Admin() {
           <span className="mono">options</span>
         </div>
       </div>
+
+      {inbox.length > 0 && (
+        <section className="ad-inbox mac" aria-label="Submissions waiting for review">
+          <header>
+            <p className="eyebrow">Inbox · {inbox.length} waiting</p>
+            <small className="mono">From the “Submit a block” page</small>
+          </header>
+          <ul>
+            {inbox.map((sub) => (
+              <li key={sub.id}>
+                <div>
+                  <b>{sub.title}</b>
+                  <small className="mono">
+                    {sub.category} · {sub.language} · {sub.email}
+                  </small>
+                  <p>{String(sub.problem || "").slice(0, 140)}</p>
+                </div>
+                <span className="ad-row-acts">
+                  <button className="btn btn-ink" onClick={() => accept(sub)}>
+                    Make a draft →
+                  </button>
+                  <button
+                    className="btn btn-line"
+                    onClick={() => {
+                      actions.setSubmissionStatus(sub.id, "Declined");
+                      toast("Declined", { sub: sub.title, icon: "×" });
+                    }}
+                  >
+                    Decline
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="ad-bar">
         <label className="ad-search mac">

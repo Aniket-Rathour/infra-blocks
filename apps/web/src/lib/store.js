@@ -122,6 +122,9 @@ export const actions = {
     set((s) => ({ submissions: [item, ...s.submissions] }));
     return item;
   },
+  setSubmissionStatus(id, status) {
+    set((s) => ({ submissions: s.submissions.map((x) => (x.id === id ? { ...x, status } : x)) }));
+  },
   withdraw(id) {
     set((s) => ({ submissions: s.submissions.filter((x) => x.id !== id) }));
   },

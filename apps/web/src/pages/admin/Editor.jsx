@@ -18,7 +18,14 @@ const TABS = [
   ["code", "Code"],
   ["options", "Options"],
   ["preview", "Preview"],
+  ["history", "History"],
 ];
+
+const strip = (x) => {
+  const { history, ...rest } = x; // eslint-disable-line no-unused-vars
+  return rest;
+};
+const when = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const tabSize = (lang) => (lang === "Go" ? "\t" : lang === "Python" || lang === "Rust" || lang === "Kotlin" || lang === "Swift" || lang === "Java" || lang === "C#" ? "    " : "  ");
 
@@ -529,6 +536,51 @@ function Preview({ d, lang, setLang }) {
   );
 }
 
+// ---------------------------------------------------------------- history
+
+function History({ d, set, isNew }) {
+  const list = d.history || [];
+  if (isNew || !list.length)
+    return (
+      <div className="ed-empty">
+        <h3>No history yet.</h3>
+        <p>Every save becomes a version you can come back to. Add a note when you save so future you knows why.</p>
+      </div>
+    );
+  return (
+    <div className="ed-pane">
+      <p className="ed-hint">The newest version is on top. Restoring loads an old version into the editor; nothing changes until you save.</p>
+      <ul className="ed-hist">
+        {list.map((h, i) => (
+          <li key={h.version + h.at} className={i === 0 ? "now" : ""}>
+            <div>
+              <b className="mono">v{h.version}</b>
+              <span className="mono">{when(h.at)}</span>
+              {i === 0 && <em className="tag tag-ink">Current</em>}
+              <p>{h.note || "No note."}</p>
+              <small className="mono">
+                {h.snapshot.languages.join(" · ")} · {h.snapshot.options.length} options
+              </small>
+            </div>
+            <span className="ad-row-acts">
+              <button
+                className="btn btn-line"
+                disabled={i === 0}
+                onClick={() => {
+                  set((x) => ({ ...clone(h.snapshot), history: x.history, version: x.version }));
+                  toast("Loaded v" + h.version, { sub: "Save to keep it", icon: "↺" });
+                }}
+              >
+                Restore
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the editor
 
 export default function Editor({ id }) {
@@ -536,12 +588,13 @@ export default function Editor({ id }) {
   const isNew = !id;
   const raw = id ? rawBlock(id) : null;
 
-  const [base] = useState(() => (raw ? clone(raw) : emptyBlock()));
+  const [base] = useState(() => (raw ? { ...emptyBlock(), version: "1.0.0", ...clone(raw) } : emptyBlock()));
   const [d, setD] = useState(() => base);
   const [tab, setTab] = useState("details");
   const [lang, setLang] = useState(() => base.languages[0]);
   const [lockSlug, setLockSlug] = useState(!isNew);
   const [saved, setSaved] = useState(JSON.stringify(base));
+  const [note, setNote] = useState("");
 
   const dirty = JSON.stringify(d) !== saved;
   const check = useMemo(() => validate(d, all.filter((b) => b.id !== (raw ? raw.id : null)).map((b) => b.id)), [d, all, raw]);
@@ -576,15 +629,22 @@ export default function Editor({ id }) {
       toast("Not saved yet", { sub: first.msg, icon: "!" });
       return false;
     }
+    const now = new Date().toISOString();
     const entry = {
       ...d,
       published: publish == null ? d.published : publish,
-      updated: new Date().toISOString().slice(0, 10),
+      updated: now.slice(0, 10),
       version: isNew || !dirty ? d.version : nextVersion(d.version),
     };
+    // keep the last 15 saves; a seeded block gets its "original" first
+    let history = d.history || [];
+    if (!isNew && !history.length) history = [{ version: base.version, at: base.updated + "T00:00:00Z", note: "Original", snapshot: strip(base) }];
+    if (isNew || dirty) history = [{ version: entry.version, at: now, note: note.trim() || (isNew ? "First version" : ""), snapshot: strip(entry) }, ...history].slice(0, 15);
+    entry.history = history;
     actions.saveBlock(entry);
     setD(entry);
     setSaved(JSON.stringify(entry));
+    setNote("");
     toast(isNew ? "Block created" : "Saved", { sub: entry.title + " · v" + entry.version });
     if (isNew) go("/admin/edit/" + entry.id);
     return true;
@@ -625,12 +685,25 @@ export default function Editor({ id }) {
               View ↗
             </Link>
           )}
-          <button className="btn btn-line" onClick={() => save(false)} disabled={!dirty && !isNew}>
-            Save draft
-          </button>
-          <button className="btn btn-ink" onClick={() => save(true)} disabled={!dirty && d.published}>
-            {d.published ? "Save" : "Publish"}
-          </button>
+          {d.published ? (
+            <>
+              <button className="btn btn-line" onClick={() => save(false)}>
+                Unpublish
+              </button>
+              <button className="btn btn-ink" onClick={() => save(true)} disabled={!dirty}>
+                Save changes
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-line" onClick={() => save(false)} disabled={!dirty && !isNew}>
+                Save draft
+              </button>
+              <button className="btn btn-ink" onClick={() => save(true)}>
+                Publish
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -650,6 +723,7 @@ export default function Editor({ id }) {
           {tab === "code" && <CodeTab d={d} set={setD} lang={language} setLang={setLang} />}
           {tab === "options" && <OptionsTab d={d} set={setD} lang={language} setLang={setLang} />}
           {tab === "preview" && <Preview d={d} lang={language} setLang={setLang} />}
+          {tab === "history" && <History d={d} set={setD} isNew={isNew} />}
         </div>
 
         <aside className="ed-checks card mac" aria-label="Checks">
@@ -676,6 +750,10 @@ export default function Editor({ id }) {
               ))}
             </ul>
           )}
+          <label className="ed-note-field">
+            <span className="mono">Change note</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What changed? (optional)" maxLength={90} />
+          </label>
           <p className="ed-keys mono">Errors stop saving. Warnings are only advice.</p>
         </aside>
       </div>
