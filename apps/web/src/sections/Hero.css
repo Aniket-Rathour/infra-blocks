@@ -18,21 +18,29 @@
 /* The hero's own colours, taken from the scene: deep blue ink and a warm coral
    from the glass and stone blocks, and a tinted SHIP on the table. */
 :root {
-  --hl-a: #a9b9f1;
-  --hl-a2: #cdb7ee;
-  --hl-b: #f4a99b;
-  --hl-glow: 140 130 215;
-  --ship-a: #e2e8fb;
-  --ship-b: #f5e2ea;
+  /* every colour here is lifted from the scene: the ivory marble and charcoal
+     stone blocks, the ice-blue glass, and the gold of the jewellery on the hand */
+  --marble-1: #f4efe6;
+  --marble-2: #d9d0c0;
+  --marble-vein: 120 104 82;
+  --gold-1: #f0cf8c;
+  --gold-2: #b98a3e;
+  --edge-hi: 255 255 255;
+  --edge-lo: 112 94 70;
+  --ship-a: #ebe5d8;
+  --ship-b: #d6e3ec;
 }
 
 html[data-theme="dark"] {
-  --hl-a: #f6ecdc;
-  --hl-a2: #ffd9b8;
-  --hl-b: #ff8f72;
-  --hl-glow: 255 160 120;
-  --ship-a: #26337a;
-  --ship-b: #5b2c52;
+  --marble-1: #f6f0e4;
+  --marble-2: #cfc6b4;
+  --marble-vein: 70 60 48;
+  --gold-1: #f3d595;
+  --gold-2: #c1903f;
+  --edge-hi: 255 255 255;
+  --edge-lo: 0 0 0;
+  --ship-a: #2c2d33;
+  --ship-b: #1d2430;
 }
 
 .hero {
@@ -115,8 +123,10 @@ html[data-theme="dark"] {
   font-family: "Fraunces", var(--serif);
   font-weight: 900;
   line-height: 0.9;
-  color: var(--hl-a);
-  filter: drop-shadow(0 0.012em 0 rgb(var(--hl-glow) / 0.45)) drop-shadow(0 0.1em 0.18em rgb(var(--hl-glow) / 0.28));
+  color: var(--marble-2);
+  /* a lit edge top-left, a cut shadow bottom-right, and the soft shadow on the table */
+  filter: drop-shadow(-0.6px -0.8px 0 rgb(var(--edge-hi) / 0.95)) drop-shadow(0.03em 0.04em 0 rgb(var(--edge-lo) / 0.38))
+    drop-shadow(0 0.12em 0.2em rgb(var(--edge-lo) / 0.2));
 }
 
 /* each line rises out of a slot on load */
@@ -142,14 +152,21 @@ html[data-theme="dark"] {
   }
 }
 
+.h-a,
+.h-b {
+  color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='340'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .016' numOctaves='5' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .47 0 0 0 0 .41 0 0 0 0 .32 9 0 0 0 -4.6'/%3E%3C/filter%3E%3Crect width='520' height='340' filter='url(%23v)'/%3E%3C/svg%3E") 0 0 / 520px 340px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .55 -.05'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 240px 240px,
+    linear-gradient(160deg, var(--marble-1) 8%, var(--marble-2) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 .h-a {
   font-size: clamp(4.6rem, min(13.4vw, 20.6vh), 14.5rem);
   letter-spacing: -0.035em;
   margin-left: -0.04em;
-  color: transparent;
-  background: linear-gradient(100deg, var(--hl-a) 10%, var(--hl-a2) 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
 }
 
 .h-b {
@@ -158,10 +175,14 @@ html[data-theme="dark"] {
   letter-spacing: -0.03em;
 }
 
+/* the last word is gold, like the bracelet */
 .hero-text h1 i,
 .hero-static h1 i {
   font-style: italic;
-  color: var(--hl-b);
+  color: transparent;
+  background: linear-gradient(165deg, var(--gold-1) 5%, var(--gold-2) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 .hero-foot {
