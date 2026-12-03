@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { enterProgress } from "../lib/scroll.js";
-import { goBrowse } from "../lib/route.js";
+import { go, goBrowse, Link } from "../lib/route.jsx";
 import { scrollToId } from "../lib/scroll.js";
 import { useInView, useRaf, useReveal } from "../lib/dom.js";
+import { actions, useStore, validEmail } from "../lib/store.js";
+import { toast } from "../components/Toast.jsx";
 import "./SiteFooter.css";
 
 const CATS = ["Auth", "Security", "Reliability", "Observability"];
+const GITHUB = "https://github.com/Aniket-Rathour/infra-blocks";
 
+// [label, route] pairs; a route starting with http opens in a new tab
 const COLUMNS = [
-  { title: "Develop", links: [["GitHub", "https://github.com/Aniket-Rathour/infra-blocks"], "Registry · soon", "Roadmap · soon"] },
-  { title: "For AI", links: ["Claude plugin · soon", "VS Code · soon", "Command line · soon"], go: "ai" },
+  { title: "Library", links: [["All blocks", "/browse"], ["Saved blocks", "/saved"], ["Submit a block", "/submit"], ["Changelog", "/changelog"]] },
+  { title: "Learn", links: [["Docs", "/docs"], ["Quick start", "/docs/quick-start"], ["Writing a block", "/docs/writing-a-block"], ["FAQ", "/docs/faq"]] },
+  { title: "For AI", links: [["Claude plugin", "/tools/claude"], ["VS Code", "/tools/vscode"], ["Command line", "/tools/cli"], ["Roadmap", "/roadmap"]] },
+  { title: "Project", links: [["About", "/about"], ["Account", "/account"], ["GitHub", GITHUB]] },
 ];
 
 // Stage i lasts durations[i] ms, then the loop restarts.
@@ -110,8 +116,6 @@ function StartWindow({ run }) {
 // The footer proper. It sits below the particle scene, on its own, so nothing
 // ever lands on top of the graphic.
 export default function SiteFooter() {
-  const top = useReveal(0.2);
-  const cols = useRef(null);
   const poster = useRef(null);
   const [startView, startIn] = useInView("-60px");
   const startHead = useReveal();
@@ -142,9 +146,14 @@ export default function SiteFooter() {
               Add the blocks you need, one command each, and spend your time on
               the part that is yours.
             </p>
-            <a className="start-gh mono" href="https://github.com/Aniket-Rathour/infra-blocks" target="_blank" rel="noreferrer">
-              Read the source on GitHub ↗
-            </a>
+            <div className="start-links">
+              <Link className="start-gh mono" to="/docs/quick-start">
+                Read the quick start ↗
+              </Link>
+              <a className="start-gh mono" href={GITHUB} target="_blank" rel="noreferrer">
+                Source on GitHub ↗
+              </a>
+            </div>
           </header>
 
           <div className="start-stage reveal" ref={startStage} style={{ "--d": ".1s" }}>
@@ -193,47 +202,97 @@ export default function SiteFooter() {
         <p className="poster-credit mono">Winged Victory of Samothrace · Louvre · photo Wilfredor, CC0</p>
       </section>
 
-      <div className="sf-inner">
-        <nav className="sf-big reveal" ref={top} aria-label="Block categories">
-          {CATS.map((c, i) => (
-            <button key={c} onClick={() => goBrowse("", c)}>
-              <span className="mono">{String(i + 1).padStart(2, "0")}</span>
-              {c}
-              <b aria-hidden="true">↗</b>
-            </button>
-          ))}
-        </nav>
+      <FooterLinks />
+    </div>
+  );
+}
 
-        <div className="sf-small">
-          {COLUMNS.map((col) => (
-            <div key={col.title} className="sf-col">
-              <h3 className="mono">{col.title}</h3>
-              <ul>
-                {col.links.map((l) => {
-                  const [label, href] = Array.isArray(l) ? l : [l, null];
-                  return (
-                    <li key={label}>
-                      {href ? (
-                        <a href={href} target="_blank" rel="noreferrer">
-                          {label}
-                        </a>
-                      ) : col.go ? (
-                        <button onClick={() => scrollToId(col.go)}>{label}</button>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
+// Big category links, the link columns and a newsletter box. Shared by the
+// landing page and every inner page.
+export function FooterLinks() {
+  const top = useReveal(0.2);
+  const subscribed = useStore((s) => s.newsletter);
+  const [email, setEmail] = useState("");
+  const [bad, setBad] = useState(false);
+  return (
+    <div className="sf-inner">
+      <nav className="sf-big reveal" ref={top} aria-label="Block categories">
+        {CATS.map((c, i) => (
+          <button key={c} onClick={() => goBrowse("", c)}>
+            <span className="mono">{String(i + 1).padStart(2, "0")}</span>
+            {c}
+            <b aria-hidden="true">↗</b>
+          </button>
+        ))}
+      </nav>
 
-        <div className="sf-base mono">
-          <span>© 2026 INFRA·BLOCKS. ALL RIGHTS RESERVED.</span>
-          <span>BUILT IN PUBLIC</span>
+      <div className="sf-small">
+        {COLUMNS.map((col) => (
+          <div key={col.title} className="sf-col">
+            <h3 className="mono">{col.title}</h3>
+            <ul>
+              {col.links.map(([label, to]) => (
+                <li key={label}>
+                  {to.startsWith("http") ? (
+                    <a href={to} target="_blank" rel="noreferrer">
+                      {label} ↗
+                    </a>
+                  ) : (
+                    <Link to={to}>{label}</Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <div className="sf-col sf-news">
+          <h3 className="mono">New blocks, monthly</h3>
+          {subscribed ? (
+            <p className="sf-done">
+              You are on the list as <b>{subscribed}</b>.{" "}
+              <button
+                onClick={() => {
+                  actions.subscribe(null);
+                  toast("Unsubscribed");
+                }}
+              >
+                Undo
+              </button>
+            </p>
+          ) : (
+            <form
+              className={"sf-form" + (bad ? " bad" : "")}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!validEmail(email)) {
+                  setBad(true);
+                  return;
+                }
+                actions.subscribe(email.trim());
+                toast("Subscribed", { sub: email.trim() });
+                setEmail("");
+              }}
+            >
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setBad(false);
+                }}
+                placeholder="you@company.com"
+                aria-label="Email for the newsletter"
+              />
+              <button type="submit">Join</button>
+            </form>
+          )}
+          {bad && <small className="sf-err">That email does not look right.</small>}
         </div>
+      </div>
+
+      <div className="sf-base mono">
+        <span>© 2026 INFRA·BLOCKS. ALL RIGHTS RESERVED.</span>
+        <button onClick={() => go("/about")}>BUILT IN PUBLIC</button>
       </div>
     </div>
   );

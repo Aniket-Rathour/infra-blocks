@@ -4,6 +4,7 @@ import { CodeLines } from "../lib/highlight.jsx";
 import { useInView, useReveal } from "../lib/dom.js";
 import MacWindow, { WindowTray } from "../components/MacWindow.jsx";
 import { useWindows } from "../lib/windows.js";
+import { go, Link } from "../lib/route.jsx";
 import "./Ai.css";
 
 // Steps through stages: stage i lasts durations[i] ms, then the loop restarts.
@@ -103,7 +104,7 @@ function Tool({ name, arg, result, state }) {
 const CLAUDE_STAGES = [2600, 1000, 1000, 1100, 2400, 4200];
 const PROMPT = "Add rate limiting to my login route";
 
-function ClaudeDemo({ run }) {
+export function ClaudeDemo({ run }) {
   const stage = useStages(CLAUDE_STAGES, run);
   const typed = useTyped(PROMPT, run && stage === 0, 55);
   const toolState = (n) => (stage > n ? "done" : stage === n ? "run" : "wait");
@@ -154,7 +155,7 @@ function ClaudeDemo({ run }) {
 const VS_STAGES = [2400, 1500, 2600, 3600];
 const PALETTE = "infra: add block rate";
 
-function VsCodeDemo({ run }) {
+export function VsCodeDemo({ run }) {
   const stage = useStages(VS_STAGES, run);
   const typed = useTyped(PALETTE, run && stage === 0, 70);
   const inserted = stage >= 2;
@@ -209,7 +210,7 @@ const CLI_LINES = [
   ["  ✓ tests passing (3)", "ok"],
 ];
 
-function CliDemo({ run }) {
+export function CliDemo({ run }) {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!run) {
@@ -279,7 +280,7 @@ export default function Ai() {
         >
           <div className="seg mac" role="tablist" aria-label="Integrations">
             {TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)} onDoubleClick={() => go("/tools/" + t.id)}>
                 {t.label}
                 <i className="soon mono">soon</i>
               </button>
@@ -293,6 +294,15 @@ export default function Ai() {
               <cur.Demo run={inView} />
             </div>
           </MacWindow>
+        </div>
+
+        <div className="ai-cta">
+          <Link className="btn btn-ink" to={"/tools/" + tab}>
+            Join the {TABS.find((t) => t.id === tab).label} waitlist <span aria-hidden="true">↗</span>
+          </Link>
+          <Link className="btn btn-line" to={"/docs/" + tab}>
+            Read the docs
+          </Link>
         </div>
 
         <div className="ai-points">

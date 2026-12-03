@@ -3,7 +3,7 @@ import { blocks } from "../data/blocks.js";
 import CodeWindow from "../components/CodeWindow.jsx";
 import { WindowTray } from "../components/MacWindow.jsx";
 import { useWindows } from "../lib/windows.js";
-import { goBrowse } from "../lib/route.js";
+import { goBrowse } from "../lib/route.jsx";
 import { useRaf, useReveal } from "../lib/dom.js";
 import { enterProgress } from "../lib/scroll.js";
 import "./Featured.css";
