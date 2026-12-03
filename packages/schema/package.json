@@ -1,0 +1,10 @@
+{
+  "name": "@infra-blocks/schema",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Block and registry manifest format shared by every infra-blocks package",
+  "main": "src/index.js",
+  "files": [
+    "src"
+  ]
+}

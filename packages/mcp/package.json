@@ -1,0 +1,12 @@
+{
+  "name": "@infra-blocks/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server that lets AI assistants search and import blocks",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@infra-blocks/schema": "*"
+  }
+}

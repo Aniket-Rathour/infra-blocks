@@ -1,0 +1,15 @@
+{
+  "name": "@infra-blocks/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Command-line tool to search and add blocks to a project",
+  "bin": {
+    "infra": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@infra-blocks/schema": "*"
+  }
+}

@@ -33,9 +33,15 @@ The layout will evolve as the library grows. The intended shape is:
 
 ```
 infra-blocks/
-├── README.md
-├── blocks/        # one folder per block
-└── docs/          # guides and contribution notes
+├── apps/
+│   ├── web/           # the website (frontend)
+│   └── api/           # backend, added when accounts or analytics are needed
+└── packages/
+    ├── registry/      # block source code and registry.json (source of truth)
+    ├── schema/        # block manifest format shared by all packages
+    ├── cli/           # `infra add <block>`
+    ├── mcp/           # Claude plugin server
+    └── vscode/        # VS Code extension
 ```
 
 ## Contributing

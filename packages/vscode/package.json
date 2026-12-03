@@ -1,0 +1,13 @@
+{
+  "name": "infra-blocks-vscode",
+  "version": "0.0.0",
+  "private": true,
+  "description": "VS Code extension to search the infra-blocks library and import blocks into a file",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "dist/extension.js",
+  "files": [
+    "dist"
+  ]
+}
