@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { blocks } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
 import { useInView, useReveal } from "../lib/dom.js";
+import { Link } from "../lib/route.jsx";
 import "./How.css";
 
 const QUERIES = ["rate limit", "csrf", "retry"];
@@ -205,6 +206,14 @@ export default function How() {
               </div>
             ))}
           </dl>
+          <div className="how-links">
+            <Link className="btn btn-ink" to="/docs/quick-start">
+              Quick start <span aria-hidden="true">↗</span>
+            </Link>
+            <Link className="btn btn-line" to="/docs/anatomy">
+              What is in a block
+            </Link>
+          </div>
         </div>
       </div>
     </section>

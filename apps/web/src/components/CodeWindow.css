@@ -158,7 +158,32 @@
 
 .cw-acts {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.cw-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 0.4s var(--ease);
+}
+
+.cw-title:hover {
+  background-size: 100% 1px;
+}
+
+.cw-acts .save-btn {
+  width: 33px;
+  height: 33px;
 }
 
 .cw-btn {

@@ -1,6 +1,10 @@
 import { CodeLines } from "../lib/highlight.jsx";
 import { copyText, downloadText, useFlash } from "../lib/dom.js";
+import { actions } from "../lib/store.js";
+import { goBlock } from "../lib/route.jsx";
 import MacWindow from "./MacWindow.jsx";
+import { SaveButton } from "./Page.jsx";
+import { toast } from "./Toast.jsx";
 import "./CodeWindow.css";
 
 function CopyBtn({ text }) {
@@ -9,7 +13,11 @@ function CopyBtn({ text }) {
     <button
       className="cw-btn cw-btn-ink"
       onClick={async () => {
-        if (await copyText(text)) flash();
+        if (await copyText(text)) {
+          flash();
+          actions.countCopy();
+          toast("Copied to clipboard");
+        }
       }}
     >
       {label}
@@ -25,6 +33,7 @@ function DownloadBtn({ name, text }) {
       onClick={() => {
         downloadText(name, text);
         flash();
+        toast("Downloaded", { sub: name, icon: "↓" });
       }}
     >
       {label}
@@ -41,7 +50,11 @@ export default function CodeWindow({ block, max = 12, wm, className = "" }) {
       </div>
       <div className="cw-foot">
         <div className="cw-meta">
-          <h3>{block.title}</h3>
+          <h3>
+            <button className="cw-title" onClick={() => goBlock(block.id)}>
+              {block.title}
+            </button>
+          </h3>
           <p>{block.note}</p>
           <span className="cw-tags mono">
             <b>{block.category}</b>
@@ -51,6 +64,10 @@ export default function CodeWindow({ block, max = 12, wm, className = "" }) {
         <div className="cw-acts">
           <CopyBtn text={block.code} />
           <DownloadBtn name={block.filename} text={block.code} />
+          <SaveButton id={block.id} title={block.title} />
+          <button className="cw-btn cw-open" onClick={() => goBlock(block.id)} aria-label={"Open " + block.title}>
+            Open <span aria-hidden="true">↗</span>
+          </button>
         </div>
       </div>
     </MacWindow>

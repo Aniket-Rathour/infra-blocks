@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { blocks, categories } from "../data/blocks.js";
 import { useInView, usePointer, useRaf } from "../lib/dom.js";
-import { clamp01, lerp, pinProgress, scrollToId, smooth } from "../lib/scroll.js";
-import { goBrowse } from "../lib/route.js";
+import { clamp01, lerp, pinProgress, smooth } from "../lib/scroll.js";
+import { go, goBrowse } from "../lib/route.jsx";
 import { morphAt } from "../three/morph.js";
 import Boundary from "../lib/Boundary.jsx";
 import SiteFooter from "./SiteFooter.jsx";
@@ -18,9 +18,9 @@ const CATS = categories
   .map((c) => ({ name: c, n: blocks.filter((b) => b.category === c).length }));
 
 const TOOLS = [
-  { name: "Claude plugin", what: "Searches this library and imports a block for you" },
-  { name: "VS Code extension", what: "Find and insert a block without leaving the editor" },
-  { name: "Command line", what: "infra add <block> from any terminal" },
+  { id: "claude", name: "Claude plugin", what: "Searches this library and imports a block for you" },
+  { id: "vscode", name: "VS Code extension", what: "Find and insert a block without leaving the editor" },
+  { id: "cli", name: "Command line", what: "infra add <block> from any terminal" },
 ];
 
 const win = (p, a, b, c, d) => smooth(a, b, p) * (1 - smooth(c, d, p));
@@ -227,7 +227,7 @@ export default function Footer() {
           <ul className="f-rows">
             {TOOLS.map((t) => (
               <li key={t.name}>
-                <button onClick={() => scrollToId("ai")}>
+                <button onClick={() => go("/tools/" + t.id)}>
                   <span>
                     {t.name}
                     <small>{t.what}</small>

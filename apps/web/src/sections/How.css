@@ -370,3 +370,10 @@
     transition: none;
   }
 }
+
+.how-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
