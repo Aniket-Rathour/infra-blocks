@@ -124,7 +124,7 @@ function Field({ sectionRef, pointer, state, count }) {
     state.current.p = p;
     const m = morphAt(p);
     state.current.morph = m;
-    const dark = smooth(0.0, 0.8, p);
+    const dark = smooth(0.0, 0.7, p);
     state.current.dark = dark;
 
     uniforms.uMorph.value = m;
@@ -132,7 +132,7 @@ function Field({ sectionRef, pointer, state, count }) {
     uniforms.uPR.value = gl.getPixelRatio();
     uniforms.uSize.value = size.width < 700 ? 1.5 : 1.9;
     uniforms.uColor.value.copy(INK).lerp(WHITE, smooth(0.47, 0.53, dark));
-    uniforms.uAlpha.value = 0.82 + 0.18 * dark;
+    uniforms.uAlpha.value = (0.82 + 0.18 * dark) * (size.width < 700 ? 0.5 : 1);
 
     // pointer in scene units (the field sits at z = 0)
     if (pointer.current.moved) {
@@ -147,7 +147,8 @@ function Field({ sectionRef, pointer, state, count }) {
       const s = groupScale(viewport) * (size.width < 700 ? 0.82 : 1);
       groupRef.current.scale.setScalar(s);
       const narrow = size.width < 700;
-      groupRef.current.position.y = viewport.height * (narrow ? 0.3 : 0.1);
+      groupRef.current.position.y = viewport.height * (narrow ? -0.04 : 0.12);
+      groupRef.current.position.x = narrow ? 0 : viewport.width * 0.17;
     }
   });
 

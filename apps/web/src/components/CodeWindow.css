@@ -1,0 +1,149 @@
+.cw {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.cw-code {
+  position: relative;
+  padding: 14px 0 10px;
+  max-height: 268px;
+  overflow: auto;
+  font-size: 0.7rem;
+  line-height: 1.75;
+  scrollbar-width: thin;
+}
+
+.ln {
+  display: flex;
+  gap: 14px;
+  padding: 0 16px 0 0;
+  white-space: pre;
+  opacity: 0;
+  transform: translateX(-6px);
+  animation: lineIn 0.5s var(--ease) forwards;
+  animation-delay: calc(var(--i, 0) * 55ms + 0.3s);
+  animation-play-state: paused;
+}
+
+.in .ln {
+  animation-play-state: running;
+}
+
+@keyframes lineIn {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.no {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  color: #b3b6bb;
+  user-select: none;
+}
+
+.tx {
+  color: #2a2b2e;
+}
+
+.t-k {
+  color: #111214;
+  font-weight: 600;
+}
+
+.t-s {
+  color: #2f7d4f;
+}
+
+.t-c {
+  color: #9a9ca1;
+  font-style: italic;
+}
+
+.t-n {
+  color: #8a4b1f;
+}
+
+.cw-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px 16px;
+  border-top: 0.5px solid rgba(20, 24, 30, 0.1);
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.cw-meta h3 {
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.cw-meta p {
+  max-width: 34ch;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: #5c5f64;
+}
+
+.cw-tags {
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cw-tags b {
+  padding: 2px 8px;
+  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border-radius: 999px;
+  font-size: 0.58rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #55585d;
+}
+
+.cw-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.cw-btn {
+  padding: 8px 15px;
+  border: 0.5px solid rgba(17, 18, 20, 0.3);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.76rem;
+  font-weight: 500;
+  transition:
+    transform 0.25s var(--ease),
+    background 0.25s var(--ease);
+}
+
+.cw-btn:hover {
+  transform: translateY(-1px);
+  background: #fff;
+}
+
+.cw-btn-ink {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cw-btn-ink:hover {
+  background: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ln {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+}

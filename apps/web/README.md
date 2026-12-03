@@ -1,15 +1,17 @@
 # apps/web
 
-The infra-blocks landing page. Only the landing page: nothing else in the repository depends on it.
+The infra-blocks landing page. Only the landing page, plus a small browse page it links to.
 
 ## What is on the page
 
-1. **Hero.** A refractive glass crystal that keeps morphing, on a wired pedestal, in front of a huge word that shows through it. Built with three.js; the crystal's surface is displaced by noise every frame and rendered with a transmission material.
-2. **Manifesto.** One statement that reveals word by word as you scroll, over a slowly breathing green tint.
-3. **Blocks.** Glass cards over a large ghost word. Search, filter by category, and copy or download each block.
-4. **Split.** A black and white scene with a glass slab that follows the pointer.
-5. **For AI.** The planned Claude plugin and VS Code extension, with a terminal example.
-6. **Footer.** A scroll-driven particle field. The background fades from white to pitch black while about 80,000 points morph through dotted tiles, a galaxy, orbits, a black hole, and a sphere with light streaks. An ASCII layer takes over the right of a divider that follows the pointer.
+1. **Hero.** A tabletop with one block waiting and a project that is already half built. As you scroll, a hand picks the block up, carries it over, and sets it into the project. The five block types (auth, security, rate limit, logs, retry) are in the dock, and hovering one lifts its block on the table. Built with three.js; the blocks are polished porcelain, piano black, chrome, and graphite.
+2. **Strip.** One short line of facts about every block.
+3. **Featured.** Three example blocks in macOS-style windows, with working Copy and Download, and a search box that opens the browse page.
+4. **How it works.** Find, take, ship, each with a small live demo, and what every block ships with.
+5. **For AI.** The planned Claude plugin, VS Code extension, and command line, each with an animated demo.
+6. **Footer.** A scroll-driven particle field on a background that fades from white to pitch black. Each stage carries a message: the blocks, the tools around them, and shipping. It ends with a stack of blocks.
+
+The browse page lives at `#/browse` (a hash route, so it works on any static host) and lists every block with search and category filters. The landing page deliberately shows only three.
 
 ## Run it
 
@@ -29,13 +31,14 @@ React, Vite, three.js with `@react-three/fiber` and `@react-three/drei`, and Len
 ## Layout
 
 - `src/sections/`: one file per section, each with its own styles.
-- `src/three/HeroScene.jsx`: the crystal, pedestal, and the word behind it.
-- `src/three/FooterField.jsx`, `shapes.js`, `morph.js`: the particle field, the point clouds it morphs between, and the scroll timeline.
-- `src/lib/`: scroll, DOM helpers, a noise function, and an error boundary.
-- `src/data/blocks.js`: the sample blocks shown on the page. They are placeholders until the registry has content.
+- `src/pages/Browse.jsx`: the full block list.
+- `src/components/CodeWindow.jsx`: a block shown as a window.
+- `src/three/`: the hero scene and its timeline, and the footer particle field with its shapes and scroll timeline.
+- `src/lib/`: scroll, router, syntax colouring, DOM helpers, and an error boundary.
+- `src/data/blocks.js`: sample blocks. They are placeholders until the registry has content.
 
 ## Notes
 
 - Each 3D canvas pauses while it is off screen.
-- If WebGL is unavailable the page still loads; the hero falls back to the plain word.
+- If WebGL is unavailable the page still loads; the hero falls back to its text and dock.
 - Motion respects `prefers-reduced-motion` for scrolling and reveals.

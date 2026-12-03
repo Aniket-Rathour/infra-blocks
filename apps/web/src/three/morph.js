@@ -1,17 +1,14 @@
 import { smooth } from "../lib/scroll.js";
 
-// Where each scroll position sits between shapes. Flat stretches hold a shape
-// still long enough to read it.
+// Where each scroll position sits between shapes. Shape 0 are the tiles
+// (blocks), 2 the orbits (tools around a project) and 4 the sphere (shipped).
+// The flat stretches hold a shape still while its message is on screen.
 const KEYS = [
   [0.0, 0.0],
-  [0.1, 0.0],
-  [0.27, 1.0],
-  [0.34, 1.0],
-  [0.5, 2.0],
+  [0.2, 0.0],
+  [0.42, 2.0],
   [0.56, 2.0],
-  [0.7, 3.0],
-  [0.76, 3.0],
-  [0.9, 4.0],
+  [0.76, 4.0],
   [1.0, 4.0],
 ];
 
@@ -26,4 +23,3 @@ export function morphAt(p) {
   }
   return 4;
 }
-
