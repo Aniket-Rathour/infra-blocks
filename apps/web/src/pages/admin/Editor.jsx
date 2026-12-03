@@ -776,6 +776,19 @@ export default function Editor({ id }) {
     return () => window.removeEventListener("beforeunload", on);
   }, [dirty]);
 
+  // ⌘S / Ctrl+S saves without leaving the keyboard
+  const saveRef = useRef(null);
+  useEffect(() => {
+    const on = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveRef.current?.();
+      }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
   // new blocks pick up a filename as soon as there is a slug
   useEffect(() => {
     if (!isNew) return;
@@ -819,6 +832,9 @@ export default function Editor({ id }) {
     return true;
   };
 
+  // a new block is saved as a draft; publishing stays a deliberate click
+  saveRef.current = () => save(isNew ? false : null);
+
   const leave = () => {
     if (dirty && !window.confirm("Leave without saving your changes?")) return;
     go(ADMIN);
@@ -846,7 +862,11 @@ export default function Editor({ id }) {
           <h1>{d.title.trim() || (isNew ? "Untitled block" : id)}</h1>
         </div>
         <div className="ed-acts">
-          {dirty && <span className="ed-dirty mono">● Unsaved</span>}
+          {dirty && (
+            <span className="ed-dirty mono">
+              ● Unsaved <kbd>{/Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl "}S</kbd>
+            </span>
+          )}
           <button className="btn btn-line" onClick={leave}>
             {dirty ? "Discard" : "Back"}
           </button>

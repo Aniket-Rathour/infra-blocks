@@ -3,98 +3,68 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Edges, Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { BLOCK_NAMES, layoutFor, makeTimeline } from "./timeline.js";
+import { surface } from "./textures.js";
+import { useTheme } from "../lib/theme.js";
 
-const BG = "#f4f4f1";
 const FONT = '"JetBrains Mono", ui-monospace, monospace';
+const SANS = '"Inter Tight", system-ui, sans-serif';
 
-// Clear glass with the faintest tint of colour, and a small pale core so the
-// colour has something to travel through. These are the only colour on the page.
+// Every block is a different material: paper, plaster brick, stone, facets,
+// and three kinds of glass. Surfaces come from three/textures.js.
 const BLOCKS = [
-  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "metal" }, // AUTH       brushed steel
-  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "glass" }, // SECURITY   clear glass
-  { tint: "#c9d3e6", glow: "#eef2fa", lang: "ts", kind: "black" }, // RATE LIMIT piano black (the one that moves)
-  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "wood" }, // LOGS       light maple
-  { tint: "#c9d3e6", glow: "#eef2fa", lang: "ts", kind: "white" }, // RETRY      white ceramic
+  { lang: "go", kind: "stone" }, // AUTH       flagstone
+  { lang: "go", kind: "ribbed", tint: "#c4d6e8" }, // SECURITY   cast glass brick
+  { lang: "ts", kind: "brick" }, // RATE LIMIT white subway brick (the one that moves)
+  { lang: "go", kind: "paper" }, // LOGS       cold-press paper
+  { lang: "ts", kind: "crumpled" }, // RETRY      crumpled paper
 ];
 
 // Loose blocks that wait on the table beside the one that gets picked up.
 const SPARE = [
-  { name: "CACHE", kind: "wood", tint: "#c9d3e6", lang: "ts", dx: -1.7, dz: 0.1, ry: 0.18 },
-  { name: "QUEUE", kind: "glass", tint: "#c9d3e6", glow: "#eef2fa", lang: "go", dx: -0.6, dz: 1.5, ry: -0.12 },
-  { name: "CORS", kind: "metal", tint: "#c9d3e6", lang: "go", dx: 1.0, dz: 1.15, ry: 0.1 },
-  { name: "JWT", kind: "black", tint: "#c9d3e6", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
+  { name: "CACHE", kind: "facets", lang: "ts", dx: -1.7, dz: 0.1, ry: 0.18 },
+  { name: "QUEUE", kind: "glass", tint: "#b9d0ea", lang: "go", dx: -0.6, dz: 1.5, ry: -0.12 },
+  { name: "CORS", kind: "ice", tint: "#a9cfe6", lang: "go", dx: 1.0, dz: 1.15, ry: 0.1 },
+  { name: "JWT", kind: "crumpled", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
 ];
 
-// Light maple: long soft grain with a few darker rings, drawn once.
-function useWood() {
-  return useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 512;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#ead8b4";
-    ctx.fillRect(0, 0, 512, 512);
-    let s = 11;
-    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 160; i++) {
-      const y = r() * 512;
-      ctx.strokeStyle = "rgba(150,108,60," + (0.04 + r() * 0.12) + ")";
-      ctx.lineWidth = 0.6 + r() * 2.2;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      for (let x = 0; x <= 512; x += 64) ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * (3 + r() * 5));
-      ctx.stroke();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, []);
-}
-
-// Brushed metal: fine streaks that break up the reflection.
-function useBrushed() {
-  return useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#4a4a4a";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1400; i++) {
-      const v = 60 + Math.random() * 70;
-      ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 30 + Math.random() * 90, 1);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  }, []);
-}
+const GLASSY = { glass: "glass", ribbed: "ice", ice: "ice" };
+const isGlass = (k) => k in GLASSY;
 
 function BlockBody({ style }) {
-  const wood = useWood();
-  const brushed = useBrushed();
-  if (style.kind === "metal")
-    return <meshPhysicalMaterial color="#dfe3e8" metalness={1} roughness={0.5} roughnessMap={brushed} bumpMap={brushed} bumpScale={0.15} envMapIntensity={1.9} />;
-  if (style.kind === "wood")
-    return <meshPhysicalMaterial map={wood} roughness={0.55} clearcoat={0.25} clearcoatRoughness={0.4} envMapIntensity={0.6} />;
-  if (style.kind === "black")
-    return <meshPhysicalMaterial color="#0e0f11" roughness={0.16} clearcoat={1} clearcoatRoughness={0.06} envMapIntensity={1.4} />;
-  if (style.kind === "white")
-    return <meshPhysicalMaterial color="#fbfbf9" roughness={0.32} clearcoat={0.8} clearcoatRoughness={0.2} />;
+  const k = style.kind;
+  const tex = surface(isGlass(k) ? GLASSY[k] : k);
+  if (isGlass(k)) {
+    const rough = k === "ice" ? 0.12 : 0.02;
+    return (
+      <meshPhysicalMaterial
+        color="#ffffff"
+        transmission={1}
+        thickness={k === "glass" ? 1 : 1.6}
+        ior={k === "ice" ? 1.31 : 1.5}
+        roughness={rough}
+        normalMap={k === "glass" ? null : tex.normal}
+        normalScale={k === "ice" ? [0.9, 0.9] : [0.55, 0.55]}
+        attenuationColor={style.tint}
+        attenuationDistance={k === "glass" ? 1.1 : 0.9}
+        clearcoat={1}
+        clearcoatRoughness={0.04}
+        clearcoatNormalMap={k === "ice" ? tex.normal : null}
+        envMapIntensity={1.7}
+        specularIntensity={1}
+      />
+    );
+  }
   return (
     <meshPhysicalMaterial
-      color="#ffffff"
-      transmission={1}
-      thickness={1.2}
-      ior={1.45}
-      roughness={0.05}
-      attenuationColor={style.tint}
-      attenuationDistance={1.05}
-      clearcoat={1}
-      clearcoatRoughness={0.03}
-      envMapIntensity={1.6}
-      iridescence={0.35}
-      specularIntensity={1}
+      map={tex.map}
+      normalMap={tex.normal}
+      normalScale={k === "facets" ? [1, 1] : [0.9, 0.9]}
+      roughness={tex.rough}
+      clearcoat={k === "brick" ? 0.7 : 0}
+      clearcoatRoughness={0.25}
+      sheen={k === "crumpled" || k === "paper" ? 0.3 : 0}
+      sheenColor="#ffffff"
+      envMapIntensity={k === "brick" || k === "facets" ? 1 : 0.6}
     />
   );
 }
@@ -129,66 +99,68 @@ function useCanvasTexture(w, h, draw, repeat) {
 }
 
 function BlockMesh({ index, name, style, setRef }) {
-  const dark = style.kind === "black";
+  const glass = isGlass(style.kind);
+  // on glass in the dark the page shows through, so the ink turns pale
+  const theme = useTheme();
+  const ink = glass && theme === "dark" ? "#f2f4f7" : "#16171a";
+  // printed straight onto the surface, like ink on paper
   const drawTop = useMemo(
     () => (ctx, w, h) => {
-      ctx.shadowColor = dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.25)";
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = dark ? "#f4f4f1" : "#17181b";
-      ctx.textAlign = "left";
+      ctx.fillStyle = ink;
       ctx.textBaseline = "top";
-      ctx.font = "500 36px " + FONT;
-      ctx.globalAlpha = 0.75;
-      ctx.fillText(String(index + 1).padStart(2, "0"), 34, 30);
+      ctx.font = "500 30px " + FONT;
+      ctx.globalAlpha = 0.62;
+      ctx.textAlign = "left";
+      ctx.fillText(String(index + 1).padStart(2, "0"), 38, 36);
       ctx.textAlign = "right";
-      ctx.fillText(style.lang, w - 34, 30);
-      ctx.globalAlpha = 1;
+      ctx.fillText(style.lang, w - 38, 36);
+      ctx.globalAlpha = 0.92;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      let size = 108;
-      ctx.font = "600 " + size + "px " + FONT;
-      const maxW = w - 84;
+      let size = 104;
+      const set = () => (ctx.font = "600 " + size + "px " + SANS);
+      set();
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "-3px";
+      const maxW = w - 90;
       const tw = ctx.measureText(name).width;
       if (tw > maxW) {
         size = Math.floor(size * (maxW / tw));
-        ctx.font = "600 " + size + "px " + FONT;
+        set();
       }
-      ctx.fillText(name, w / 2, h / 2 + 6);
+      ctx.fillText(name, w / 2, h / 2 + 8);
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(38, h - 46, 46, 3);
     },
-    [index, name, style, dark],
+    [index, name, style, ink],
   );
   const drawFront = useMemo(
     () => (ctx, w, h) => {
-      ctx.shadowColor = dark ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.6)";
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = dark ? "#f4f4f1" : "#17181b";
+      ctx.fillStyle = ink;
+      ctx.globalAlpha = 0.8;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.font = "600 64px " + FONT;
-      ctx.fillText(name, 40, h / 2);
+      ctx.font = "500 44px " + FONT;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "4px";
+      ctx.fillText(name, 42, h - 70);
     },
-    [name, dark],
+    [name, ink],
   );
   const top = useCanvasTexture(512, 512, drawTop);
   const front = useCanvasTexture(512, 512, drawFront);
 
   return (
     <group ref={setRef}>
-      <RoundedBox args={[1, 1, 1]} radius={0.1} smoothness={6} castShadow>
+      <RoundedBox args={[1, 1, 1]} radius={style.kind === "glass" ? 0.22 : glass ? 0.07 : 0.06} smoothness={6} castShadow receiveShadow={!glass}>
         <BlockBody style={style} />
-        <Edges threshold={20} color={style.kind === "glass" ? "#566073" : style.kind === "black" ? "#5a5d63" : "#9aa0ab"} lineWidth={style.kind === "glass" ? 1.3 : 0.8} />
+        {glass && style.kind !== "glass" && <Edges threshold={20} color="#9fb2c8" lineWidth={1} />}
       </RoundedBox>
-      {style.kind === "glass" && (
-        <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
-          <meshStandardMaterial color={style.glow} emissive={style.tint} emissiveIntensity={0.55} roughness={0.35} />
-        </RoundedBox>
-      )}
       <mesh position={[0, 0.5025, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
-        <planeGeometry args={[0.84, 0.84]} />
+        <planeGeometry args={[0.86, 0.86]} />
         <meshBasicMaterial map={top} transparent depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh position={[0, 0, 0.5025]} renderOrder={10}>
-        <planeGeometry args={[0.84, 0.84]} />
+        <planeGeometry args={[0.86, 0.86]} />
         <meshBasicMaterial map={front} transparent depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
@@ -197,16 +169,17 @@ function BlockMesh({ index, name, style, setRef }) {
 
 // The floor is clear: it only catches shadows, with a huge tilted word lying on it
 // like the poster this page borrows from. The page behind shows through.
-function Floor({ x, z }) {
+function Floor({ x, z, dark }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = "#101113";
+      ctx.fillStyle = dark ? "#e9e8e3" : "#101113";
+      ctx.globalAlpha = dark ? 0.88 : 1;
       ctx.font = "400 900px Anton, Impact, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("SHIP", w / 2, h / 2 + 40);
     },
-    [],
+    [dark],
   );
   const tex = useCanvasTexture(2048, 1024, draw);
   return (
@@ -217,36 +190,37 @@ function Floor({ x, z }) {
       </mesh>
       <mesh position={[0, 0.012, -6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[80, 90]} />
-        <shadowMaterial transparent opacity={0.26} depthWrite={false} />
+        <shadowMaterial transparent opacity={dark ? 0.5 : 0.26} depthWrite={false} />
       </mesh>
     </group>
   );
 }
 
 // The dashed outline where the project is built, in a sapphire-to-rose line.
-function Plate({ x, z }) {
+function Plate({ x, z, dark }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.strokeStyle = "#111214";
+      const ink = dark ? "#e9e9e6" : "#111214";
+      ctx.strokeStyle = ink;
       ctx.lineWidth = 4;
       ctx.setLineDash([24, 16]);
       ctx.beginPath();
       ctx.roundRect(46, 40, w - 92, h - 130, 34);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#111214";
+      ctx.fillStyle = ink;
       ctx.font = "500 34px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("PROJECT", w / 2, h - 52);
     },
-    [],
+    [dark],
   );
   const tex = useCanvasTexture(1024, 512, draw);
   return (
     <group position={[x, 0, z + 0.25]}>
       <RoundedBox args={[4.9, 0.14, 2.45]} radius={0.05} smoothness={4} position={[0, -0.05, 0]} receiveShadow castShadow>
-        <meshPhysicalMaterial color="#fbfbf9" roughness={0.3} clearcoat={0.6} clearcoatRoughness={0.2} />
+        <meshPhysicalMaterial color={dark ? "#1b1c20" : "#fbfbf9"} roughness={0.3} clearcoat={0.6} clearcoatRoughness={0.2} />
       </RoundedBox>
       <mesh position={[0, 0.026, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4.9, 2.45]} />
@@ -258,8 +232,9 @@ function Plate({ x, z }) {
 
 // ---------------------------------------------------------------- the hand
 
-const SKIN = "#e9e7e2";
-const NAIL = "#faf9f7";
+const SKIN = "#dda68a";
+const NAIL = "#ecc4b8"; // almond, a sheer nude pink
+const TIP = "#fbf8f3"; // with a thin french tip
 
 function useSkinBump() {
   return useMemo(() => {
@@ -268,50 +243,67 @@ function useSkinBump() {
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#808080";
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 9000; i++) {
-      const v = 110 + Math.random() * 50;
+    let s = 7;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 7000; i++) {
+      const v = 118 + r() * 30;
       ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6);
+      ctx.fillRect(r() * 256, r() * 256, 1.4, 1.4);
     }
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(3, 3);
+    t.repeat.set(4, 4);
     return t;
   }, []);
 }
 
+// soft, warm skin: a little sheen where light grazes it, no shine
 function Skin({ bump }) {
   return (
     <meshPhysicalMaterial
       color={SKIN}
-      roughness={0.5}
+      roughness={0.52}
       bumpMap={bump}
-      bumpScale={1.4}
-      sheen={0.7}
-      sheenColor="#ffffff"
-      sheenRoughness={0.55}
+      bumpScale={0.6}
+      sheen={0.6}
+      sheenColor="#f7c3a8"
+      sheenRoughness={0.5}
+      clearcoat={0.08}
+      clearcoatRoughness={0.6}
     />
   );
 }
 
+const Gold = () => <meshPhysicalMaterial color="#e6b867" metalness={1} roughness={0.2} envMapIntensity={1.6} />;
+const Pearl = () => (
+  <meshPhysicalMaterial color="#fbf5ec" roughness={0.22} clearcoat={1} clearcoatRoughness={0.1} sheen={1} sheenColor="#fff3e6" iridescence={0.5} iridescenceIOR={1.4} />
+);
+
 function Seg({ len, r, bump, nail }) {
   return (
     <group>
-      <mesh castShadow position={[0, 0, -len / 2]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 1]}>
+      <mesh castShadow position={[0, 0, -len / 2]} rotation={[Math.PI / 2, 0, 0]}>
         <capsuleGeometry args={[r, Math.max(0.01, len - 2 * r), 8, 18]} />
         <Skin bump={bump} />
       </mesh>
       {nail && (
-        <mesh position={[0, r * 0.82, -len * 0.7]} scale={[r * 0.78, r * 0.2, len * 0.3]}>
-          <sphereGeometry args={[1, 16, 12]} />
-          <meshPhysicalMaterial color={NAIL} roughness={0.22} clearcoat={1} clearcoatRoughness={0.1} />
-        </mesh>
+        <group position={[0, r * 0.74, 0]}>
+          {/* a long almond nail that runs past the fingertip */}
+          <mesh position={[0, 0, -len * 0.74]} scale={[r * 0.74, r * 0.2, len * 0.42]}>
+            <sphereGeometry args={[1, 20, 14]} />
+            <meshPhysicalMaterial color={NAIL} roughness={0.14} clearcoat={1} clearcoatRoughness={0.04} />
+          </mesh>
+          <mesh position={[0, r * 0.02, -len * 1.04]} scale={[r * 0.5, r * 0.19, len * 0.15]}>
+            <sphereGeometry args={[1, 16, 12]} />
+            <meshPhysicalMaterial color={TIP} roughness={0.14} clearcoat={1} clearcoatRoughness={0.04} />
+          </mesh>
+        </group>
       )}
     </group>
   );
 }
 
-function Finger({ x, z = -0.58, lens, r, yaw = 0, joints, id, bump }) {
+function Finger({ x, z = -0.5, lens, r, yaw = 0, joints, id, bump, ring }) {
   joints[id] = joints[id] || {};
   const j = joints[id];
   const [l1, l2, l3] = lens;
@@ -323,19 +315,25 @@ function Finger({ x, z = -0.58, lens, r, yaw = 0, joints, id, bump }) {
       </mesh>
       <group ref={(el) => (j.a = el)}>
         <Seg len={l1} r={r} bump={bump} />
+        {ring && (
+          <mesh position={[0, 0, -l1 * 0.62]}>
+            <torusGeometry args={[r * 1.04, 0.014, 10, 32]} />
+            <Gold />
+          </mesh>
+        )}
         <group position={[0, 0, -l1]} ref={(el) => (j.b = el)}>
           <mesh castShadow>
-            <sphereGeometry args={[r * 0.97, 14, 10]} />
+            <sphereGeometry args={[r * 0.96, 14, 10]} />
             <Skin bump={bump} />
           </mesh>
-          <Seg len={l2} r={r * 0.93} bump={bump} nail={!l3} />
+          <Seg len={l2} r={r * 0.92} bump={bump} nail={!l3} />
           {l3 ? (
             <group position={[0, 0, -l2]} ref={(el) => (j.c = el)}>
               <mesh castShadow>
-                <sphereGeometry args={[r * 0.9, 14, 10]} />
+                <sphereGeometry args={[r * 0.88, 14, 10]} />
                 <Skin bump={bump} />
               </mesh>
-              <Seg len={l3} r={r * 0.86} bump={bump} nail />
+              <Seg len={l3} r={r * 0.84} bump={bump} nail />
             </group>
           ) : null}
         </group>
@@ -344,12 +342,84 @@ function Finger({ x, z = -0.58, lens, r, yaw = 0, joints, id, bump }) {
   );
 }
 
+// long, slim fingers
 const FINGERS = [
-  { x: -0.4, lens: [0.45, 0.3, 0.25], r: 0.092, w: 0.95 },
-  { x: -0.135, lens: [0.5, 0.33, 0.27], r: 0.098, w: 1 },
-  { x: 0.135, lens: [0.47, 0.31, 0.26], r: 0.094, w: 1 },
-  { x: 0.4, lens: [0.38, 0.25, 0.21], r: 0.08, w: 0.9 },
+  { x: -0.355, lens: [0.46, 0.31, 0.27], r: 0.079, w: 0.95 },
+  { x: -0.118, lens: [0.51, 0.34, 0.29], r: 0.084, w: 1 },
+  { x: 0.118, lens: [0.48, 0.32, 0.28], r: 0.081, w: 1, ring: true },
+  { x: 0.355, lens: [0.38, 0.26, 0.23], r: 0.069, w: 0.9 },
 ];
+
+// A fine gold chain with little pearl flowers on it.
+function FlowerChain({ R, z }) {
+  const flowers = 7;
+  return (
+    <group position={[0, 0, z]}>
+      <mesh>
+        <torusGeometry args={[R, 0.011, 8, 96]} />
+        <Gold />
+      </mesh>
+      <mesh rotation={[0, 0, 0.2]} position={[0, 0, 0.016]}>
+        <torusGeometry args={[R, 0.007, 6, 96]} />
+        <Gold />
+      </mesh>
+      {Array.from({ length: flowers }, (_, i) => {
+        const a = (i / flowers) * Math.PI * 2 + 0.4;
+        return (
+          <group key={i} position={[Math.cos(a) * (R + 0.012), Math.sin(a) * (R + 0.012), 0]} rotation={[0, 0, a]}>
+            {Array.from({ length: 5 }, (_, k) => {
+              const b = (k / 5) * Math.PI * 2;
+              return (
+                <mesh key={k} position={[0, Math.cos(b) * 0.028, Math.sin(b) * 0.028]} scale={[0.6, 1, 1]}>
+                  <sphereGeometry args={[0.02, 12, 10]} />
+                  <Pearl />
+                </mesh>
+              );
+            })}
+            <mesh position={[0.008, 0, 0]}>
+              <sphereGeometry args={[0.013, 10, 8]} />
+              <Gold />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+// A strand of small beads with one emerald set in gold.
+function BeadStrand({ R, z }) {
+  const n = 34;
+  return (
+    <group position={[0, 0, z]}>
+      {Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2 + 1.2;
+        const gem = i === 0;
+        return (
+          <group key={i} position={[Math.cos(a) * R, Math.sin(a) * R, 0]} rotation={[0, 0, a]}>
+            {gem ? (
+              <>
+                <mesh scale={[0.6, 1, 1]}>
+                  <torusGeometry args={[0.034, 0.008, 8, 24]} />
+                  <Gold />
+                </mesh>
+                <mesh position={[0.012, 0, 0]} scale={[0.55, 1, 1.25]}>
+                  <octahedronGeometry args={[0.034, 1]} />
+                  <meshPhysicalMaterial color="#0f8a54" roughness={0.04} metalness={0} clearcoat={1} transmission={0.55} thickness={0.08} ior={1.57} attenuationColor="#06512f" attenuationDistance={0.06} />
+                </mesh>
+              </>
+            ) : (
+              <mesh>
+                <sphereGeometry args={[i % 3 === 0 ? 0.019 : 0.016, 12, 10]} />
+                {i % 3 === 0 ? <Gold /> : <Pearl />}
+              </mesh>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
 
 function Hand({ stateRef }) {
   const root = useRef();
@@ -366,10 +436,11 @@ function Hand({ stateRef }) {
     FINGERS.forEach((f, i) => {
       const j = joints["f" + i];
       if (!j || !j.a) return;
+      // a relaxed, slightly staggered pose: the little finger always curls a bit more
       const c = Math.min(1, s.hand.curl * f.w + Math.sin(t * 2 + i) * wiggle);
-      j.a.rotation.x = -(0.1 + c * 1.42);
-      j.b.rotation.x = -(0.16 + c * 0.42);
-      j.c.rotation.x = -(0.08 + c * 0.3);
+      j.a.rotation.x = -(0.08 + i * 0.03 + c * 1.42);
+      j.b.rotation.x = -(0.14 + c * 0.42);
+      j.c.rotation.x = -(0.06 + c * 0.3);
     });
     const th = joints.thumb;
     if (th && th.a) {
@@ -382,37 +453,43 @@ function Hand({ stateRef }) {
 
   return (
     <group ref={root} rotation={[0, Math.PI - 0.55, 0]}>
-      {/* palm and back of the hand */}
-      <RoundedBox args={[1.1, 0.27, 1.18]} radius={0.12} smoothness={5} castShadow>
+      {/* palm and back of the hand, slimmer than before */}
+      <RoundedBox args={[1, 0.23, 1.08]} radius={0.105} smoothness={6} castShadow>
         <Skin bump={bump} />
       </RoundedBox>
-      <mesh castShadow position={[0.4, -0.02, -0.1]} scale={[0.36, 0.17, 0.46]}>
-        <sphereGeometry args={[1, 20, 16]} />
+      <mesh castShadow position={[0.36, -0.02, -0.08]} scale={[0.32, 0.15, 0.42]}>
+        <sphereGeometry args={[1, 24, 18]} />
         <Skin bump={bump} />
       </mesh>
-      {[-0.4, -0.135, 0.135, 0.4].map((x) => (
-        <mesh key={x} castShadow position={[x, 0.1, -0.52]} scale={[0.1, 0.07, 0.1]}>
-          <sphereGeometry args={[1, 12, 10]} />
+      {FINGERS.map((f) => (
+        <mesh key={f.x} castShadow position={[f.x, 0.085, -0.48]} scale={[f.r * 1.05, f.r * 0.7, f.r * 1.05]}>
+          <sphereGeometry args={[1, 14, 10]} />
           <Skin bump={bump} />
         </mesh>
       ))}
       {FINGERS.map((f, i) => (
-        <Finger key={i} id={"f" + i} x={f.x} lens={f.lens} r={f.r} joints={joints} bump={bump} />
+        <Finger key={i} id={"f" + i} x={f.x} lens={f.lens} r={f.r} ring={f.ring} joints={joints} bump={bump} />
       ))}
-      <Finger id="thumb" x={0.62} z={-0.12} yaw={-0.34} lens={[0.34, 0.3, 0.24]} r={0.112} joints={joints} bump={bump} />
-      {/* wrist, a white shirt cuff and a charcoal sleeve rising away from the table */}
-      <group position={[0, 0.02, 0.58]} rotation={[-0.5, 0, 0]}>
+      <Finger id="thumb" x={0.56} z={-0.1} yaw={-0.36} lens={[0.33, 0.29, 0.25]} r={0.098} joints={joints} bump={bump} />
+      {/* wrist, two bracelets, a crisp white cuff and the sleeve */}
+      <group position={[0, 0.02, 0.56]} rotation={[-0.5, 0, 0]}>
         <mesh castShadow position={[0, 0, 0.42]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.3, 0.36, 0.84, 32]} />
+          <cylinderGeometry args={[0.3, 0.27, 0.84, 36]} />
           <Skin bump={bump} />
         </mesh>
-        <mesh castShadow position={[0, 0, 0.9]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.46, 0.46, 0.34, 40]} />
-          <meshStandardMaterial color="#f6f5f2" roughness={0.78} />
+        <FlowerChain R={0.292} z={0.22} />
+        <BeadStrand R={0.3} z={0.36} />
+        <mesh castShadow position={[0, 0, 0.82]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.43, 0.43, 0.3, 48]} />
+          <meshPhysicalMaterial color="#f7f4ee" roughness={0.82} sheen={0.6} sheenColor="#ffffff" />
         </mesh>
-        <mesh castShadow position={[0, 0, 5.2]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.62, 0.84, 8.2, 40]} />
-          <meshPhysicalMaterial color="#141517" roughness={0.8} sheen={0.5} sheenColor="#555963" sheenRoughness={0.6} />
+        <mesh position={[0.3, 0.3, 0.82]}>
+          <sphereGeometry args={[0.032, 14, 10]} />
+          <Pearl />
+        </mesh>
+        <mesh castShadow position={[0, 0, 5.1]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.52, 0.78, 8.2, 48]} />
+          <meshPhysicalMaterial color="#efebe3" roughness={0.86} sheen={0.8} sheenColor="#ffffff" sheenRoughness={0.7} />
         </mesh>
       </group>
     </group>
@@ -421,6 +498,7 @@ function Hand({ stateRef }) {
 
 function Scene({ progress, hoverRef }) {
   const { size, camera } = useThree();
+  const dark = useTheme() === "dark";
   const aspect = size.width / size.height;
   const layout = useMemo(() => layoutFor(aspect), [aspect]);
   const timeline = useMemo(() => makeTimeline(layout), [layout]);
@@ -476,8 +554,8 @@ function Scene({ progress, hoverRef }) {
 
   return (
     <>
-      <Floor x={layout.project.x + 0.3} z={layout.project.z} />
-      <Plate x={layout.project.x} z={layout.project.z} />
+      <Floor x={layout.project.x + 0.3} z={layout.project.z} dark={dark} />
+      <Plate x={layout.project.x} z={layout.project.z} dark={dark} />
       {BLOCK_NAMES.map((name, i) => (
         <BlockMesh key={name} index={i} name={name} style={BLOCKS[i]} setRef={(el) => (blockRefs.current[i] = el)} />
       ))}

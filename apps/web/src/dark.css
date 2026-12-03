@@ -52,3 +52,18 @@ html[data-theme="dark"] .bc-code {
 html[data-theme="dark"] .bc-code::after {
   background: linear-gradient(transparent, #08090b);
 }
+
+/* hover states that went to pure black in light mode go to pure white here */
+html[data-theme="dark"] .btn-ink:hover,
+html[data-theme="dark"] .cw-btn-ink:hover {
+  background: #fff;
+}
+
+html[data-theme="dark"] .row.on .row-arrow {
+  color: var(--paper);
+}
+
+html[data-theme="dark"] .ad-pub.on {
+  background: rgba(70, 200, 130, 0.16);
+  color: #6fdba0;
+}

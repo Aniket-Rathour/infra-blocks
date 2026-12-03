@@ -288,6 +288,95 @@
   font-weight: 500;
 }
 
+.ed-dirty kbd {
+  margin-left: 6px;
+  padding: 2px 6px;
+  border: 0.5px solid currentColor;
+  border-radius: 5px;
+  font: inherit;
+  letter-spacing: 0.04em;
+}
+
+/* the tabs stay in reach while a long form scrolls */
+.ed-tabs {
+  position: sticky;
+  top: 84px;
+  z-index: 20;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 8px 24px rgb(var(--ink-rgb) / 0.06);
+  scrollbar-width: none;
+}
+
+.ed-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .ed-tabs {
+    top: 74px;
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+
+  .ed-tabs button {
+    padding: 8px 14px;
+  }
+
+  /* on a phone the actions sit in a bar at the bottom of the screen */
+  .ed-acts {
+    position: fixed;
+    z-index: 40;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px;
+    border: 0.5px solid rgb(var(--ink-rgb) / 0.12);
+    border-radius: 999px;
+    background: rgb(var(--paper-rgb) / 0.8);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow: 0 14px 40px rgb(var(--ink-rgb) / 0.18);
+  }
+
+  .ed-acts .btn {
+    justify-content: center;
+    padding: 10px 4px;
+    font-size: 0.74rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .ed-dirty {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgb(var(--paper-rgb) / 0.9);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .ed-dirty kbd {
+    display: none;
+  }
+
+  .admin.ed {
+    padding-bottom: 90px;
+  }
+
+  /* an animated transform would trap the fixed bar inside the header */
+  .admin.ed .page-enter > .ed-head {
+    animation: none;
+  }
+}
+
+
 .ed-badge.err {
   background: #d9534a;
   color: #fff;

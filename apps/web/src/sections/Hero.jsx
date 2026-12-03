@@ -8,13 +8,13 @@ import "./Hero.css";
 
 const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
 
-// The five block types, in the same pale tints as the glass blocks on the table.
+// The five block types, each swatch in the same material as its block on the table.
 export const DOCK = [
-  { name: "AUTH", tint: "#cfd3da", note: "password hashing, signing keys", go: ["", "Auth"] },
-  { name: "SECURITY", tint: "#dfe6f3", note: "CSRF, CORS, client IP", go: ["", "Security"] },
-  { name: "RATE LIMIT", tint: "#17181b", note: "token bucket, backoff", go: ["rate limit", ""] },
-  { name: "LOGS", tint: "#e8d5ae", note: "redaction, structured logs", go: ["", "Observability"] },
-  { name: "RETRY", tint: "#ffffff", note: "backoff with jitter", go: ["retry", ""] },
+  { name: "AUTH", kind: "stone", note: "password hashing, signing keys", go: ["", "Auth"] },
+  { name: "SECURITY", kind: "glass", note: "CSRF, CORS, client IP", go: ["", "Security"] },
+  { name: "RATE LIMIT", kind: "brick", note: "token bucket, backoff", go: ["rate limit", ""] },
+  { name: "LOGS", kind: "paper", note: "redaction, structured logs", go: ["", "Observability"] },
+  { name: "RETRY", kind: "crumpled", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
 export default function Hero() {
@@ -49,10 +49,14 @@ export default function Hero() {
     >
       <div className="hero-stage">
         <div className="hero-text">
-          <p className="eyebrow">Production-ready code blocks</p>
+          <p className="hero-kicker mono">
+            <i aria-hidden="true" /> Production-ready code blocks
+          </p>
           <h1>
-            <span className="h-a">blocks</span>
-            <span className="h-b">already built</span>
+            <span className="h-a">Blocks,</span>
+            <span className="h-b">
+              already <em>built.</em>
+            </span>
           </h1>
         </div>
 
@@ -71,11 +75,14 @@ export default function Hero() {
           </div>
         </div>
 
-        <p className="hero-side mono" aria-hidden="true">
-          <span>drop</span>
-          <span>it</span>
-          <b>IN</b>
-        </p>
+        <div className="hero-side" aria-hidden="true">
+          <span className="hs-k mono">pick · drop · ship</span>
+          <p>
+            <span>Drop</span>
+            <em>it</em>
+            <span>in.</span>
+          </p>
+        </div>
 
         <Boundary fallback={<div className="hero-canvas" aria-hidden="true" />}>
           <Suspense fallback={<div className="hero-canvas" aria-hidden="true" />}>
@@ -104,8 +111,8 @@ export default function Hero() {
                 <b>{d.name}</b>
                 <small>{d.note}</small>
               </span>
-              <span className="dock-icon" style={{ "--t": d.tint }}>
-                <i />
+              <span className="dock-icon">
+                <i data-k={d.kind} />
               </span>
             </button>
           ))}
