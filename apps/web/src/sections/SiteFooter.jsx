@@ -5,8 +5,9 @@ import { scrollToId } from "../lib/scroll.js";
 import { useInView, useRaf, useReveal } from "../lib/dom.js";
 import "./SiteFooter.css";
 
+const CATS = ["Auth", "Security", "Reliability", "Observability"];
+
 const COLUMNS = [
-  { title: "Blocks", links: ["Auth", "Security", "Reliability", "Observability"], cat: true },
   { title: "Develop", links: [["GitHub", "https://github.com/Aniket-Rathour/infra-blocks"], "Registry · soon", "Roadmap · soon"] },
   { title: "For AI", links: ["Claude plugin · soon", "VS Code · soon", "Command line · soon"], go: "ai" },
 ];
@@ -56,12 +57,6 @@ const COMMANDS = [
   ["infra add csrf-protection", "wrote src/security/csrf.go"],
   ["infra add retry-backoff", "wrote src/reliability/retry.ts"],
   ["infra add log-redaction", "wrote src/observability/redact.go"],
-];
-
-const POINTS = [
-  { t: "Open source", d: "The whole library, and this site, live on GitHub. Read it, fork it, send a fix.", href: "https://github.com/Aniket-Rathour/infra-blocks", cta: "GitHub" },
-  { t: "On the roadmap", d: "A Claude plugin, a VS Code extension and a command line tool, so blocks come to you." },
-  { t: "Tested before it lands", d: "Every block ships with tests that run on their own. Suggest one, or send your own." },
 ];
 
 const START_STAGES = [900, 1500, 1500, 1500, 1500];
@@ -135,6 +130,29 @@ export default function SiteFooter() {
 
   return (
     <div className="site-footer">
+      <section className="start" id="start" ref={startView}>
+        <div className="start-inner">
+          <header className="start-head reveal" ref={startHead}>
+            <p className="eyebrow">( 05 ) Start</p>
+            <h2>
+              <span>Your next project,</span>
+              <i>already half built.</i>
+            </h2>
+            <p className="start-lede">
+              Add the blocks you need, one command each, and spend your time on
+              the part that is yours.
+            </p>
+            <a className="start-gh mono" href="https://github.com/Aniket-Rathour/infra-blocks" target="_blank" rel="noreferrer">
+              Read the source on GitHub ↗
+            </a>
+          </header>
+
+          <div className="start-stage reveal" ref={startStage} style={{ "--d": ".1s" }}>
+            <StartWindow run={startIn} />
+          </div>
+        </div>
+      </section>
+
       <section className="poster" ref={poster} aria-label="Proven code for every backend">
         <p className="poster-word" ref={word} aria-hidden="true">
           BLOCKS
@@ -175,73 +193,41 @@ export default function SiteFooter() {
         <p className="poster-credit mono">Winged Victory of Samothrace · Louvre · photo Wilfredor, CC0</p>
       </section>
 
-      <section className="start" id="start" ref={startView}>
-        <div className="start-inner">
-          <header className="start-head reveal" ref={startHead}>
-            <div>
-              <p className="eyebrow">( 05 ) Start</p>
-              <h2>
-                Your next project,
-                <br />
-                <i>already half built.</i>
-              </h2>
-            </div>
-            <p className="start-lede">
-              Pick the blocks you need and add them in one command each. Spend
-              your time on the part that is yours.
-            </p>
-          </header>
-
-          <div className="start-stage reveal" ref={startStage} style={{ "--d": ".1s" }}>
-            <StartWindow run={startIn} />
-          </div>
-
-          <div className="start-points">
-            {POINTS.map((p, i) => (
-              <div key={p.t}>
-                <span className="mono">{String(i + 1).padStart(2, "0")}</span>
-                <h3>{p.t}</h3>
-                <p>{p.d}</p>
-                {p.href && (
-                  <a className="mono" href={p.href} target="_blank" rel="noreferrer">
-                    {p.cta} ↗
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       <div className="sf-inner">
-        <div className="sf-top reveal" ref={top}>
-          <nav className="sf-cols" ref={cols} aria-label="Footer">
-            {COLUMNS.map((col) => (
-              <div key={col.title} className="sf-col">
-                <h3 className="mono">{col.title}</h3>
-                <ul>
-                  {col.links.map((l) => {
-                    const [label, href] = Array.isArray(l) ? l : [l, null];
-                    return (
-                      <li key={label}>
-                        {href ? (
-                          <a href={href} target="_blank" rel="noreferrer">
-                            {label}
-                          </a>
-                        ) : col.cat ? (
-                          <button onClick={() => goBrowse("", label)}>{label}</button>
-                        ) : col.go ? (
-                          <button onClick={() => scrollToId(col.go)}>{label}</button>
-                        ) : (
-                          <span>{label}</span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </nav>
+        <nav className="sf-big reveal" ref={top} aria-label="Block categories">
+          {CATS.map((c, i) => (
+            <button key={c} onClick={() => goBrowse("", c)}>
+              <span className="mono">{String(i + 1).padStart(2, "0")}</span>
+              {c}
+              <b aria-hidden="true">↗</b>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sf-small">
+          {COLUMNS.map((col) => (
+            <div key={col.title} className="sf-col">
+              <h3 className="mono">{col.title}</h3>
+              <ul>
+                {col.links.map((l) => {
+                  const [label, href] = Array.isArray(l) ? l : [l, null];
+                  return (
+                    <li key={label}>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noreferrer">
+                          {label}
+                        </a>
+                      ) : col.go ? (
+                        <button onClick={() => scrollToId(col.go)}>{label}</button>
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
 
         <div className="sf-base mono">

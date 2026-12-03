@@ -10,12 +10,45 @@ const FONT = '"JetBrains Mono", ui-monospace, monospace';
 // Clear glass with the faintest tint of colour, and a small pale core so the
 // colour has something to travel through. These are the only colour on the page.
 const BLOCKS = [
-  { tint: "#b9cdff", glow: "#e6eeff", lang: "go" }, // AUTH       pale blue
-  { tint: "#d3c4ff", glow: "#f0eaff", lang: "go" }, // SECURITY   pale lilac
-  { tint: "#ffd9a3", glow: "#fff1db", lang: "ts" }, // RATE LIMIT pale apricot
-  { tint: "#b4ebe1", glow: "#e3faf6", lang: "go" }, // LOGS       pale mint
-  { tint: "#ffc2d4", glow: "#ffe8ef", lang: "ts" }, // RETRY      pale rose
+  { tint: "#b9cdff", glow: "#e6eeff", lang: "go", kind: "metal" }, // AUTH       brushed steel
+  { tint: "#d3c4ff", glow: "#f0eaff", lang: "go", kind: "glass" }, // SECURITY   pale lilac glass
+  { tint: "#ffd9a3", glow: "#fff1db", lang: "ts", kind: "glass" }, // RATE LIMIT pale apricot glass
+  { tint: "#b4ebe1", glow: "#e3faf6", lang: "go", kind: "wood" }, // LOGS       light maple
+  { tint: "#ffc2d4", glow: "#ffe8ef", lang: "ts", kind: "white" }, // RETRY      white ceramic
 ];
+
+// Loose blocks that wait on the table beside the one that gets picked up.
+const SPARE = [
+  { name: "CACHE", kind: "wood", tint: "#ffd9a3", lang: "ts", dx: -1.7, dz: 0.1, ry: 0.18 },
+  { name: "QUEUE", kind: "glass", tint: "#b9cdff", glow: "#e6eeff", lang: "go", dx: -0.6, dz: 1.5, ry: -0.12 },
+  { name: "CORS", kind: "metal", tint: "#d3c4ff", lang: "go", dx: 1.0, dz: 1.15, ry: 0.1 },
+  { name: "JWT", kind: "white", tint: "#b4ebe1", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
+];
+
+function BlockBody({ style }) {
+  if (style.kind === "metal")
+    return <meshPhysicalMaterial color="#e3e6ea" metalness={1} roughness={0.16} clearcoat={0.4} envMapIntensity={1.7} />;
+  if (style.kind === "wood")
+    return <meshStandardMaterial color="#e6cfa6" roughness={0.62} envMapIntensity={0.5} />;
+  if (style.kind === "white")
+    return <meshPhysicalMaterial color="#fbfbf9" roughness={0.32} clearcoat={0.8} clearcoatRoughness={0.2} />;
+  return (
+    <meshPhysicalMaterial
+      color="#ffffff"
+      transmission={1}
+      thickness={1.2}
+      ior={1.45}
+      roughness={0.05}
+      attenuationColor={style.tint}
+      attenuationDistance={1.05}
+      clearcoat={1}
+      clearcoatRoughness={0.03}
+      envMapIntensity={1.6}
+      iridescence={0.35}
+      specularIntensity={1}
+    />
+  );
+}
 
 // A canvas texture that redraws once web fonts arrive.
 function useCanvasTexture(w, h, draw, repeat) {
@@ -92,26 +125,14 @@ function BlockMesh({ index, name, style, setRef }) {
   return (
     <group ref={setRef}>
       <RoundedBox args={[1, 1, 1]} radius={0.1} smoothness={6} castShadow>
-        <meshPhysicalMaterial
-          color="#ffffff"
-          transmission={1}
-          thickness={1.2}
-          ior={1.45}
-          roughness={0.05}
-          attenuationColor={style.tint}
-          attenuationDistance={1.05}
-          clearcoat={1}
-          clearcoatRoughness={0.03}
-          envMapIntensity={1.6}
-          iridescence={0.35}
-          specularIntensity={1}
-        />
-        <Edges threshold={20} color="#566073" lineWidth={1.3} />
+        <BlockBody style={style} />
+        <Edges threshold={20} color={style.kind === "glass" ? "#566073" : "#9aa0ab"} lineWidth={style.kind === "glass" ? 1.3 : 0.8} />
       </RoundedBox>
-      {/* the glowing core */}
-      <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
-        <meshStandardMaterial color={style.glow} emissive={style.tint} emissiveIntensity={0.55} roughness={0.35} />
-      </RoundedBox>
+      {style.kind === "glass" && (
+        <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
+          <meshStandardMaterial color={style.glow} emissive={style.tint} emissiveIntensity={0.55} roughness={0.35} />
+        </RoundedBox>
+      )}
       <mesh position={[0, 0.5025, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
         <planeGeometry args={[0.84, 0.84]} />
         <meshBasicMaterial map={top} transparent depthWrite={false} toneMapped={false} />
@@ -325,7 +346,7 @@ function Hand({ stateRef }) {
   });
 
   return (
-    <group ref={root} rotation={[0, Math.PI, 0]}>
+    <group ref={root} rotation={[0, Math.PI - 0.55, 0]}>
       {/* palm and back of the hand */}
       <RoundedBox args={[1.1, 0.27, 1.18]} radius={0.12} smoothness={5} castShadow>
         <Skin bump={bump} />
@@ -407,6 +428,11 @@ function Scene({ progress, hoverRef }) {
       <Plate x={layout.project.x} z={layout.project.z} />
       {BLOCK_NAMES.map((name, i) => (
         <BlockMesh key={name} index={i} name={name} style={BLOCKS[i]} setRef={(el) => (blockRefs.current[i] = el)} />
+      ))}
+      {SPARE.map((s, i) => (
+        <group key={s.name} position={[layout.home.x + s.dx, 0.5, layout.home.z + s.dz]} rotation={[0, s.ry, 0]}>
+          <BlockMesh index={5 + i} name={s.name} style={s} />
+        </group>
       ))}
       <Hand stateRef={handState} />
     </>

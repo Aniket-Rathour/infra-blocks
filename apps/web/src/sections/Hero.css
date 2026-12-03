@@ -40,41 +40,56 @@
   background: radial-gradient(circle, rgba(17, 18, 20, 0.05), transparent 68%);
 }
 
-/* ---------- headline row ---------- */
+/* ---------- headline: big, outlined, see-through ---------- */
 
 .hero-head {
   position: relative;
+  z-index: 3;
+  margin-bottom: calc(-1 * clamp(36px, 8vw, 118px));
+  pointer-events: none;
+}
+
+.hero-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px 48px;
+  gap: 12px 24px;
+}
+
+.hero-top .btn {
+  padding: 9px 18px;
+  font-size: 0.8rem;
+  pointer-events: auto;
 }
 
 .hero-head h1 {
-  margin-top: 14px;
-  font-size: clamp(2.3rem, 5.6vw, 5rem);
-  font-weight: 300;
-  line-height: 0.98;
-  letter-spacing: -0.04em;
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  font-family: "Anton", "Inter Tight", sans-serif;
+  font-size: clamp(2.2rem, 8.6vw, 9rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--ink);
 }
 
 .hero-head h1 i {
   font-family: var(--serif);
   font-weight: 400;
-  letter-spacing: -0.02em;
-}
-
-.hero-side {
-  max-width: 40ch;
-  color: #55585d;
+  font-size: 1.04em;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  -webkit-text-stroke-width: 1.1px;
 }
 
 .hero-cta {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 16px;
 }
 
 /* ---------- the window the scene lives in ---------- */
@@ -242,14 +257,6 @@
     min-height: 560px;
   }
 
-  .hero-side {
-    max-width: none;
-  }
-
-  .hero-side p {
-    font-size: 0.88rem;
-  }
-
   .hero-status b {
     display: none;
   }
@@ -259,8 +266,3 @@
   }
 }
 
-@media (max-height: 760px) {
-  .hero-side p {
-    display: none;
-  }
-}

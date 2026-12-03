@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { blocks } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
 import { useInView, useReveal } from "../lib/dom.js";
-import MacWindow, { WindowTray } from "../components/MacWindow.jsx";
-import { useWindows } from "../lib/windows.js";
 import "./How.css";
 
 const QUERIES = ["rate limit", "csrf", "retry"];
@@ -131,148 +129,82 @@ function TestDemo({ run }) {
 }
 
 const STEPS = [
-  { n: "01", id: "search", win: "infra-blocks", cls: "demo mac win", title: "Find it", text: "Search by the problem you have, or filter by category. Every block says what it does and what it needs.", Demo: SearchDemo },
-  { n: "02", id: "copy", win: "token-bucket.ts", cls: "demo mac win", title: "Take it", text: "Copy the code, or download the file. It is plain source with no install step and no lock-in.", Demo: CopyDemo },
-  { n: "03", id: "ship", win: "terminal", cls: "demo mac-dark win", title: "Ship it", text: "Tests come with it and run on their own, so you know it works in your project before you rely on it.", Demo: TestDemo },
+  { n: "01", title: "Find it", win: "infra-blocks", cls: "demo mac win", text: "Search by the problem you have, or filter by category. Every block says what it does and what it needs.", Demo: SearchDemo },
+  { n: "02", title: "Take it", win: "token-bucket.ts", cls: "demo mac win", text: "Copy the code, or download the file. Plain source, no install step, no lock-in.", Demo: CopyDemo },
+  { n: "03", title: "Ship it", win: "terminal", cls: "demo mac-dark win", text: "Tests come with it and run on their own, so you know it works in your project before you rely on it.", Demo: TestDemo },
 ];
 
-const SHIPS = [
-  { t: "Source", d: "One focused module. Typed, commented where it matters, easy to read in one sitting.", Art: SourceArt },
-  { t: "Tests", d: "Written with the code and run on their own, so a block never depends on a hidden harness.", Art: TestsArt },
-  { t: "Notes", d: "When to use it, what it assumes, and the trade-offs it makes. No surprises later.", Art: NotesArt },
-  { t: "No hidden deps", d: "Standard library first. Anything else is named up front, never pulled in quietly.", Art: DepsArt },
+const SPEC = [
+  { k: "Source", d: "One focused module. Typed, and commented where it matters." },
+  { k: "Tests", d: "Written with the code and run on their own." },
+  { k: "Notes", d: "When to use it, what it assumes, what it trades away." },
+  { k: "Nothing hidden", d: "Standard library first. Anything else is named up front." },
 ];
-
-function SourceArt() {
-  return (
-    <div className="art art-source" aria-hidden="true">
-      {[62, 88, 44, 74, 52].map((w, i) => (
-        <i key={i} style={{ "--w": w + "%", "--i": i }} />
-      ))}
-      <b />
-    </div>
-  );
-}
-
-function TestsArt() {
-  return (
-    <div className="art art-tests mono" aria-hidden="true">
-      {["hashes and verifies", "rejects a forged token", "keeps old hashes valid"].map((t, i) => (
-        <span key={t} style={{ "--i": i }}>
-          <em>✓</em>
-          {t}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function NotesArt() {
-  return (
-    <div className="art art-notes" aria-hidden="true">
-      <span className="hl" />
-      {[90, 72, 84, 58].map((w, i) => (
-        <i key={i} style={{ "--w": w + "%", "--i": i }} />
-      ))}
-    </div>
-  );
-}
-
-function DepsArt() {
-  return (
-    <div className="art art-deps" aria-hidden="true">
-      <span className="core" />
-      <span className="ring r1" />
-      <span className="ring r2" />
-      <b className="mono">0</b>
-    </div>
-  );
-}
-
-function ShipCard({ s, i }) {
-  const ref = useRef(null);
-  const reveal = useReveal(0.15);
-  const onMove = (e) => {
-    const r = ref.current.getBoundingClientRect();
-    ref.current.style.setProperty("--mx", e.clientX - r.left + "px");
-    ref.current.style.setProperty("--my", e.clientY - r.top + "px");
-  };
-  return (
-    <div
-      className="ship-card reveal"
-      ref={(el) => {
-        ref.current = el;
-        reveal.current = el;
-      }}
-      onPointerMove={onMove} style={{ "--d": 0.1 + i * 0.1 + "s" }}>
-      <s.Art />
-      <span className="mono n">{String(i + 1).padStart(2, "0")}</span>
-      <h4>{s.t}</h4>
-      <p>{s.d}</p>
-    </div>
-  );
-}
-
-function Step({ s, i, wm }) {
-  const ref = useReveal(0.15);
-  const [viewRef, inView] = useInView("0px");
-  return (
-    <div
-      className="step reveal"
-      ref={(el) => {
-        ref.current = el;
-        viewRef.current = el;
-      }}
-      style={{ "--d": i * 0.12 + "s" }}
-    >
-      <span className="step-n mono">{s.n}</span>
-      <h3>{s.title}</h3>
-      <p>{s.text}</p>
-      <MacWindow id={s.id} wm={wm} title={s.win} className={s.cls}>
-        <s.Demo run={inView} />
-      </MacWindow>
-    </div>
-  );
-}
 
 export default function How() {
   const head = useReveal();
-  const slab = useReveal(0.2);
-  const wm = useWindows();
-  const labels = { search: "infra-blocks", copy: "token-bucket.ts", ship: "terminal" };
+  const spec = useReveal(0.2);
+  const [viewRef, inView] = useInView("-80px");
+  const [open, setOpen] = useState(0);
+  const [held, setHeld] = useState(false);
+
+  // walk through the steps on their own until someone takes over
+  useEffect(() => {
+    if (!inView || held) return;
+    const id = setInterval(() => setOpen((v) => (v + 1) % STEPS.length), 6500);
+    return () => clearInterval(id);
+  }, [inView, held]);
+
   return (
-    <section className="how" id="how">
+    <section className="how" id="how" ref={viewRef}>
       <div className="how-inner">
-        <header className="reveal" ref={head}>
+        <header className="how-head reveal" ref={head}>
           <p className="eyebrow">( 02 ) How it works</p>
-          <h2>
-            Three steps.
-            <br />
-            <i>Nothing to rewrite.</i>
-          </h2>
+          <p className="how-lede">
+            From a problem to working code in the time it takes to <i>read this row.</i>
+          </p>
         </header>
 
-        <WindowTray wm={wm} labels={labels} />
-
-        <div className="steps">
+        <ol className="rows" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
           {STEPS.map((s, i) => (
-            <Step key={s.n} s={s} i={i} wm={wm} />
+            <li key={s.n} className={"row" + (open === i ? " on" : "")}>
+              <button className="row-head" onClick={() => setOpen(i)} aria-expanded={open === i}>
+                <span className="row-n mono">{s.n}</span>
+                <span className="row-title">{s.title}</span>
+                <span className="row-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <path d="M4 10h12M11 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </button>
+              <div className="row-panel">
+                <div className="row-inner">
+                  <p className="row-text">{s.text}</p>
+                  <div className={s.cls}>
+                    <div className="win-bar">
+                      <span className="lights" aria-hidden="true">
+                        <i /> <i /> <i />
+                      </span>
+                      <span className="win-title">{s.win}</span>
+                    </div>
+                    <s.Demo run={inView && open === i} />
+                  </div>
+                </div>
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
 
-        <div className="ships reveal" ref={slab}>
-          <div className="ships-glow" aria-hidden="true" />
-          <div className="ships-head">
-            <p className="eyebrow">Every block ships with</p>
-            <p className="ships-line">
-              Write it once, properly. <i>Ship it everywhere.</i>
-            </p>
-          </div>
-          <div className="ships-grid">
-            {SHIPS.map((s, i) => (
-              <ShipCard key={s.t} s={s} i={i} />
+        <div className="spec reveal" ref={spec}>
+          <p className="eyebrow">Every block ships with</p>
+          <dl>
+            {SPEC.map((s) => (
+              <div key={s.k}>
+                <dt>{s.k}</dt>
+                <dd>{s.d}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         </div>
       </div>
     </section>

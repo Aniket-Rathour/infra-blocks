@@ -52,19 +52,8 @@ export default function Hero() {
         <div className="hero-glow hero-glow-b" aria-hidden="true" />
 
         <header className="hero-head">
-          <div>
+          <div className="hero-top">
             <p className="eyebrow">Production-ready code blocks</p>
-            <h1>
-              Build with blocks
-              <br />
-              that are <i>already built.</i>
-            </h1>
-          </div>
-          <div className="hero-side">
-            <p>
-              Tested, typed code for the parts of every backend you keep
-              rewriting. Pick a block, drop it in, ship.
-            </p>
             <div className="hero-cta">
               <button className="btn btn-ink" onClick={() => goBrowse()}>
                 Browse blocks <span aria-hidden="true">↗</span>
@@ -74,6 +63,12 @@ export default function Hero() {
               </button>
             </div>
           </div>
+          <h1>
+            <span>Build with blocks</span>
+            <span>
+              that are <i>already built.</i>
+            </span>
+          </h1>
         </header>
 
         <div className="hero-win mac win">

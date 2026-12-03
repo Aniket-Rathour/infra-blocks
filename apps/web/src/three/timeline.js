@@ -10,7 +10,7 @@ const GRIP = 1.22; // palm height when it rests on a block that sits on the tabl
 const HOVER = 2.5;
 const CARRY = 2.8; // clears the low column the hand passes over
 const BLOCK_DROP = 0.72; // a carried block hangs this far below the palm
-const GAP = 1.08; // spacing between blocks in the project
+const GAP = 1.22; // spacing between blocks in the project
 
 export const BLOCK_NAMES = ["AUTH", "SECURITY", "RATE LIMIT", "LOGS", "RETRY"];
 const MOVER = 2; // RATE LIMIT is the block that gets carried
@@ -26,7 +26,7 @@ export function layoutFor(aspect) {
     return {
       home: { x: -1.5, z: 2.2 },
       project: { x: 0.1, z: -1.0 },
-      zoom: Math.max(0.5, Math.min(1, aspect * 1.02)),
+      zoom: Math.max(0.4, Math.min(0.8, aspect * 0.8)),
       lookZ: 0.4,
       shiftX: 0,
       shiftY: 0.03,
@@ -36,10 +36,10 @@ export function layoutFor(aspect) {
   return {
     home: { x: mix(-2.0, -4.1, t), z: mix(1.6, 1.0, t) },
     project: { x: mix(1.2, 3.5, t), z: 0.3 },
-    zoom: mix(0.86, 1.62, t),
+    zoom: mix(0.62, 1.1, t),
     lookZ: 0.5,
     shiftX: 0,
-    shiftY: mix(0.03, 0.05, t),
+    shiftY: mix(-0.06, -0.1, t),
   };
 }
 
@@ -49,8 +49,8 @@ export function makeTimeline(L) {
   const T = { x: P.x, z: P.z }; // the middle slot on the second row
   // t, x, y, z, curl, tag
   const K = [
-    [0.0, A.x - 0.2, 2.45, A.z - 0.9, 0.25],
-    [0.1, A.x, HOVER, A.z, 0.2],
+    [0.0, A.x + 3.6, 3.6, A.z - 3.4, 0.25],
+    [0.1, A.x + 0.1, HOVER, A.z, 0.2],
     [0.24, A.x, GRIP, A.z, 0.2],
     [0.32, A.x, GRIP, A.z, 1, "grab"],
     [0.44, A.x, CARRY, A.z, 1],
