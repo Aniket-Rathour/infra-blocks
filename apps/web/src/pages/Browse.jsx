@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { categoriesOf, categoryNotes, lineCount, languagesOf, tagsOf } from "../data/blocks.js";
+import { categoriesOf, categoryNotes, lineCount, languagesOf, tagsOf, variantOf } from "../data/blocks.js";
+import { fileCountOf, isFolder } from "../lib/files.js";
 import BlockCard from "../components/BlockCard.jsx";
 import Page, { Empty, PageHead, SaveButton } from "../components/Page.jsx";
 import { useBlocks, useStore } from "../lib/store.js";
@@ -13,9 +14,13 @@ const SORTS = {
   new: { label: "Recently updated", fn: (a, b) => b.updated.localeCompare(a.updated) },
   az: { label: "A to Z", fn: (a, b) => a.title.localeCompare(b.title) },
   short: { label: "Shortest first", fn: (a, b) => lineCount(a) - lineCount(b) },
+  files: { label: "Most files", fn: (a, b) => maxFiles(b) - maxFiles(a) },
   opts: { label: "Most customizable", fn: (a, b) => b.options.length - a.options.length },
   langs: { label: "Most languages", fn: (a, b) => b.languages.length - a.languages.length },
 };
+
+const maxFiles = (b) => Math.max(...b.languages.map((l) => fileCountOf(variantOf(b, l))));
+const hasFolder = (b) => b.languages.some((l) => isFolder(variantOf(b, l)));
 
 const parseLangs = (s) => (s ? s.split(",").filter(Boolean) : []);
 
@@ -28,6 +33,7 @@ function syncUrl(f) {
   if (f.tags.length) p.set("tags", f.tags.join(","));
   if (f.sort !== "featured") p.set("sort", f.sort);
   if (f.custom) p.set("custom", "1");
+  if (f.folders) p.set("folders", "1");
   if (f.saved) p.set("saved", "1");
   const s = p.toString();
   history.replaceState(null, "", "#/browse" + (s ? "?" + s : ""));
@@ -128,6 +134,7 @@ export default function Browse({ query }) {
     tags: parseLangs(query.tags),
     sort: SORTS[query.sort] ? query.sort : "featured",
     custom: query.custom === "1",
+    folders: query.folders === "1",
     saved: query.saved === "1",
   }));
   const [view, setView] = useState(() => localStorage.getItem("ib:view2") || "cards");
@@ -143,9 +150,10 @@ export default function Browse({ query }) {
     tags: parseLangs(query.tags),
       sort: SORTS[query.sort] ? query.sort : "featured",
       custom: query.custom === "1",
+    folders: query.folders === "1",
       saved: query.saved === "1",
     });
-  }, [query.q, query.cat, query.lang, query.tags, query.sort, query.custom, query.saved]);
+  }, [query.q, query.cat, query.lang, query.tags, query.sort, query.custom, query.folders, query.saved]);
 
   useEffect(() => syncUrl({ ...f, q: f.q.trim() }), [f]);
   useEffect(() => localStorage.setItem("ib:view2", view), [view]);
@@ -167,6 +175,7 @@ export default function Browse({ query }) {
     (skip === "lang" || !f.langs.length || f.langs.some((l) => b.languages.includes(l))) &&
     (skip === "tag" || !f.tags.length || f.tags.some((t) => b.tags.includes(t))) &&
     (!f.custom || b.options.length > 0) &&
+    (!f.folders || hasFolder(b)) &&
     (!f.saved || saved.includes(b.id));
 
   const list = useMemo(() => blocks.filter((b) => matches(b)).sort(SORTS[f.sort].fn), [blocks, f, saved]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,8 +183,8 @@ export default function Browse({ query }) {
   const langCount = (l) => blocks.filter((b) => matches(b, "lang") && b.languages.includes(l)).length;
   const tagCount = (t) => blocks.filter((b) => matches(b, "tag") && b.tags.includes(t)).length;
 
-  const active = (f.cat !== "All" ? 1 : 0) + f.langs.length + f.tags.length + (f.custom ? 1 : 0) + (f.saved ? 1 : 0) + (needle ? 1 : 0);
-  const clear = () => set({ q: "", cat: "All", langs: [], tags: [], custom: false, saved: false });
+  const active = (f.cat !== "All" ? 1 : 0) + f.langs.length + f.tags.length + (f.custom ? 1 : 0) + (f.folders ? 1 : 0) + (f.saved ? 1 : 0) + (needle ? 1 : 0);
+  const clear = () => set({ q: "", cat: "All", langs: [], tags: [], custom: false, folders: false, saved: false });
   const toggleLang = (l) => set({ langs: f.langs.includes(l) ? f.langs.filter((x) => x !== l) : [...f.langs, l] });
   const toggleTag = (t) => set({ tags: f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t] });
   const previewLang = f.langs[0];
@@ -226,6 +235,9 @@ export default function Browse({ query }) {
         <div className="bz-checks">
           <Check on={f.custom} onClick={() => set({ custom: !f.custom })}>
             Customizable only
+          </Check>
+          <Check on={f.folders} count={blocks.filter(hasFolder).length} onClick={() => set({ folders: !f.folders })}>
+            Multi-file folders
           </Check>
           <Check on={f.saved} count={saved.length} onClick={() => set({ saved: !f.saved })}>
             Saved by me
@@ -305,6 +317,11 @@ export default function Browse({ query }) {
                   #{t} <i>×</i>
                 </button>
               ))}
+              {f.folders && (
+                <button onClick={() => set({ folders: false })}>
+                  Folders <i>×</i>
+                </button>
+              )}
               {f.custom && (
                 <button onClick={() => set({ custom: false })}>
                   Customizable <i>×</i>
@@ -362,7 +379,7 @@ export default function Browse({ query }) {
               Try a broader word, or tell us which block you were hoping to find.
             </Empty>
           ) : view === "cards" ? (
-            <div className="bz-grid" key={f.cat + f.langs.join() + f.sort + f.custom + f.saved + needle}>
+            <div className="bz-grid" key={f.cat + f.langs.join() + f.sort + f.custom + f.folders + f.saved + needle}>
               {list.map((b, i) => (
                 <BlockCard key={b.id} block={b} lang={previewLang} index={i} />
               ))}
@@ -384,6 +401,7 @@ export default function Browse({ query }) {
                           {l}
                         </span>
                       ))}
+                      {hasFolder(b) && <span className="tag">▤ {maxFiles(b)} files</span>}
                       {b.options.length > 0 && <span className="tag">⚙ {b.options.length}</span>}
                     </span>
                     <span className="b-go" aria-hidden="true">

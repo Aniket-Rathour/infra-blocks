@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { variantOf } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
+import { entriesOf, fileCountOf, isFolder, listing, styleOf } from "../lib/files.js";
 import { goBlock } from "../lib/route.jsx";
 import { SaveButton } from "./Page.jsx";
 import "./BlockCard.css";
@@ -11,6 +12,7 @@ export default function BlockCard({ block, lang, index = 0 }) {
   const [pick, setPick] = useState(null);
   const l = block.languages.includes(pick) ? pick : block.languages.includes(lang) ? lang : block.language;
   const v = variantOf(block, l);
+  const folder = isFolder(v);
 
   const onMove = (e) => {
     const el = e.currentTarget;
@@ -51,9 +53,23 @@ export default function BlockCard({ block, lang, index = 0 }) {
         </button>
       </h3>
       <p className="bc-note">{block.note}</p>
-      <div className="bc-code mono" aria-hidden="true" key={l}>
-        <CodeLines code={v.code} max={9} />
-      </div>
+      {folder ? (
+        <div className="bc-code bc-tree mono" aria-hidden="true" key={l}>
+          <p>
+            <b>{block.id}/</b>
+          </p>
+          {listing(entriesOf(v, v.code), 8).map((r, i) => (
+            <div key={r.path} className={"bc-node" + (r.dir ? " dir" : "")} style={{ "--d": r.depth, "--i": i, "--c": r.dir ? "#e6b84a" : styleOf(r.name).color }}>
+              <i>{r.dir ? "▸" : styleOf(r.name).label}</i>
+              <span>{r.name}{r.dir ? "/" : ""}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bc-code mono" aria-hidden="true" key={l}>
+          <CodeLines code={v.code} max={9} />
+        </div>
+      )}
       <div className="bc-foot">
         <div className="bc-langs" role="group" aria-label="Preview language">
           {block.languages.map((x) => (
@@ -62,6 +78,11 @@ export default function BlockCard({ block, lang, index = 0 }) {
             </button>
           ))}
         </div>
+        {folder && (
+          <span className="bc-opt bc-files mono" title="Ships as a folder">
+            ▤ {fileCountOf(v)} files
+          </span>
+        )}
         {block.options.length > 0 && (
           <span className="bc-opt mono" title="Toggles and choices that change the code">
             ⚙ {block.options.length}

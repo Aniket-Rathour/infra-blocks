@@ -185,3 +185,56 @@
 .bc-code .t-k { color: #a9b8ff; }
 .bc-code .t-i { color: #d9dbe0; }
 .bc-code .t-p { color: #9ea3ad; }
+
+/* a folder card shows its tree instead of code */
+.bc-tree {
+  padding: 14px 14px 0;
+  font-size: 0.7rem;
+}
+
+.bc-tree p {
+  margin-bottom: 6px;
+  color: #e6b84a;
+}
+
+.bc-node {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 0 2px calc(var(--d) * 16px);
+  color: #c4c7ce;
+  animation: bcNode 0.5s var(--ease) both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.bc-node i {
+  min-width: 24px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  color: var(--c);
+  font-size: 0.48rem;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+
+.bc-node.dir {
+  color: #e6b84a;
+}
+
+.bc-node.dir i {
+  background: none;
+  font-size: 0.7rem;
+}
+
+@keyframes bcNode {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.bc-files {
+  background: rgba(230, 184, 74, 0.28);
+}
