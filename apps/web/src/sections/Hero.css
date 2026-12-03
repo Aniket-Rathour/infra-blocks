@@ -19,14 +19,16 @@
    from the glass and stone blocks, and a tinted SHIP on the table. */
 :root {
   /* every colour here is lifted from the scene: the ivory marble and charcoal
-     stone blocks, the ice-blue glass, and the gold of the jewellery on the hand */
-  --marble-1: #f4efe6;
-  --marble-2: #d9d0c0;
-  --marble-vein: 120 104 82;
-  --gold-1: #f0cf8c;
-  --gold-2: #b98a3e;
+     stone blocks, the ice-blue glass, and the gold of the jewellery on the hand.
+     On the white page the headline is the dark charcoal stone; on black it is the ivory marble. */
+  --marble-1: #5a554e;
+  --marble-2: #1d1c1b;
+  --vein-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='340'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.005 .03' numOctaves='6' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .80 0 0 0 0 .75 0 0 0 0 .66 2.4 0 0 0 -1.32'/%3E%3C/filter%3E%3Crect width='520' height='340' filter='url(%23v)'/%3E%3C/svg%3E");
+  --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .85 0 0 0 0 .8 0 0 0 0 .72 0 0 0 .38 -.08'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  --gold-1: #e9c479;
+  --gold-2: #9b6a1d;
   --edge-hi: 255 255 255;
-  --edge-lo: 112 94 70;
+  --edge-lo: 40 32 22;
   --ship-a: #ebe5d8;
   --ship-b: #d6e3ec;
 }
@@ -34,7 +36,8 @@
 html[data-theme="dark"] {
   --marble-1: #f6f0e4;
   --marble-2: #cfc6b4;
-  --marble-vein: 70 60 48;
+  --vein-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='340'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .016' numOctaves='5' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .47 0 0 0 0 .41 0 0 0 0 .32 9 0 0 0 -4.6'/%3E%3C/filter%3E%3Crect width='520' height='340' filter='url(%23v)'/%3E%3C/svg%3E");
+  --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .55 -.05'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   --gold-1: #f3d595;
   --gold-2: #c1903f;
   --edge-hi: 255 255 255;
@@ -156,8 +159,8 @@ html[data-theme="dark"] {
 .h-b {
   color: transparent;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='340'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .016' numOctaves='5' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .47 0 0 0 0 .41 0 0 0 0 .32 9 0 0 0 -4.6'/%3E%3C/filter%3E%3Crect width='520' height='340' filter='url(%23v)'/%3E%3C/svg%3E") 0 0 / 520px 340px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .55 -.05'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 240px 240px,
+    var(--vein-img) 0 0 / 520px 340px,
+    var(--grain-img) 0 0 / 240px 240px,
     linear-gradient(160deg, var(--marble-1) 8%, var(--marble-2) 95%);
   -webkit-background-clip: text;
   background-clip: text;
