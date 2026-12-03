@@ -61,6 +61,7 @@
 }
 
 .ln {
+  tab-size: 4;
   display: flex;
   gap: 14px;
   padding: 0 16px 0 0;

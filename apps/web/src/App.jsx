@@ -22,6 +22,8 @@ import About from "./pages/About.jsx";
 import Auth from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import Admin from "./pages/admin/Admin.jsx";
+import Editor from "./pages/admin/Editor.jsx";
 import { findBlock as blockById } from "./lib/store.js";
 import { docById } from "./data/docs.jsx";
 
@@ -68,6 +70,10 @@ function resolve({ page, parts, query, n }) {
       return [<Auth key="signup" mode="signup" />, "Create an account"];
     case "account":
       return [<Account />, "Account"];
+    case "admin":
+      if (a === "new") return [<Editor key="new" />, "New block · Admin"];
+      if (a === "edit" && parts[2]) return [<Editor key={parts[2]} id={parts[2]} />, "Edit · Admin"];
+      return [<Admin />, "Admin"];
     default:
       return [<NotFound />, "Not found"];
   }
