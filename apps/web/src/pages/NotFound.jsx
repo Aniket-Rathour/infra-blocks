@@ -2,6 +2,7 @@ import Page from "../components/Page.jsx";
 import { openPalette } from "../components/Palette.jsx";
 import { goBrowse, goHome } from "../lib/route.jsx";
 import "./pages.css";
+import Plate from "../components/Plate.jsx";
 
 export default function NotFound({ what = "page" }) {
   return (
@@ -25,6 +26,9 @@ export default function NotFound({ what = "page" }) {
           <button className="btn btn-line" onClick={openPalette}>
             Search
           </button>
+        </div>
+        <div className="nf-plate">
+          <Plate name="fog" />
         </div>
       </div>
     </Page>

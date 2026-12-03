@@ -1,9 +1,10 @@
 import * as THREE from "three";
 
 // Surfaces for the hero blocks, drawn once in code instead of loaded as
-// photos: crumpled paper, cold-press paper, a white subway-brick wall, a
-// flagstone wall, white low-poly facets and rippled glass. Each one gives a
-// colour map and a normal map, so light rakes across the folds and grooves.
+// photos, in the spirit of black-and-white posters: crumpled paper, an old
+// newspaper, an ink star chart, chalk on black, a dithered print, flagstone
+// and rippled glass. Each gives a colour map and a normal map, so light rakes
+// across the folds, the paper tooth and the grooves.
 
 const cache = new Map();
 
@@ -150,30 +151,6 @@ function coldPress(size, seed) {
   return norm(a.map((v, i) => v * 0.85 + b[i] * 0.15));
 }
 
-// White subway bricks with bevelled edges, every other row offset by half.
-function bricks(size) {
-  const rows = 6;
-  const cols = 3;
-  const bh = size / rows;
-  const bw = size / cols;
-  const grout = size * 0.012;
-  const bevel = size * 0.03;
-  const grain = fbm(size, 40, 2, 9);
-  const h = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) {
-    const row = Math.floor(y / bh);
-    const yy = y - row * bh;
-    for (let x = 0; x < size; x++) {
-      const xs = (x + (row % 2 ? bw / 2 : 0)) % size;
-      const xx = xs % bw;
-      const e = Math.min(xx, bw - xx, yy, bh - yy) - grout;
-      const v = e <= 0 ? 0 : Math.min(1, e / bevel);
-      h[y * size + x] = Math.sqrt(v) * 0.94 + grain[y * size + x] * 0.06;
-    }
-  }
-  return h;
-}
-
 // Voronoi cells: distance to nearest and second-nearest seed, and the seed id.
 function voronoi(size, count, seed, jitter = 1) {
   const r = rng(seed);
@@ -235,46 +212,6 @@ function flagstone(size, seed) {
   return { h, tint };
 }
 
-// White low-poly: every cell is a flat facet tipped a different way.
-function facets(size, seed) {
-  const v = voronoi(size, 22, seed, 1.7);
-  const r = rng(seed + 4);
-  const planes = Array.from({ length: v.n }, () => [(r() - 0.5) * 0.9, (r() - 0.5) * 0.9]);
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d");
-  const nimg = ctx.createImageData(size, size);
-  const cc = document.createElement("canvas");
-  cc.width = cc.height = size;
-  const cctx = cc.getContext("2d");
-  const cimg = cctx.createImageData(size, size);
-  for (let i = 0; i < size * size; i++) {
-    const [dx, dy] = planes[v.id[i]];
-    const l = Math.hypot(dx, dy, 1);
-    nimg.data[i * 4] = ((dx / l) * 0.5 + 0.5) * 255;
-    nimg.data[i * 4 + 1] = ((dy / l) * 0.5 + 0.5) * 255;
-    nimg.data[i * 4 + 2] = ((1 / l) * 0.5 + 0.5) * 255;
-    nimg.data[i * 4 + 3] = 255;
-    // a hair-thin seam where two facets meet
-    const seam = v.f2[i] - v.f1[i] < 1.2 ? 0.93 : 1;
-    const shade = (0.95 + (dx - dy) * 0.05) * seam;
-    cimg.data[i * 4] = 250 * shade;
-    cimg.data[i * 4 + 1] = 250 * shade;
-    cimg.data[i * 4 + 2] = 251 * shade;
-    cimg.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(nimg, 0, 0);
-  cctx.putImageData(cimg, 0, 0);
-  const normal = new THREE.CanvasTexture(c);
-  const map = new THREE.CanvasTexture(cc);
-  map.colorSpace = THREE.SRGBColorSpace;
-  [normal, map].forEach((t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-  });
-  return { map, normal };
-}
-
 // Rippled glass, like a cast glass brick or a block of ice: soft swells
 // with a few sharper ripples running through them.
 function ripples(size, seed, sharp) {
@@ -283,25 +220,250 @@ function ripples(size, seed, sharp) {
   return norm(a.map((v, i) => v + Math.abs(b[i] - 0.5) * sharp));
 }
 
+// ---- the poster surfaces: newsprint, an engraved star chart, chalk and dither ----
+
+function canvas2d(size) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  return [c, c.getContext("2d")];
+}
+
+function tex(c, colour = true) {
+  const t = new THREE.CanvasTexture(c);
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+// lay fibre grain over whatever is already drawn
+function grain(ctx, size, seed, amount, dark) {
+  const n = fbm(size, 64, 2, seed);
+  const img = ctx.getImageData(0, 0, size, size);
+  const r = rng(seed + 9);
+  for (let i = 0; i < size * size; i++) {
+    const g = (n[i] - 0.5) * amount + (r() - 0.5) * amount * 0.8;
+    const k = dark ? 1 + g * 1.6 : 1 + g;
+    img.data[i * 4] = Math.min(255, img.data[i * 4] * k);
+    img.data[i * 4 + 1] = Math.min(255, img.data[i * 4 + 1] * k);
+    img.data[i * 4 + 2] = Math.min(255, img.data[i * 4 + 2] * k);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// An old broadsheet: a masthead, rules, columns of grey type and a halftone picture.
+function newsprint(size) {
+  const [c, ctx] = canvas2d(size);
+  const r = rng(77);
+  ctx.fillStyle = "#ebe6da";
+  ctx.fillRect(0, 0, size, size);
+  const ink = (a) => "rgba(28,26,24," + a + ")";
+  const m = size * 0.06;
+  ctx.fillStyle = ink(0.92);
+  ctx.font = "italic 400 " + Math.round(size * 0.085) + "px 'Instrument Serif', Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText("The Infra Times.", size / 2, m * 0.9);
+  ctx.fillRect(m, m * 2.7, size - m * 2, 2);
+  ctx.fillRect(m, m * 2.95, size - m * 2, 0.8);
+  ctx.font = "500 " + Math.round(size * 0.018) + "px 'JetBrains Mono', monospace";
+  ctx.fillStyle = ink(0.7);
+  ctx.fillText("VOL. 01 · NO. 13 · EVERY BLOCK THAT IS FIT TO SHIP", size / 2, m * 3.15);
+  const top = m * 3.9;
+  const cols = 4;
+  const gut = size * 0.022;
+  const cw = (size - m * 2 - gut * (cols - 1)) / cols;
+  for (let k = 0; k < cols; k++) {
+    const x0 = m + k * (cw + gut);
+    let y = top;
+    if (k > 0) {
+      ctx.fillStyle = ink(0.35);
+      ctx.fillRect(x0 - gut / 2, top, 0.8, size - top - m);
+    }
+    while (y < size - m) {
+      if (r() < 0.12) {
+        // a headline: two heavy lines
+        ctx.fillStyle = ink(0.85);
+        ctx.fillRect(x0 + cw * 0.08, y + 4, cw * 0.84, size * 0.012);
+        ctx.fillRect(x0 + cw * 0.2, y + 4 + size * 0.017, cw * 0.6, size * 0.01);
+        y += size * 0.045;
+      } else if (k === 1 && y > top + size * 0.25 && y < top + size * 0.3) {
+        // a halftone photo
+        const ph = size * 0.2;
+        const n = fbm(64, 3, 3, 5);
+        for (let yy = 0; yy < ph; yy += 4)
+          for (let xx = 0; xx < cw; xx += 4) {
+            const v = n[Math.floor((yy / ph) * 63) * 64 + Math.floor((xx / cw) * 63)];
+            ctx.fillStyle = ink(0.9);
+            ctx.beginPath();
+            ctx.arc(x0 + xx + 2, y + yy + 2, 1.9 * (1 - v), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        y += ph + 8;
+      } else {
+        // a paragraph of grey type, ragged on the last line
+        const lines = 4 + Math.floor(r() * 9);
+        for (let l = 0; l < lines && y < size - m; l++) {
+          const w = l === lines - 1 ? cw * (0.3 + r() * 0.5) : cw;
+          ctx.fillStyle = ink(0.32 + r() * 0.12);
+          let x = x0;
+          while (x < x0 + w) {
+            const word = 4 + r() * 18;
+            ctx.fillRect(x, y, Math.min(word, x0 + w - x), size * 0.0065);
+            x += word + 2.2;
+          }
+          y += size * 0.0125;
+        }
+        y += size * 0.012;
+      }
+    }
+  }
+  grain(ctx, size, 3, 0.1);
+  return c;
+}
+
+// Ink engraving on cold-press paper: a sun with rays, orbits, constellations.
+function engraving(px) {
+  const [c, ctx] = canvas2d(px);
+  // drawn on a small grid and scaled up, so the ink lines survive at block size
+  ctx.scale(px / 256, px / 256);
+  const size = 256;
+  const r = rng(91);
+  ctx.fillStyle = "#efebe2";
+  ctx.fillRect(0, 0, size, size);
+  const cx = size * 0.32;
+  const cy = size * 0.42;
+  ctx.strokeStyle = "rgba(20,19,18,0.75)";
+  for (let k = 0; k < 150; k++) {
+    const a = r() * Math.PI * 2;
+    const r0 = size * (0.07 + r() * 0.02);
+    const r1 = r0 + size * (0.1 + r() * 0.35);
+    ctx.lineWidth = 0.5 + r() * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#efebe2";
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.075, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 0.7;
+  for (let k = 0; k < 5; k++) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.075 - k * 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1.1;
+  [0.42, 0.62, 0.86].forEach((rr) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * rr, -1.2, 1.5);
+    ctx.stroke();
+  });
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, cy);
+  ctx.lineTo(size, cy);
+  ctx.moveTo(cx, 0);
+  ctx.lineTo(cx, size);
+  ctx.stroke();
+  // stars and the lines that join them
+  const stars = Array.from({ length: 40 }, () => [size * (0.45 + r() * 0.52), size * (0.05 + r() * 0.9)]);
+  ctx.lineWidth = 0.6;
+  for (let k = 0; k < stars.length - 1; k++)
+    if (r() < 0.55) {
+      ctx.beginPath();
+      ctx.moveTo(...stars[k]);
+      ctx.lineTo(...stars[k + 1]);
+      ctx.stroke();
+    }
+  ctx.fillStyle = "rgba(20,19,18,0.85)";
+  stars.forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 1 + r() * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  // a dark band of stippled sky along the bottom
+  for (let k = 0; k < 2600; k++) {
+    const x = r() * size;
+    const band = size * (0.78 + Math.sin((x / size) * 3) * 0.08);
+    const y = band + (r() - 0.5) * size * 0.16 * r();
+    ctx.fillRect(x, y, 1.1, 1.1);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  grain(ctx, px, 8, 0.12);
+  return c;
+}
+
+// White chalk dragged across black paper.
+function chalk(size) {
+  const [c, ctx] = canvas2d(size);
+  const r = rng(53);
+  ctx.fillStyle = "#121212";
+  ctx.fillRect(0, 0, size, size);
+  for (let k = 0; k < 900; k++) {
+    const x = r() * size;
+    const y = r() * size;
+    const a = -0.9 + (r() - 0.5) * 0.5;
+    const len = 6 + r() * 40;
+    ctx.strokeStyle = "rgba(236,232,224," + (0.04 + r() * 0.16) + ")";
+    ctx.lineWidth = 0.6 + r() * 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    ctx.stroke();
+  }
+  // broken speckle, where chalk skips over the tooth of the paper
+  const img = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < size * size; i++)
+    if (r() < 0.035) {
+      const v = 150 + r() * 90;
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+    }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+// Ordered dither: a soft glow broken into hard white pixels on black.
+function dither(size) {
+  const [c, ctx] = canvas2d(size);
+  const img = ctx.createImageData(size, size);
+  const n = fbm(size, 3, 4, 12);
+  const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const cx = Math.floor(x / 2);
+      const cy = Math.floor(y / 2);
+      const v = Math.pow(n[i], 1.8) * 1.25;
+      const on = v * 16 > B[(cy % 4) * 4 + (cx % 4)] + 0.5;
+      const k = on ? 232 : 14;
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = k;
+      img.data[i * 4 + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+// grain-only normal map, so even flat prints catch light like paper
+function paperNormal(seed, strength = 3) {
+  return normalsFrom(coldPress(256, seed), 256, strength);
+}
+
 const build = {
   crumpled: () => {
     const h = crumpled(512, 31);
     return { map: colourFrom(h, 512, [250, 250, 248], 0.2), normal: normalsFrom(h, 512, 10), rough: 0.86 };
   },
-  paper: () => {
-    const h = coldPress(512, 5);
-    return { map: colourFrom(h, 512, [251, 250, 246], 0.07), normal: normalsFrom(h, 512, 3.2), rough: 0.9 };
-  },
-  brick: () => {
-    const h = bricks(512);
-    return { map: colourFrom(h, 512, [246, 246, 244], 0.16), normal: normalsFrom(h, 512, 9), rough: 0.35 };
-  },
   stone: () => {
     const { h, tint } = flagstone(512, 17);
     return { map: colourFrom(h, 512, [224, 219, 211], 0.42, tint), normal: normalsFrom(h, 512, 6), rough: 0.92 };
   },
-  facets: () => ({ ...facets(512, 12), rough: 0.5 }),
   ice: () => ({ normal: normalsFrom(ripples(512, 23, 1.6), 512, 14) }),
+  news: () => ({ map: tex(newsprint(1024)), normal: normalsFrom(crumpled(256, 61, 14), 256, 4), rough: 0.88 }),
+  chart: () => ({ map: tex(engraving(1024)), normal: paperNormal(4, 3.4), rough: 0.9 }),
+  chalk: () => ({ map: tex(chalk(512)), normal: paperNormal(6, 4), rough: 0.95, dark: true }),
+  dither: () => ({ map: tex(dither(512)), normal: paperNormal(7, 2), rough: 0.7, dark: true }),
   glass: () => ({ normal: normalsFrom(ripples(256, 41, 0.4), 256, 5) }),
 };
 

@@ -71,6 +71,7 @@ export default function Roadmap() {
   return (
     <Page className="roadmap">
       <PageHead
+        plate="flock"
         eyebrow="Built in public"
         title={
           <>

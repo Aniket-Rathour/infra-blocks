@@ -51,6 +51,7 @@ export default function Submit({ query }) {
   return (
     <Page className="submit">
       <PageHead
+        plate="reach"
         eyebrow="Contribute"
         title={
           <>

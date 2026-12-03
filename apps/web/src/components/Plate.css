@@ -1,0 +1,65 @@
+.plate {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+  margin: 0;
+}
+
+.plate img {
+  display: block;
+  width: 58px;
+  height: auto;
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 0.5px rgb(var(--ink-rgb) / 0.18),
+    0 6px 14px rgb(var(--ink-rgb) / 0.12);
+  transform: rotate(-2.5deg);
+  transition: transform 0.5s var(--ease), box-shadow 0.5s var(--ease);
+}
+
+.plate:hover img {
+  transform: rotate(0deg) translateY(-2px) scale(1.06);
+  box-shadow:
+    0 0 0 0.5px rgb(var(--ink-rgb) / 0.22),
+    0 12px 22px rgb(var(--ink-rgb) / 0.16);
+}
+
+.plate figcaption {
+  font-size: 0.52rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.page-side {
+  display: grid;
+  justify-items: end;
+  gap: 22px;
+}
+
+@media (max-width: 860px) {
+  .page-side {
+    justify-items: start;
+  }
+
+  .page-side .plate {
+    justify-items: start;
+  }
+}
+
+/* single-column headers: the note on the left, the plate beside it */
+.page-head.solo .page-side {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  justify-items: start;
+}
+
+.page-head.solo .page-side .plate {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.page-head.solo .page-side .page-lede {
+  grid-column: 1;
+  grid-row: 1;
+}

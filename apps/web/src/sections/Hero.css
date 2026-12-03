@@ -64,39 +64,44 @@
   }
 }
 
-/* one quiet sans line and one serif line, big and set tight */
+/* Big outlined lettering that sits in front of the table: ink on the edges,
+   nothing inside, so the blocks show through the letters and both read. */
+.hero-text {
+  z-index: 3;
+  pointer-events: none;
+}
+
 .hero-text h1 {
   display: flex;
   flex-direction: column;
-  font-family: var(--body);
+  font-family: var(--serif);
   font-weight: 400;
-  line-height: 0.88;
-  color: var(--ink);
-  font-feature-settings: "ss01", "cv11";
+  line-height: 0.84;
+  color: transparent;
+  -webkit-text-stroke: 1.2px var(--ink);
 }
 
 .h-a {
-  font-size: clamp(3.4rem, min(11vw, 15.5vh), 11rem);
-  font-weight: 500;
-  letter-spacing: -0.065em;
-  margin-left: -0.05em;
+  font-size: clamp(4.8rem, min(15.5vw, 22vh), 16rem);
+  letter-spacing: -0.035em;
+  margin-left: -0.04em;
 }
 
 .h-b {
-  margin-top: 0.06em;
-  font-size: clamp(1.9rem, min(5.6vw, 7.8vh), 5.6rem);
-  font-weight: 300;
-  letter-spacing: -0.055em;
-  color: var(--text-2);
+  margin-top: 0.04em;
+  font-size: clamp(3.4rem, min(11vw, 15.5vh), 11.4rem);
+  letter-spacing: -0.03em;
 }
 
 .h-b em {
-  font-family: var(--serif);
   font-style: italic;
-  font-weight: 400;
-  font-size: 1.12em;
-  letter-spacing: -0.025em;
-  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+@supports not (-webkit-text-stroke: 1px black) {
+  .hero-text h1 {
+    color: var(--ink);
+  }
 }
 
 .hero-foot {
@@ -125,45 +130,119 @@
   margin-top: clamp(14px, 2.4vh, 24px);
 }
 
+/* a small poster in the corner: a caption, three words, a star, a note */
 .hero-side {
   position: absolute;
   z-index: 1;
-  top: clamp(90px, 13vh, 128px);
+  top: clamp(92px, 13vh, 128px);
   right: var(--pad);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  display: grid;
+  justify-items: end;
+  gap: 14px;
+  padding-right: 18px;
+  border-right: 1px solid var(--line);
   color: var(--ink);
 }
 
 .hs-k {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
   font-size: 0.62rem;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.hero-side p {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  font-family: var(--body);
-  font-size: clamp(1.5rem, 2.5vw, 2.5rem);
-  font-weight: 400;
-  line-height: 0.98;
-  letter-spacing: -0.05em;
+.hs-big {
+  display: grid;
+  justify-items: end;
+  font-family: var(--serif);
+  font-size: clamp(2.1rem, 3.7vw, 3.9rem);
+  line-height: 0.92;
+  letter-spacing: -0.055em;
 }
 
-.hero-side em {
-  margin-right: 0.08em;
+.hs-line {
+  color: transparent;
+  -webkit-text-stroke: 1px var(--ink);
+}
+
+.hs-it {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+}
+
+.hs-it em {
   font-family: var(--serif);
   font-style: italic;
-  font-size: 1.14em;
+  font-size: 1.18em;
   letter-spacing: -0.02em;
   color: var(--text-2);
+}
+
+.hs-star {
+  width: 0.42em;
+  height: 0.42em;
+  fill: var(--ink);
+  animation: hs-twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes hs-twinkle {
+  50% {
+    opacity: 0.35;
+    transform: rotate(45deg) scale(0.8);
+  }
+}
+
+.hs-in {
+  font-family: var(--body);
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+}
+
+.hs-note {
+  font-size: 0.6rem;
+  line-height: 1.6;
+  letter-spacing: 0.14em;
+  text-align: right;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* film grain over the whole stage, like a printed poster */
+.hero-grain {
+  position: absolute;
+  inset: -60px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 0.9s steps(4) infinite;
+}
+
+html[data-theme="dark"] .hero-grain {
+  opacity: 0.12;
+  mix-blend-mode: screen;
+}
+
+@keyframes grain {
+  25% {
+    transform: translate(-18px, 12px);
+  }
+  50% {
+    transform: translate(14px, -20px);
+  }
+  75% {
+    transform: translate(-10px, -8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-grain,
+  .hs-star {
+    animation: none;
+  }
 }
 
 .hero-canvas {
@@ -280,17 +359,19 @@
     0 2px 6px rgba(40, 60, 90, 0.18);
 }
 
-.dock-icon i[data-k="brick"] {
+.dock-icon i[data-k="news"] {
   background:
-    linear-gradient(90deg, transparent 47%, #cfd0d4 47% 53%, transparent 53%) 0 0 / 100% 50%,
-    linear-gradient(90deg, #cfd0d4 0 3%, transparent 3% 97%, #cfd0d4 97%) 0 100% / 100% 50% no-repeat,
-    repeating-linear-gradient(0deg, #fdfdfc 0 4.5px, #cfd0d4 4.5px 5.5px);
+    linear-gradient(#2a2826, #2a2826) 3px 3px / 16px 2px no-repeat,
+    linear-gradient(90deg, transparent 0 46%, rgba(40, 38, 35, 0.35) 46% 50%, transparent 50%) 0 7px / 100% 13px no-repeat,
+    repeating-linear-gradient(0deg, #ebe6da 0 1.4px, #b9b3a7 1.4px 2.2px) 3px 8px / 16px 12px no-repeat,
+    #ebe6da;
 }
 
-.dock-icon i[data-k="paper"] {
+.dock-icon i[data-k="chart"] {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.38 0 0 0 0 0.34 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='40' height='40' filter='url(%23n)'/%3E%3C/svg%3E"),
-    #fbfaf5;
+    radial-gradient(circle at 34% 42%, #efebe2 0 2.4px, #1d1c1b 2.6px 3.2px, transparent 3.4px),
+    repeating-conic-gradient(from 0deg at 34% 42%, rgba(20, 19, 18, 0.7) 0 1.5deg, transparent 1.5deg 9deg),
+    #efebe2;
 }
 
 .dock-icon i[data-k="crumpled"] {

@@ -12,8 +12,8 @@ const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
 export const DOCK = [
   { name: "AUTH", kind: "stone", note: "password hashing, signing keys", go: ["", "Auth"] },
   { name: "SECURITY", kind: "glass", note: "CSRF, CORS, client IP", go: ["", "Security"] },
-  { name: "RATE LIMIT", kind: "brick", note: "token bucket, backoff", go: ["rate limit", ""] },
-  { name: "LOGS", kind: "paper", note: "redaction, structured logs", go: ["", "Observability"] },
+  { name: "RATE LIMIT", kind: "news", note: "token bucket, backoff", go: ["rate limit", ""] },
+  { name: "LOGS", kind: "chart", note: "redaction, structured logs", go: ["", "Observability"] },
   { name: "RETRY", kind: "crumpled", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
@@ -76,12 +76,22 @@ export default function Hero() {
         </div>
 
         <div className="hero-side" aria-hidden="true">
-          <span className="hs-k mono">pick · drop · ship</span>
-          <p>
-            <span>Drop</span>
-            <em>it</em>
-            <span>in.</span>
+          <span className="hs-k mono">( pick · drop · ship )</span>
+          <p className="hs-big">
+            <span className="hs-line">Drop</span>
+            <span className="hs-it">
+              <svg className="hs-star" viewBox="0 0 24 24">
+                <path d="M12 0C12.9 7.6 16.4 11.1 24 12 16.4 12.9 12.9 16.4 12 24 11.1 16.4 7.6 12.9 0 12 7.6 11.1 11.1 7.6 12 0Z" />
+              </svg>
+              <em>it</em>
+            </span>
+            <span className="hs-in">in.</span>
           </p>
+          <span className="hs-note mono">
+            one command
+            <br />
+            no install step
+          </span>
         </div>
 
         <Boundary fallback={<div className="hero-canvas" aria-hidden="true" />}>
@@ -89,6 +99,8 @@ export default function Hero() {
             <HeroScene progress={progress} hoverRef={hover} active={inView} />
           </Suspense>
         </Boundary>
+
+        <div className="hero-grain" aria-hidden="true" />
 
         <p className="hero-status mono" aria-live="polite">
           <b ref={statusText}>1 block on the table</b>

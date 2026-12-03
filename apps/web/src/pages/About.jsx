@@ -21,6 +21,7 @@ export default function About() {
   return (
     <Page className="about">
       <PageHead
+        plate="fog"
         eyebrow="About"
         title={
           <>

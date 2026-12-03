@@ -266,6 +266,7 @@ export default function Browse({ query }) {
   return (
     <Page className="browse">
       <PageHead
+        plate="chart"
         eyebrow={f.cat !== "All" ? "Category · " + f.cat : "The library"}
         title={
           f.cat !== "All" ? (

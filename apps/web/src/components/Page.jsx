@@ -9,6 +9,7 @@ import { goBrowse } from "../lib/route.jsx";
 import { toast } from "./Toast.jsx";
 import "../sections/SiteFooter.css";
 import "./Page.css";
+import Plate from "./Plate.jsx";
 
 // The frame every inner page uses: soft lights, a centred column, and the
 // same dark footer the landing page ends on.
@@ -28,7 +29,7 @@ export default function Page({ children, narrow, className = "", cta = true }) {
   );
 }
 
-export function PageHead({ eyebrow, title, lede, solo, children }) {
+export function PageHead({ eyebrow, title, lede, solo, plate, children }) {
   return (
     <header className={"page-head" + (solo ? " solo" : "")}>
       <div>
@@ -36,7 +37,14 @@ export function PageHead({ eyebrow, title, lede, solo, children }) {
         {eyebrow && <p className="eyebrow" style={{ marginTop: children ? 26 : 0 }}>{eyebrow}</p>}
         <h1>{title}</h1>
       </div>
-      {lede && <p className="page-lede">{lede}</p>}
+      {plate ? (
+        <div className="page-side">
+          <Plate name={plate} />
+          {lede && <p className="page-lede">{lede}</p>}
+        </div>
+      ) : (
+        lede && <p className="page-lede">{lede}</p>
+      )}
     </header>
   );
 }

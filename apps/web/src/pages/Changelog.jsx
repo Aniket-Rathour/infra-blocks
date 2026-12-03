@@ -65,6 +65,7 @@ export default function Changelog() {
   return (
     <Page className="changelog" narrow>
       <PageHead
+        plate="press"
         solo
         eyebrow="What changed"
         title={

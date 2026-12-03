@@ -23,6 +23,7 @@ export default function Saved() {
   return (
     <Page className="saved">
       <PageHead
+        plate="reach"
         eyebrow="Your shelf"
         title={
           <>
