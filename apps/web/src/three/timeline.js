@@ -47,7 +47,7 @@ export function layoutFor(aspect) {
     zoom: mix(0.62, 1.1, t),
     lookZ: 0.5,
     shiftX: 0,
-    shiftY: mix(0.02, 0.05, t),
+    shiftY: mix(0.02, 0.1, t),
   };
 }
 
