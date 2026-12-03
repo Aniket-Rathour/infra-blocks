@@ -1183,6 +1183,360 @@ def test_production_is_json(capsys):
 
 // ---------------------------------------------------------------- the catalogue
 
+// ---------------------------------------------------------------- 13. webhook receiver (a whole folder)
+
+const hookTs = {
+  ...V(
+    "src/index.ts",
+    C`
+import { ReplayCache } from "./replay";
+import { verify } from "./verify";
+import type { Handler, Options } from "./types";
+
+// How far a timestamp may drift from now. Older requests are treated as replays.
+const TOLERANCE_SEC = 300;
+
+export function webhooks(opts: Options): Handler {
+  const seen = new ReplayCache(TOLERANCE_SEC);
+  return (req, res, next) => {
+    const sig = req.get("x-signature") ?? "";
+    const ts = Number(req.get("x-timestamp"));
+    if (!verify(opts.secret, ts, req.rawBody, sig)) return res.status(401).end();
+    if (Math.abs(Date.now() / 1000 - ts) > TOLERANCE_SEC) return res.status(408).end();
+    if (seen.check(sig)) return res.status(409).end();
+    next();
+  };
+}`,
+    C`
+import express from "express";
+import { webhooks } from "infra-blocks/webhook-signatures";
+
+const app = express();
+app.use(express.json({ verify: (req, _res, buf) => ((req as any).rawBody = buf) }));
+app.post("/stripe", webhooks({ secret: process.env.HOOK_SECRET! }), handleEvent);`,
+    C`
+test("rejects a tampered body", () => {
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = sign("s3cret", ts, "{}");
+  expect(verify("s3cret", ts, "{ }", sig)).toBe(false);
+});`,
+  ),
+  files: [
+    {
+      path: "src/verify.ts",
+      code: C`
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verify(secret: string, ts: number, body: Buffer | string, sig: string): boolean {
+  const expected = createHmac("sha256", secret).update(ts + "." + body).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(sig);
+  // same length first: timingSafeEqual throws on different sizes
+  return a.length === b.length && timingSafeEqual(a, b);
+}`,
+    },
+    {
+      path: "src/replay.ts",
+      code: C`
+// Remembers signatures it has seen, just long enough to matter.
+export class ReplayCache {
+  private seen = new Map<string, number>();
+  constructor(private ttlSec: number) {}
+
+  check(sig: string): boolean {
+    const now = Date.now() / 1000;
+    for (const [k, t] of this.seen) if (now - t > this.ttlSec) this.seen.delete(k);
+    if (this.seen.has(sig)) return true;
+    this.seen.set(sig, now);
+    return false;
+  }
+}`,
+    },
+    {
+      path: "src/types.ts",
+      code: C`
+import type { NextFunction, Request, Response } from "express";
+
+export interface Options {
+  secret: string;
+}
+
+export type Handler = (req: Request & { rawBody: Buffer }, res: Response, next: NextFunction) => void;`,
+    },
+    {
+      path: "test/helpers/sign.ts",
+      code: C`
+import { createHmac } from "node:crypto";
+
+export const sign = (secret: string, ts: number, body: string) =>
+  createHmac("sha256", secret).update(ts + "." + body).digest("hex");`,
+    },
+    {
+      path: "package.json",
+      code: C`
+{
+  "name": "webhook-signatures",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "peerDependencies": { "express": ">=4" }
+}`,
+    },
+    {
+      path: "README.md",
+      code: C`
+# Webhook signatures
+
+Verifies that a webhook really came from the sender.
+
+- The body is signed with HMAC-SHA256 together with a timestamp.
+- Old timestamps are refused, and each signature works once.
+- Comparison is constant-time.
+
+Give it the raw body, not the parsed JSON.`,
+    },
+  ],
+};
+
+const hookGo = {
+  ...V(
+    "webhook.go",
+    GO`
+package webhooks
+
+// How far a timestamp may drift from now. Older requests are treated as replays.
+const tolerance = 5 * time.Minute
+
+func Handler(secret []byte, next http.Handler) http.Handler {
+    seen := newReplayCache(tolerance)
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        body, _ := io.ReadAll(r.Body)
+        r.Body = io.NopCloser(bytes.NewReader(body))
+        ts, _ := strconv.ParseInt(r.Header.Get("X-Timestamp"), 10, 64)
+        sig := r.Header.Get("X-Signature")
+        if !verify(secret, ts, body, sig) {
+            http.Error(w, "bad signature", http.StatusUnauthorized)
+            return
+        }
+        if time.Since(time.Unix(ts, 0)).Abs() > tolerance {
+            http.Error(w, "too old", http.StatusRequestTimeout)
+            return
+        }
+        if seen.check(sig) {
+            http.Error(w, "replayed", http.StatusConflict)
+            return
+        }
+        next.ServeHTTP(w, r)
+    })
+}`,
+    GO`
+mux.Handle("/stripe", webhooks.Handler([]byte(os.Getenv("HOOK_SECRET")), http.HandlerFunc(handleEvent)))`,
+    GO`
+func TestRejectsTamperedBody(t *testing.T) {
+    ts := time.Now().Unix()
+    sig := sign("s3cret", ts, "{}")
+    if verify([]byte("s3cret"), ts, []byte("{ }"), sig) {
+        t.Fatal("accepted a changed body")
+    }
+}`,
+  ),
+  files: [
+    {
+      path: "verify.go",
+      code: GO`
+package webhooks
+
+func verify(secret []byte, ts int64, body []byte, sig string) bool {
+    mac := hmac.New(sha256.New, secret)
+    fmt.Fprintf(mac, "%d.%s", ts, body)
+    want := hex.EncodeToString(mac.Sum(nil))
+    return hmac.Equal([]byte(want), []byte(sig))
+}`,
+    },
+    {
+      path: "replay.go",
+      code: GO`
+package webhooks
+
+type replayCache struct {
+    mu   sync.Mutex
+    ttl  time.Duration
+    seen map[string]time.Time
+}
+
+func newReplayCache(ttl time.Duration) *replayCache {
+    return &replayCache{ttl: ttl, seen: map[string]time.Time{}}
+}
+
+func (c *replayCache) check(sig string) bool {
+    c.mu.Lock()
+    defer c.mu.Unlock()
+    now := time.Now()
+    for k, t := range c.seen {
+        if now.Sub(t) > c.ttl {
+            delete(c.seen, k)
+        }
+    }
+    if _, ok := c.seen[sig]; ok {
+        return true
+    }
+    c.seen[sig] = now
+    return false
+}`,
+    },
+    {
+      path: "internal/sign/sign.go",
+      code: GO`
+package sign
+
+// Sign is for tests and for sending your own webhooks.
+func Sign(secret []byte, ts int64, body []byte) string {
+    mac := hmac.New(sha256.New, secret)
+    fmt.Fprintf(mac, "%d.%s", ts, body)
+    return hex.EncodeToString(mac.Sum(nil))
+}`,
+    },
+    {
+      path: "go.mod",
+      code: GO`
+module example.com/webhooks
+
+go 1.22`,
+    },
+    {
+      path: "README.md",
+      code: C`
+# Webhook signatures
+
+Verifies that a webhook really came from the sender.
+
+- HMAC-SHA256 over the timestamp and the body.
+- Old timestamps are refused, and each signature works once.
+- Comparison is constant-time.`,
+    },
+  ],
+};
+
+const hookPy = {
+  ...V(
+    "webhook.py",
+    C`
+from replay import ReplayCache
+from verify import verify
+
+# How far a timestamp may drift from now. Older requests are treated as replays.
+TOLERANCE = 300
+
+
+def webhooks(secret: bytes):
+    seen = ReplayCache(TOLERANCE)
+
+    def check():
+        sig = request.headers.get("X-Signature", "")
+        ts = int(request.headers.get("X-Timestamp", "0"))
+        if not verify(secret, ts, request.get_data(), sig):
+            abort(401)
+        if abs(time.time() - ts) > TOLERANCE:
+            abort(408)
+        if seen.check(sig):
+            abort(409)
+
+    return check`,
+    C`
+app.before_request_funcs.setdefault("stripe", []).append(webhooks(HOOK_SECRET))`,
+    C`
+def test_rejects_tampered_body():
+    ts = int(time.time())
+    sig = sign(b"s3cret", ts, b"{}")
+    assert not verify(b"s3cret", ts, b"{ }", sig)`,
+  ),
+  files: [
+    {
+      path: "verify.py",
+      code: C`
+import hashlib
+import hmac
+
+
+def verify(secret: bytes, ts: int, body: bytes, sig: str) -> bool:
+    want = hmac.new(secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, sig)`,
+    },
+    {
+      path: "replay.py",
+      code: C`
+import time
+
+
+class ReplayCache:
+    def __init__(self, ttl: float):
+        self.ttl, self.seen = ttl, {}
+
+    def check(self, sig: str) -> bool:
+        now = time.time()
+        self.seen = {k: t for k, t in self.seen.items() if now - t <= self.ttl}
+        if sig in self.seen:
+            return True
+        self.seen[sig] = now
+        return False`,
+    },
+    {
+      path: "tests/conftest.py",
+      code: C`
+import hashlib
+import hmac
+
+
+def sign(secret: bytes, ts: int, body: bytes) -> str:
+    return hmac.new(secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()`,
+    },
+    {
+      path: "README.md",
+      code: C`
+# Webhook signatures
+
+Verifies that a webhook really came from the sender.
+
+- HMAC-SHA256 over the timestamp and the body.
+- Old timestamps are refused, and each signature works once.
+- Comparison is constant-time.`,
+    },
+  ],
+};
+
+const hookOptions = [
+  select(
+    "window",
+    "Time window",
+    "How old a request may be before it is refused.",
+    [
+      { id: "five", label: "5 minutes" },
+      { id: "one", label: "1 minute" },
+      { id: "fifteen", label: "15 minutes" },
+    ],
+    "five",
+    {
+      TypeScript: {
+        one: [rep(hookTs.code, "const TOLERANCE_SEC = 300;", "const TOLERANCE_SEC = 60;")],
+        fifteen: [rep(hookTs.code, "const TOLERANCE_SEC = 300;", "const TOLERANCE_SEC = 900;")],
+      },
+      Go: {
+        one: [rep(hookGo.code, "const tolerance = 5 * time.Minute", "const tolerance = 1 * time.Minute")],
+        fifteen: [rep(hookGo.code, "const tolerance = 5 * time.Minute", "const tolerance = 15 * time.Minute")],
+      },
+      Python: {
+        one: [rep(hookPy.code, "TOLERANCE = 300", "TOLERANCE = 60")],
+        fifteen: [rep(hookPy.code, "TOLERANCE = 300", "TOLERANCE = 900")],
+      },
+    },
+  ),
+  toggle("log", "Log rejected requests", "Print a line when a signature is wrong, so attacks show up in your logs.", {
+    TypeScript: { on: [rep(hookTs.code, "if (!verify(opts.secret, ts, req.rawBody, sig)) return res.status(401).end();", 'if (!verify(opts.secret, ts, req.rawBody, sig)) { console.warn("webhook: bad signature"); return res.status(401).end(); }')] },
+    Go: { on: [after(hookGo.code, "if !verify(secret, ts, body, sig) {", '\tlog.Println("webhook: bad signature")')] },
+    Python: { on: [after(hookPy.code, "if not verify(secret, ts, request.get_data(), sig):", '    logging.warning("webhook: bad signature")')] },
+  }),
+];
+
 const common = { published: true };
 
 export const SEED = [
@@ -1281,6 +1635,25 @@ export const SEED = [
       "Reads the token from a header or a form field, your choice.",
     ],
     options: [],
+  },
+  {
+    ...common,
+    id: "webhook-signatures",
+    title: "Webhook receiver",
+    category: "Security",
+    languages: ["TypeScript", "Go", "Python"],
+    variants: { TypeScript: hookTs, Go: hookGo, Python: hookPy },
+    deps: "standard library (+ Express for the TypeScript version)",
+    updated: "2026-12-02",
+    note: "A whole folder: verify signatures, refuse old requests, accept each one once.",
+    about:
+      "A small folder you drop into a project. It checks the HMAC signature on incoming webhooks, refuses requests with old timestamps, and remembers signatures so the same request cannot be replayed.",
+    notes: [
+      "It needs the raw request body. A parsed and re-serialised body will not match the signature.",
+      "The replay cache is in memory; use a shared store if you run more than one instance.",
+      "Signature checks are constant-time, so they do not leak how close a guess was.",
+    ],
+    options: hookOptions,
   },
   {
     ...common,
@@ -1460,6 +1833,7 @@ const TAGS = {
   "password-hashing": ["crypto", "login"],
   "jwt-signing": ["tokens", "crypto"],
   "csrf-protection": ["http", "middleware"],
+  "webhook-signatures": ["http", "crypto", "webhooks"],
   "cors-allowlist": ["http", "middleware"],
   "client-ip": ["http", "proxy"],
   "retry-backoff": ["resilience", "http"],

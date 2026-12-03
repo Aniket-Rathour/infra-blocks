@@ -2,24 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { codeFor, variantOf } from "../data/blocks.js";
 import Customizer from "../components/Customizer.jsx";
+import FileExplorer from "../components/FileExplorer.jsx";
+import { entriesOf, fileCountOf, isFolder, testName } from "../lib/files.js";
 import Page, { CodePanel, Command, SaveButton } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
-import { copyText, downloadText, useFlash } from "../lib/dom.js";
+import { copyText, downloadBlob, downloadText, useFlash } from "../lib/dom.js";
+import { zipFiles } from "../lib/zip.js";
 import { choiceOf, stat, hunksFor } from "../lib/patch.js";
 import { actions, useAllBlocks } from "../lib/store.js";
 import { goBlock, goBrowse, Link } from "../lib/route.jsx";
 import NotFound from "./NotFound.jsx";
 import "./pages.css";
 
-const testName = (file) => {
-  const m = file.match(/^(.*)\.(\w+)$/);
-  if (!m) return file + ".test";
-  const [, name, ext] = m;
-  if (ext === "go") return name + "_test.go";
-  if (ext === "py") return "test_" + name + ".py";
-  if (ext === "rb") return name + "_spec.rb";
-  return name + ".test." + ext;
-};
 
 // "jitter:on,strategy:linear" <-> { jitter: "on", strategy: "linear" }
 const parseOpts = (s) =>
@@ -84,6 +78,8 @@ export default function BlockPage({ id, query = {} }) {
   if (!b) return <NotFound what="block" />;
 
   const v = variantOf(b, curLang);
+  const folder = isFolder(v);
+  const entries = entriesOf(v, result.code);
   const changed = b.options.filter((o) => choiceOf(o, values) !== o.default).length;
   const diff = b.options.reduce(
     (t, o) => {
@@ -142,11 +138,16 @@ export default function BlockPage({ id, query = {} }) {
           <button
             className="btn btn-line"
             onClick={() => {
+              if (folder) {
+                downloadBlob(b.id + ".zip", zipFiles(entries.map((e) => ({ path: b.id + "/" + e.path, text: e.code + "\n" }))));
+                toast("Downloaded " + b.id + ".zip", { sub: entries.length + " files", icon: "↓" });
+                return;
+              }
               downloadText(v.filename, result.code + "\n");
               toast("Downloaded", { sub: v.filename, icon: "↓" });
             }}
           >
-            Download <span aria-hidden="true">↓</span>
+            {folder ? "Download .zip" : "Download"} <span aria-hidden="true">↓</span>
           </button>
           <SaveButton id={b.id} title={b.title} wide />
           <button
@@ -181,14 +182,18 @@ export default function BlockPage({ id, query = {} }) {
               {result.conflicts.length > 0 && <span> · {result.conflicts.length} change(s) overlapped and were skipped</span>}
             </p>
           )}
-          <CodePanel
-            title={b.title}
-            tabs={[
-              { label: v.filename, code: result.code, added: result.added, morph: true },
-              { label: "usage", code: v.usage },
-              { label: testName(v.filename), code: v.tests },
-            ]}
-          />
+          {folder ? (
+            <FileExplorer id={b.id} entries={entries} main={v.filename} added={result.added} customized={changed > 0} />
+          ) : (
+            <CodePanel
+              title={b.title}
+              tabs={[
+                { label: v.filename, code: result.code, added: result.added, morph: true },
+                { label: "usage", code: v.usage },
+                { label: testName(v.filename), code: v.tests },
+              ]}
+            />
+          )}
           <section className="bp-notes">
             <h2>
               Notes <i>& trade-offs</i>
@@ -228,8 +233,8 @@ export default function BlockPage({ id, query = {} }) {
                 <dd>{b.languages.join(", ")}</dd>
               </div>
               <div>
-                <dt>Size</dt>
-                <dd>{result.code.split("\n").length} lines</dd>
+                <dt>{folder ? "Files" : "Size"}</dt>
+                <dd>{folder ? fileCountOf(v) + " files" : result.code.split("\n").length + " lines"}</dd>
               </div>
               <div>
                 <dt>Options</dt>
