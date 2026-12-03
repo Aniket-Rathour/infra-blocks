@@ -37,14 +37,8 @@ export function PageHead({ eyebrow, title, lede, solo, plate, children }) {
         {eyebrow && <p className="eyebrow" style={{ marginTop: children ? 26 : 0 }}>{eyebrow}</p>}
         <h1>{title}</h1>
       </div>
-      {plate ? (
-        <div className="page-side">
-          <Plate name={plate} />
-          {lede && <p className="page-lede">{lede}</p>}
-        </div>
-      ) : (
-        lede && <p className="page-lede">{lede}</p>
-      )}
+      {plate && <Plate name={plate} />}
+      {lede && <p className="page-lede">{lede}</p>}
     </header>
   );
 }

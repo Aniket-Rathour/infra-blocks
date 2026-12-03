@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export async function copyText(text) {
   try {
@@ -127,4 +127,17 @@ export function useInView(rootMargin = "150px") {
     return () => io.disconnect();
   }, [rootMargin]);
   return [ref, inView];
+}
+
+// True while a media query matches (and follows it as the window changes).
+export function useMedia(query) {
+  return useSyncExternalStore(
+    (fn) => {
+      const m = window.matchMedia(query);
+      m.addEventListener("change", fn);
+      return () => m.removeEventListener("change", fn);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }

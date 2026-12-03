@@ -27,9 +27,7 @@ export default function NotFound({ what = "page" }) {
             Search
           </button>
         </div>
-        <div className="nf-plate">
-          <Plate name="fog" />
-        </div>
+        <Plate name="fog" className="inline" />
       </div>
     </Page>
   );

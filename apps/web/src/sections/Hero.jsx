@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef } from "react";
-import { useInView, useRaf } from "../lib/dom.js";
+import { useInView, useMedia, useRaf } from "../lib/dom.js";
 import { pinProgress, scrollToId } from "../lib/scroll.js";
 import { statusAt } from "../three/timeline.js";
 import { goBrowse } from "../lib/route.jsx";
@@ -17,7 +17,47 @@ export const DOCK = [
   { name: "RETRY", kind: "crumpled", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
+// On a phone the hero is just type: no table, no hand, no scroll choreography.
+const PHONE = "(max-width: 760px)";
+
+function StaticHero() {
+  return (
+    <section className="hero hero-static" id="top">
+      <p className="hero-kicker mono">
+        <i aria-hidden="true" /> Production-ready code blocks
+      </p>
+      <h1>
+        <span className="h-a">Blocks,</span>
+        <span className="h-b">
+          already <i>built.</i>
+        </span>
+      </h1>
+      <p className="hero-para">
+        Tested, typed code for the parts of every backend you keep rewriting. Pick a block, drop it in, ship. No install
+        step, no lock-in.
+      </p>
+      <div className="hero-cta">
+        <button className="btn btn-ink" onClick={() => goBrowse()}>
+          Browse blocks <span aria-hidden="true">↗</span>
+        </button>
+        <button className="btn btn-line" onClick={() => scrollToId("how")}>
+          How it works
+        </button>
+      </div>
+      <p className="hero-static-foot mono" aria-hidden="true">
+        <span>( pick · drop · ship )</span>
+        <span>no install step</span>
+      </p>
+    </section>
+  );
+}
+
 export default function Hero() {
+  const phone = useMedia(PHONE);
+  return phone ? <StaticHero /> : <StageHero />;
+}
+
+function StageHero() {
   const [viewRef, inView] = useInView("100px");
   const section = useRef(null);
   const progress = useRef(0);
@@ -55,7 +95,7 @@ export default function Hero() {
           <h1>
             <span className="h-a">Blocks,</span>
             <span className="h-b">
-              already <em>built.</em>
+              already <i>built.</i>
             </span>
           </h1>
         </div>
@@ -78,14 +118,13 @@ export default function Hero() {
         <div className="hero-side" aria-hidden="true">
           <span className="hs-k mono">( pick · drop · ship )</span>
           <p className="hs-big">
-            <span className="hs-line">Drop</span>
-            <span className="hs-it">
+            <span>Drop it</span>
+            <span className="hs-in">
               <svg className="hs-star" viewBox="0 0 24 24">
                 <path d="M12 0C12.9 7.6 16.4 11.1 24 12 16.4 12.9 12.9 16.4 12 24 11.1 16.4 7.6 12.9 0 12 7.6 11.1 11.1 7.6 12 0Z" />
               </svg>
-              <em>it</em>
+              <i>in.</i>
             </span>
-            <span className="hs-in">in.</span>
           </p>
           <span className="hs-note mono">
             one command

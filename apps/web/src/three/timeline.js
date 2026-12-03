@@ -6,10 +6,18 @@
 
 import { smooth } from "../lib/scroll.js";
 
-const GRIP = 1.22; // palm height when it rests on a block that sits on the table
+const GRIP = 1.3; // palm height when it rests on a block that sits on the table
 const HOVER = 2.5;
-const CARRY = 2.8; // clears the low column the hand passes over
-const BLOCK_DROP = 0.72; // a carried block hangs this far below the palm
+const CARRY = 2.9; // clears the low column the hand passes over
+const BLOCK_DROP = GRIP - 0.5; // a carried block hangs this far below the palm
+
+// The hand holds a block from above: palm on the lid, fingers over the front
+// edge and down its face, thumb down the side. So the palm sits a little off
+// the block's centre (in the hand's own frame), and the block turns with it.
+const YAW_PICK = Math.PI - 0.55; // how the hand comes in over the table
+const YAW_PLACE = Math.PI; // square to the project
+const OFF_X = -0.1;
+const OFF_Z = -0.1;
 const GAP = 1.22; // spacing between blocks in the project
 
 export const BLOCK_NAMES = ["AUTH", "SECURITY", "RATE LIMIT", "LOGS", "RETRY"];
@@ -47,19 +55,19 @@ export function makeTimeline(L) {
   const A = L.home;
   const P = L.project;
   const T = { x: P.x, z: P.z }; // the middle slot on the second row
-  // t, x, y, z, curl, tag
+  // t, x, y, z (where the block's centre is under the palm), curl, yaw, tag
   const K = [
-    [0.0, A.x + 3.6, 3.6, A.z - 3.4, 0.25],
-    [0.1, A.x + 0.1, HOVER, A.z, 0.2],
-    [0.24, A.x, GRIP, A.z, 0.2],
-    [0.32, A.x, GRIP, A.z, 1, "grab"],
-    [0.44, A.x, CARRY, A.z, 1],
-    [0.68, T.x, CARRY, T.z, 1],
-    [0.8, T.x, GRIP + 1, T.z, 1],
-    [0.86, T.x, GRIP + 1, T.z, 0.15, "release"],
-    [0.93, T.x, CARRY, T.z, 0.15],
-    [1.0, T.x + 5, 4.8, T.z - 5, 0.3],
-  ].map(([t, x, y, z, curl, tag]) => ({ t, x, y, z, curl, tag }));
+    [0.0, A.x + 3.6, 3.6, A.z - 3.4, 0.25, YAW_PICK],
+    [0.1, A.x + 0.1, HOVER, A.z, 0.2, YAW_PICK],
+    [0.24, A.x, GRIP, A.z, 0.2, YAW_PICK],
+    [0.32, A.x, GRIP, A.z, 1, YAW_PICK, "grab"],
+    [0.44, A.x, CARRY, A.z, 1, YAW_PICK],
+    [0.68, T.x, CARRY, T.z, 1, YAW_PLACE],
+    [0.8, T.x, GRIP + 1, T.z, 1, YAW_PLACE],
+    [0.86, T.x, GRIP + 1, T.z, 0.1, YAW_PLACE, "release"],
+    [0.93, T.x, CARRY, T.z, 0.1, YAW_PLACE],
+    [1.0, T.x + 5, 4.8, T.z - 5, 0.3, YAW_PLACE],
+  ].map(([t, x, y, z, curl, yaw, tag]) => ({ t, x, y, z, curl, yaw, tag }));
 
   const tGrab = K.find((k) => k.tag === "grab").t;
   const tRelease = K.find((k) => k.tag === "release").t;
@@ -71,11 +79,19 @@ export function makeTimeline(L) {
     const a = K[i];
     const b = K[i + 1];
     const e = smooth(a.t, b.t, p);
+    const yaw = a.yaw + (b.yaw - a.yaw) * e;
+    const cx = a.x + (b.x - a.x) * e;
+    const cz = a.z + (b.z - a.z) * e;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
     return {
-      x: a.x + (b.x - a.x) * e,
+      cx,
+      cz,
+      x: cx + OFF_X * c + OFF_Z * s,
       y: a.y + (b.y - a.y) * e,
-      z: a.z + (b.z - a.z) * e,
+      z: cz - OFF_X * s + OFF_Z * c,
       curl: a.curl + (b.curl - a.curl) * e,
+      yaw,
     };
   };
 
@@ -91,10 +107,10 @@ export function makeTimeline(L) {
   const blocks = (p) => {
     const h = hand(p);
     return fixed.map((f, id) => {
-      if (id !== MOVER) return { ...f, held: false };
-      if (p < tGrab) return { x: A.x, y: 0.5, z: A.z, held: false };
-      if (p < tRelease) return { x: h.x, y: h.y - BLOCK_DROP, z: h.z, held: true };
-      return { x: T.x, y: 1.5, z: T.z, held: false };
+      if (id !== MOVER) return { ...f, ry: 0, held: false };
+      if (p < tGrab) return { x: A.x, y: 0.5, z: A.z, ry: YAW_PICK - Math.PI, held: false };
+      if (p < tRelease) return { x: h.cx, y: h.y - BLOCK_DROP, z: h.cz, ry: h.yaw - Math.PI, held: true };
+      return { x: T.x, y: 1.5, z: T.z, ry: YAW_PLACE - Math.PI, held: false };
     });
   };
 

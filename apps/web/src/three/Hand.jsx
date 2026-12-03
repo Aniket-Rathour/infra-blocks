@@ -14,6 +14,7 @@ useGLTF.preload(URL);
 const S = 12; // the model is in metres; the scene is in block-sized units
 const PALM = new THREE.Vector3(0.038, 0.01, 0.008); // palm centre, in the model's space
 const FLIP = 1; // which side of the model faces down (the palm)
+const YAW = Math.PI - 0.55; // resting turn of the hand, when nothing says otherwise
 
 const SKIN = new THREE.Color("#e2ad90");
 const FLUSH = new THREE.Color("#d98c7c"); // fingertips and knuckles run a little pinker
@@ -212,18 +213,88 @@ function buildRig(gltfScene) {
     }
   };
 
-  const pose = (curl, t, idle) => {
+  // Joint positions of a chain for given angles, in the armature's space.
+  const pts = [];
+  for (let i = 0; i < 9; i++) pts.push(new THREE.Vector3());
+  const chainPoints = (c, angles, M) => {
+    R.identity();
+    cur.copy(c.pos[0]);
+    let n = 0;
+    for (let i = 0; i < c.js.length; i++) {
+      if (i > 0) {
+        off.copy(c.pos[i]).sub(c.pos[i - 1]).applyQuaternion(R);
+        pts[n++].copy(cur).addScaledVector(off, 0.5).applyMatrix4(M); // mid-bone
+        cur.add(off);
+        pts[n++].copy(cur).applyMatrix4(M);
+      }
+      if (i < angles.length) R.multiply(step.setFromAxisAngle(c.axis, angles[i]));
+    }
+    return n;
+  };
+
+  // Does any point of the chain sit inside a block (grown by the finger's thickness)?
+  const hits = (c, angles, M, boxes) => {
+    const n = chainPoints(c, angles, M);
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const pad = i === n - 1 ? 0.075 : 0.1;
+      for (const b of boxes) {
+        const dy = p.y - b.y;
+        if (dy > b.h + pad || dy < -b.h - pad) continue;
+        const dx = p.x - b.x;
+        const dz = p.z - b.z;
+        const cs = Math.cos(b.ry);
+        const sn = Math.sin(b.ry);
+        const lx = dx * cs - dz * sn;
+        const lz = dx * sn + dz * cs;
+        if (Math.abs(lx) < b.h + pad && Math.abs(lz) < b.h + pad) return true;
+      }
+    }
+    return false;
+  };
+
+  // Curl each joint in turn as far as it wants to go, but stop it where it
+  // meets a surface, so the fingers wrap around a block instead of sinking in.
+  const solve = (c, rest, want, M, boxes) => {
+    const a = rest.slice();
+    if (!boxes || !M) return want;
+    for (let j = 0; j < want.length; j++) {
+      a[j] = want[j];
+      if (!hits(c, a, M, boxes)) continue;
+      let lo = rest[j] - 0.35;
+      let hi = want[j];
+      a[j] = lo;
+      if (hits(c, a, M, boxes)) {
+        a[j] = rest[j];
+        continue;
+      }
+      for (let it = 0; it < 9; it++) {
+        a[j] = (lo + hi) / 2;
+        if (hits(c, a, M, boxes)) hi = a[j];
+        else lo = a[j];
+      }
+      a[j] = lo;
+    }
+    return a;
+  };
+
+  const pose = (curl, t, idle, M, boxes) => {
     chains.forEach((c, i) => {
       const k = Math.min(1, curl * (i === 3 ? 1.05 : 1) + Math.sin(t * 1.7 + i * 0.9) * idle);
       // a relaxed, elegant stagger: the little finger always curls a bit more
       const rest = 0.12 + i * 0.07;
-      bend(c, [rest + k * 1.25, 0.16 + i * 0.03 + k * 1.0, 0.08 + k * 0.55]);
+      const want = [rest + k * 1.25, 0.16 + i * 0.03 + k * 1.0, 0.08 + k * 0.55];
+      bend(c, solve(c, [rest, 0.16 + i * 0.03, 0.08], want, M, boxes));
     });
     const k = Math.min(1, curl);
-    bend(thumb, [0.05 + k * 0.45, 0.08 + k * 0.5]);
+    bend(thumb, solve(thumb, [0.05, 0.08], [0.05 + k * 0.45, 0.08 + k * 0.5], M, boxes));
   };
 
-  return { fix, pose };
+  // the armature's place inside the hand group, for turning joints into world points
+  fix.updateMatrixWorld(true);
+  const inner = new THREE.Matrix4().makeScale(S, S, S).multiply(bones["wrist"].parent.matrixWorld);
+
+  return { fix, pose, inner };
 }
 
 // forearm, bracelets, cuff and sleeve, in hand space (the wrist is at z ~ 0.55)
@@ -491,17 +562,23 @@ export default function Hand({ stateRef, still = false }) {
   const rig = useMemo(() => buildRig(scene), [scene]);
   const root = useRef();
 
+  const world = useMemo(() => new THREE.Matrix4(), []);
+
   useFrame(({ clock }) => {
     const s = stateRef.current;
     if (!s || !root.current) return;
     const t = still ? 0 : clock.elapsedTime;
     const calm = 1 - Math.min(1, s.p / 0.05);
-    root.current.position.set(s.hand.x, s.hand.y + Math.sin(t * 1.3) * 0.04 * calm, s.hand.z);
-    rig.pose(s.hand.curl, t, 0.04 * calm);
+    const h = s.hand;
+    root.current.position.set(h.x, h.y + Math.sin(t * 1.3) * 0.04 * calm, h.z);
+    root.current.rotation.y = h.yaw ?? YAW;
+    root.current.updateWorldMatrix(true, false);
+    world.multiplyMatrices(root.current.matrixWorld, rig.inner);
+    rig.pose(h.curl, t, 0.04 * calm, world, s.boxes);
   });
 
   return (
-    <group ref={root} rotation={[0, Math.PI - 0.55, 0]}>
+    <group ref={root} rotation={[0, YAW, 0]}>
       <group scale={S}>
         <primitive object={rig.fix} />
       </group>

@@ -238,7 +238,16 @@ function Scene({ progress, hoverRef }) {
   const layout = useMemo(() => layoutFor(aspect), [aspect]);
   const timeline = useMemo(() => makeTimeline(layout), [layout]);
   const blockRefs = useRef([]);
-  const handState = useRef({ p: 0, hand: { x: 0, y: 5, z: 0, curl: 0 } });
+  // every block on the table, so the fingers can rest on them rather than pass through
+  const boxes = useMemo(
+    () => [
+      ...BLOCK_NAMES.map(() => ({ x: 0, y: -9, z: 0, ry: 0, h: 0.5 })),
+      ...SPARE.map((s) => ({ x: layout.home.x + s.dx, y: 0.5, z: layout.home.z + s.dz, ry: s.ry, h: 0.5 })),
+    ],
+    [layout],
+  );
+  const handState = useRef({ p: 0, hand: { x: 0, y: 5, z: 0, curl: 0 }, boxes });
+  handState.current.boxes = boxes;
   const lifts = useRef([0, 0, 0, 0, 0]);
   const smoothP = useRef(0);
   const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
@@ -283,7 +292,11 @@ function Scene({ progress, hoverRef }) {
       lifts.current[i] += ((hovering ? 0.26 : 0) - lifts.current[i]) * (1 - Math.exp(-delta * 10));
       const bob = b.held ? 0 : Math.sin(now / 900 + i * 1.7) * 0.012;
       g.position.set(b.x, b.y + lifts.current[i] + bob, b.z);
-      g.rotation.y = hovering ? Math.sin(now / 600) * 0.07 : 0;
+      g.rotation.y = b.ry + (hovering ? Math.sin(now / 600) * 0.07 : 0);
+      boxes[i].x = b.x;
+      boxes[i].y = b.y + lifts.current[i] + bob;
+      boxes[i].z = b.z;
+      boxes[i].ry = b.ry;
     });
   });
 

@@ -1345,14 +1345,6 @@ button.stat:hover {
   margin-top: 8px;
 }
 
-.nf-plate {
-  margin-top: 40px;
-}
-
-.nf-plate .plate {
-  justify-items: start;
-}
-
 /* ---------- responsive ---------- */
 
 @media (max-width: 1080px) {

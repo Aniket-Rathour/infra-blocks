@@ -1,3 +1,12 @@
+/* Inter Tight Light with its overlaps removed, so outlined letters show
+   clean edges instead of the seams of a variable font (OFL, see /fonts). */
+@font-face {
+  font-family: "Inter Tight Outline";
+  src: url("/fonts/inter-tight-light-outline.woff2") format("woff2");
+  font-weight: 300;
+  font-display: swap;
+}
+
 .hero {
   position: relative;
   height: 190vh;
@@ -74,27 +83,30 @@
 .hero-text h1 {
   display: flex;
   flex-direction: column;
-  font-family: var(--serif);
-  font-weight: 400;
-  line-height: 0.84;
+  font-family: "Inter Tight Outline", var(--body);
+  font-weight: 300;
+  line-height: 0.9;
   color: transparent;
-  -webkit-text-stroke: 1.2px var(--ink);
+  -webkit-text-stroke: 1.15px var(--ink);
 }
 
 .h-a {
-  font-size: clamp(4.8rem, min(15.5vw, 22vh), 16rem);
-  letter-spacing: -0.035em;
-  margin-left: -0.04em;
+  font-size: clamp(4.4rem, min(13vw, 19.5vh), 13.5rem);
+  letter-spacing: -0.055em;
+  margin-left: -0.05em;
 }
 
 .h-b {
-  margin-top: 0.04em;
-  font-size: clamp(3.4rem, min(11vw, 15.5vh), 11.4rem);
-  letter-spacing: -0.03em;
+  font-size: clamp(3rem, min(9vw, 13.5vh), 9.4rem);
+  letter-spacing: -0.05em;
+  margin-left: -0.03em;
 }
 
-.h-b em {
+/* the last word turns serif italic, like every heading on the site */
+.hero-text h1 i {
+  font-family: var(--serif);
   font-style: italic;
+  font-weight: 400;
   letter-spacing: -0.02em;
 }
 
@@ -114,7 +126,7 @@
 
 .hero-para {
   max-width: 36ch;
-  font-size: clamp(0.86rem, 1vw, 1rem);
+  font-size: clamp(0.88rem, 0.5vw + 0.42rem, 1.1rem);
   font-weight: 400;
   line-height: 1.5;
   letter-spacing: -0.012em;
@@ -154,34 +166,27 @@
 .hs-big {
   display: grid;
   justify-items: end;
-  font-family: var(--serif);
-  font-size: clamp(2.1rem, 3.7vw, 3.9rem);
-  line-height: 0.92;
-  letter-spacing: -0.055em;
+  font-size: clamp(2rem, 3.4vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
 }
 
-.hs-line {
-  color: transparent;
-  -webkit-text-stroke: 1px var(--ink);
-}
-
-.hs-it {
+.hs-in {
   display: inline-flex;
   align-items: center;
-  gap: 0.18em;
+  gap: 0.16em;
 }
 
-.hs-it em {
+.hs-in i {
   font-family: var(--serif);
-  font-style: italic;
-  font-size: 1.18em;
+  font-weight: 400;
   letter-spacing: -0.02em;
-  color: var(--text-2);
 }
 
 .hs-star {
-  width: 0.42em;
-  height: 0.42em;
+  width: 0.36em;
+  height: 0.36em;
   fill: var(--ink);
   animation: hs-twinkle 3.2s ease-in-out infinite;
 }
@@ -191,13 +196,6 @@
     opacity: 0.35;
     transform: rotate(45deg) scale(0.8);
   }
-}
-
-.hs-in {
-  font-family: var(--body);
-  font-size: 0.82em;
-  font-weight: 600;
-  letter-spacing: -0.06em;
 }
 
 .hs-note {
@@ -437,4 +435,69 @@ html[data-theme="dark"] .hero-grain {
   .hero-foot {
     bottom: 96px;
   }
+}
+
+/* ---------- phones: type only, nothing moves ---------- */
+
+.hero.hero-static {
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: auto;
+  min-height: min(100svh, 760px);
+  padding: 112px var(--pad) 44px;
+}
+
+.hero-static h1 {
+  display: flex;
+  flex-direction: column;
+  font-family: "Inter Tight Outline", var(--body);
+  font-weight: 300;
+  line-height: 0.92;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--ink);
+}
+
+.hero-static .h-a {
+  font-size: clamp(4.2rem, 24vw, 6.4rem);
+}
+
+.hero-static .h-b {
+  font-size: clamp(2.9rem, 16.4vw, 4.4rem);
+}
+
+.hero-static h1 i {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.hero-static .hero-kicker {
+  margin-top: auto;
+}
+
+.hero-static .hero-para {
+  display: block;
+  margin-top: 26px;
+  font-size: 1rem;
+}
+
+.hero-static .hero-cta {
+  margin-top: 22px;
+}
+
+.hero-static-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--line);
+  white-space: nowrap;
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
