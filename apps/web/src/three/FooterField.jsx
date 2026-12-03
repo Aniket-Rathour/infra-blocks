@@ -148,7 +148,7 @@ function Field({ sectionRef, pointer, state, count }) {
       groupRef.current.scale.setScalar(s);
       const narrow = size.width < 700;
       groupRef.current.position.y = viewport.height * (narrow ? -0.04 : 0.12);
-      groupRef.current.position.x = narrow ? 0 : viewport.width * 0.17;
+      groupRef.current.position.x = narrow ? 0 : viewport.width * 0.05;
     }
   });
 
@@ -170,7 +170,7 @@ function Field({ sectionRef, pointer, state, count }) {
 
 // Fit the widest shape (about 9 units across) into the view.
 function groupScale(viewport) {
-  return Math.min(0.76, (viewport.width * 0.8) / 9.4, (viewport.height * 0.92) / 6.4);
+  return Math.min(0.74, (viewport.width * 0.78) / 9.4, (viewport.height * 0.9) / 6.4);
 }
 
 export default function FooterField({ sectionRef, pointer, state, onCanvas, active = true }) {

@@ -5,7 +5,7 @@ import { clamp01, lerp, pinProgress, scrollToId, smooth } from "../lib/scroll.js
 import { goBrowse } from "../lib/route.js";
 import { morphAt } from "../three/morph.js";
 import Boundary from "../lib/Boundary.jsx";
-import BlockWall from "./BlockWall.jsx";
+import SiteFooter from "./SiteFooter.jsx";
 import "./Footer.css";
 
 const FooterField = lazy(() => import("../three/FooterField.jsx"));
@@ -23,12 +23,6 @@ const TOOLS = [
   { name: "Command line", what: "infra add <block> from any terminal" },
 ];
 
-const COLUMNS = [
-  { title: "Blocks", links: ["Auth", "Security", "Reliability", "Observability"], cat: true },
-  { title: "Develop", links: [["GitHub", "https://github.com/Aniket-Rathour/infra-blocks"], "Registry · soon", "Roadmap · soon"] },
-  { title: "For AI", links: ["Claude plugin · soon", "VS Code · soon", "Command line · soon"], go: "ai" },
-];
-
 const win = (p, a, b, c, d) => smooth(a, b, p) * (1 - smooth(c, d, p));
 
 export default function Footer() {
@@ -42,13 +36,11 @@ export default function Footer() {
   const labelRef = useRef(null);
   const railRef = useRef(null);
   const slides = useRef([]);
-  const wallRef = useRef(null);
   const pointer = usePointer();
   const [viewRef, inView] = useInView("200px");
   const split = useRef(0.64);
   const frame = useRef(0);
   const lastStage = useRef(-1);
-  const landed = useRef(false);
   const state = useRef({ p: 0, morph: 0, dark: 0 });
   const size = useRef({ w: 0, h: 0, dpr: 1 });
 
@@ -81,7 +73,7 @@ export default function Footer() {
 
     // white at the top of the footer, pitch black by the end
     const bg = Math.round(lerp(255, 4, dark));
-    const fgv = Math.round(lerp(17, 255, smooth(0.46, 0.54, dark)));
+    const fgv = dark < 0.5 ? 17 : 255;
     const bgs = "rgb(" + bg + "," + bg + "," + Math.min(255, bg + 1) + ")";
     el.style.background = bgs;
     el.style.setProperty("--bg", bgs);
@@ -103,12 +95,6 @@ export default function Footer() {
       lastStage.current = idx;
       labelRef.current.textContent = "[ 0" + (idx + 1) + " / 03 ]  " + STAGES[idx];
       if (railRef.current) Array.from(railRef.current.children).forEach((c, i) => c.classList.toggle("on", i === idx));
-    }
-
-    const isLanded = p > 0.9;
-    if (isLanded !== landed.current && wallRef.current) {
-      landed.current = isLanded;
-      wallRef.current.classList.toggle("land", isLanded);
     }
 
     // the divider follows the pointer: points on the left, ASCII on the right
@@ -168,7 +154,8 @@ export default function Footer() {
   }
 
   return (
-    <footer
+    <>
+    <section
       className="footer"
       id="footer"
       ref={(el) => {
@@ -255,56 +242,19 @@ export default function Footer() {
 
         {/* 03: ship it */}
         <div className="f-slide f-final" ref={(el) => (slides.current[2] = el)}>
-          <div className="f-final-top">
-            <h2>
-              <span className="dim">Stop rewriting.</span>
-              <br />
-              Start shipping.
-            </h2>
-            <button className="footer-cta" onClick={() => goBrowse()}>
-              Browse blocks <span aria-hidden="true">↗</span>
-            </button>
-          </div>
-
-          <div className="f-final-bottom">
-            <nav className="footer-cols" aria-label="Footer">
-              {COLUMNS.map((col) => (
-                <div key={col.title} className="fcol">
-                  <h3 className="mono">{col.title}</h3>
-                  <ul>
-                    {col.links.map((l) => {
-                      const [label, href] = Array.isArray(l) ? l : [l, null];
-                      return (
-                        <li key={label}>
-                          {href ? (
-                            <a href={href} target="_blank" rel="noreferrer">
-                              {label}
-                            </a>
-                          ) : col.cat ? (
-                            <button onClick={() => goBrowse("", label)}>{label}</button>
-                          ) : col.go ? (
-                            <button onClick={() => scrollToId(col.go)}>{label}</button>
-                          ) : (
-                            <span>{label}</span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </nav>
-            <div className="wall-wrap" ref={wallRef}>
-              <BlockWall landed={false} />
-            </div>
-          </div>
-
-          <div className="footer-base mono">
-            <span>© 2026 INFRA·BLOCKS. ALL RIGHTS RESERVED.</span>
-            <span>BUILT IN PUBLIC</span>
-          </div>
+          <p className="f-eyebrow mono">03 · Ship</p>
+          <h2>
+            <span className="dim">Stop rewriting.</span>
+            <br />
+            Start shipping.
+          </h2>
+          <button className="footer-cta" onClick={() => goBrowse()}>
+            Browse blocks <span aria-hidden="true">↗</span>
+          </button>
         </div>
       </div>
-    </footer>
+    </section>
+    <SiteFooter />
+    </>
   );
 }

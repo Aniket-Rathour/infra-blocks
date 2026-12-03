@@ -1,7 +1,53 @@
 .cw {
-  display: flex;
-  flex-direction: column;
-  background: rgba(255, 255, 255, 0.62);
+  position: relative;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+/* a soft light that follows the pointer across the glass */
+.cw::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.7), transparent 55%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease);
+}
+
+.cw:hover::after {
+  opacity: 1;
+}
+
+/* a quiet scan line, like a cursor reading down the file */
+.cw-code::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1.75em;
+  background: linear-gradient(90deg, rgba(17, 18, 20, 0.07), rgba(17, 18, 20, 0.02));
+  pointer-events: none;
+  animation: scan 6s ease-in-out infinite;
+}
+
+@keyframes scan {
+  0%,
+  8% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(250px);
+    opacity: 0;
+  }
 }
 
 .cw-code {
@@ -55,7 +101,7 @@
 }
 
 .t-s {
-  color: #2f7d4f;
+  color: #5a5e66;
 }
 
 .t-c {
@@ -64,7 +110,9 @@
 }
 
 .t-n {
-  color: #8a4b1f;
+  color: #111214;
+  text-decoration: underline dotted rgba(17, 18, 20, 0.4);
+  text-underline-offset: 3px;
 }
 
 .cw-foot {

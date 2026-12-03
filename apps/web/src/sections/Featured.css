@@ -1,5 +1,6 @@
 .featured {
   position: relative;
+  overflow-x: clip;
   padding: clamp(72px, 12vw, 150px) var(--pad) clamp(64px, 10vw, 120px);
   background: linear-gradient(to bottom, var(--paper-2), #ffffff);
 }
@@ -34,6 +35,44 @@
 .featured-lede {
   max-width: 38ch;
   color: #55585d;
+}
+
+/* each window flies in from its own side, then drifts, and leans toward the pointer */
+.slot-in.reveal {
+  opacity: 0;
+  filter: blur(8px);
+  transform: perspective(1200px) translate3d(var(--fx, 0), var(--fy, 40px), 0) rotateX(16deg) rotateY(var(--fr, 0deg));
+  transition:
+    opacity 1.1s var(--ease),
+    filter 1.1s var(--ease),
+    transform 1.3s var(--ease);
+  transition-delay: var(--d, 0s);
+}
+
+.slot-in.reveal.in {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+.float {
+  --rx: 0deg;
+  --ry: 0deg;
+  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.45s var(--ease);
+  animation: floaty 9s ease-in-out infinite;
+  animation-delay: var(--fd, 0s);
+}
+
+/* hold still while someone is using the window */
+.float:hover {
+  animation-play-state: paused;
+}
+
+@keyframes floaty {
+  50% {
+    translate: 0 -9px;
+  }
 }
 
 .fgrid {
@@ -85,7 +124,21 @@
   font-size: 0.92rem;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .float {
+    animation: none;
+  }
+}
+
 @media (max-width: 1000px) {
+  .slot-in.reveal {
+    transform: perspective(1200px) translate3d(0, 60px, 0) rotateX(12deg);
+  }
+
+  .slot-in.reveal.in {
+    transform: none;
+  }
+
   .fgrid {
     grid-template-columns: minmax(0, 1fr);
   }

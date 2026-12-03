@@ -1,0 +1,374 @@
+.site-footer {
+  position: relative;
+  overflow: hidden;
+  padding: 0 var(--pad) 28px;
+  background: #040405;
+  color: #f4f4f1;
+}
+
+.site-footer::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  width: 70vw;
+  height: 40vw;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(190, 205, 255, 0.16), transparent 70%);
+  pointer-events: none;
+}
+
+.sf-inner {
+  position: relative;
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.sf-top {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: clamp(40px, 6vw, 80px);
+}
+
+.sf-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
+  gap: 32px 44px;
+  padding-bottom: 10px;
+}
+
+.sf-col h3 {
+  margin-bottom: 14px;
+  font-size: 0.6rem;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #85888e;
+}
+
+.sf-col ul {
+  display: grid;
+  gap: 10px;
+}
+
+.sf-col a,
+.sf-col button,
+.sf-col span {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.88rem;
+  text-align: left;
+  text-decoration: none;
+  color: #f4f4f1;
+}
+
+.sf-col a,
+.sf-col button {
+  transition: opacity 0.3s var(--ease);
+}
+
+.sf-col a:hover,
+.sf-col button:hover {
+  opacity: 0.55;
+}
+
+.sf-wall {
+  width: min(660px, 100%);
+  margin: clamp(48px, 8vw, 100px) auto 0;
+}
+
+.wall {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.cube {
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-260px);
+  transition:
+    transform 0.95s cubic-bezier(0.3, 1.45, 0.5, 1) calc(var(--i) * 90ms),
+    opacity 0.45s ease calc(var(--i) * 90ms);
+}
+
+.sf-wall.in .cube {
+  opacity: 1;
+  transform: none;
+}
+
+.sf-wall.in .cube:hover {
+  transform: translateY(-9px);
+  transition-delay: 0s;
+}
+
+.sf-base {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: clamp(36px, 5vw, 60px);
+  padding-top: 18px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.16);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  color: #85888e;
+}
+
+@media (max-width: 760px) {
+  .sf-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cube {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- the poster ---------- */
+
+.poster {
+  position: relative;
+  overflow: hidden;
+  height: min(112vh, 980px);
+  min-height: 640px;
+  margin: 0 calc(var(--pad) * -1);
+  background: #040405;
+}
+
+/* huge lettering that fades like brushed metal */
+.poster-word {
+  position: absolute;
+  left: 50%;
+  top: 6%;
+  margin: 0;
+  font-family: "Anton", Impact, sans-serif;
+  font-size: min(36vw, 66vh);
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 8%, rgba(255, 255, 255, 0.5) 42%, rgba(255, 255, 255, 0.04) 86%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  translate: -50% 0;
+  user-select: none;
+  will-change: transform;
+}
+
+.poster-statue {
+  position: absolute;
+  left: 50%;
+  bottom: -2%;
+  height: 96%;
+  aspect-ratio: 800 / 1000;
+  margin: 0;
+  translate: -50% 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-composite: intersect;
+  will-change: transform;
+}
+
+.poster-statue img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: screen;
+  filter: contrast(1.12) brightness(1.05);
+}
+
+/* smoke drifting across the foot of the figure */
+.poster-mist {
+  position: absolute;
+  inset: 40% -10% -10%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 30% 70%, rgba(255, 255, 255, 0.2), transparent 70%),
+    radial-gradient(36% 46% at 72% 76%, rgba(255, 255, 255, 0.16), transparent 70%),
+    radial-gradient(50% 40% at 50% 100%, rgba(255, 255, 255, 0.22), transparent 70%);
+  filter: blur(26px);
+  animation: smoke 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes smoke {
+  to {
+    opacity: 0.65;
+    scale: 1.12 1.05;
+  }
+}
+
+.poster-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, #040405 0%, rgba(4, 4, 5, 0) 14%),
+    linear-gradient(to top, #040405 0%, rgba(4, 4, 5, 0) 22%),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(4, 4, 5, 0.7));
+}
+
+.poster-copy {
+  position: absolute;
+  left: var(--pad);
+  bottom: clamp(48px, 9vh, 96px);
+  max-width: min(520px, 46vw);
+  z-index: 2;
+}
+
+.poster-eyebrow {
+  margin: 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #9a9da3;
+}
+
+.poster-copy h2 {
+  margin: 14px 0 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(1.9rem, 3.6vw, 3.4rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.poster-copy h2 i {
+  font-style: italic;
+  text-transform: none;
+}
+
+.poster-para {
+  max-width: 40ch;
+  margin: 16px 0 0;
+  font-size: 0.86rem;
+  color: #a9acb2;
+}
+
+.poster-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.poster-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 24px;
+  border: 0;
+  border-radius: 10px;
+  background: #ece6dc;
+  color: #0a0a0c;
+  font-size: 0.82rem;
+  font-weight: 500;
+  transition: transform 0.35s var(--ease);
+}
+
+.poster-btn:hover {
+  transform: translateY(-3px);
+}
+
+.poster-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.82rem;
+  color: #f4f4f1;
+  transition: opacity 0.3s var(--ease);
+}
+
+.poster-link:hover {
+  opacity: 0.6;
+}
+
+.poster-side {
+  position: absolute;
+  right: var(--pad);
+  bottom: clamp(60px, 11vh, 110px);
+  margin: 0;
+  font-size: 0.58rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #85888e;
+  writing-mode: vertical-rl;
+}
+
+.poster-index {
+  position: absolute;
+  right: var(--pad);
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.62rem;
+  color: #85888e;
+  transform: translateY(-50%);
+}
+
+.poster-index b {
+  font-weight: 400;
+  color: #f4f4f1;
+}
+
+.poster-index i {
+  width: 1px;
+  height: 42px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.poster-credit {
+  position: absolute;
+  left: var(--pad);
+  top: 28px;
+  margin: 0;
+  font-size: 0.54rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5d6066;
+}
+
+@media (max-width: 900px) {
+  .poster {
+    height: 120vh;
+  }
+
+  .poster-copy {
+    max-width: calc(100vw - var(--pad) * 2);
+  }
+
+  .poster-statue {
+    height: 70%;
+    bottom: 22%;
+  }
+
+  .poster-word {
+    top: 11%;
+    font-size: 30vw;
+  }
+
+  .poster-side,
+  .poster-index {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-mist {
+    animation: none;
+  }
+}

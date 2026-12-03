@@ -8,13 +8,33 @@ import "./Hero.css";
 
 const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
 
+// The five block types, in the same jewel tones as the glass blocks on the table.
 export const DOCK = [
-  { name: "AUTH", color: "#fcfcfa", ink: "#111214", note: "password hashing, signing keys" },
-  { name: "SECURITY", color: "#0c0c0e", ink: "#f4f4f1", note: "CSRF, CORS, client IP" },
-  { name: "RATE LIMIT", color: "linear-gradient(135deg,#f3f5f8,#b9bec6)", ink: "#111214", note: "token bucket, backoff" },
-  { name: "LOGS", color: "linear-gradient(135deg,#5a5e64,#2f3236)", ink: "#f4f4f1", note: "redaction, structured logs" },
-  { name: "RETRY", color: "#eef0f1", ink: "#111214", note: "backoff with jitter" },
+  { name: "AUTH", tint: "#b9cdff", note: "password hashing, signing keys" },
+  { name: "SECURITY", tint: "#d3c4ff", note: "CSRF, CORS, client IP" },
+  { name: "RATE LIMIT", tint: "#ffd9a3", note: "token bucket, backoff" },
+  { name: "LOGS", tint: "#b4ebe1", note: "redaction, structured logs" },
+  { name: "RETRY", tint: "#ffc2d4", note: "backoff with jitter" },
 ];
+
+function Art() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <svg className="dial" viewBox="-500 -500 1000 1000">
+        <g fill="none" stroke="#111214">
+          <circle r="250" strokeWidth="1" opacity="0.22" />
+          <circle r="330" strokeWidth="1" strokeDasharray="2 10" opacity="0.4" className="spin-a" />
+          <circle r="410" strokeWidth="1.2" strokeDasharray="1 4" opacity="0.3" className="spin-b" />
+          <circle r="470" strokeWidth="0.8" opacity="0.16" />
+          <path d="M-500 0H-440M440 0H500M0 -500V-440M0 440V500" opacity="0.5" />
+        </g>
+      </svg>
+      <span className="reg reg-1">+</span>
+      <span className="reg reg-2">+</span>
+      <span className="reg reg-3">+</span>
+    </div>
+  );
+}
 
 export default function Hero() {
   const [viewRef, inView] = useInView("100px");
@@ -55,16 +75,21 @@ export default function Hero() {
           </Suspense>
         </Boundary>
 
-        <div className="hero-vignette" aria-hidden="true" />
+        <Art />
+
+        <figure className="hero-statue" aria-hidden="true">
+          <img src="/images/psyche.jpg" alt="" draggable="false" />
+          <figcaption className="mono">Canova · Psyche Revived by Cupid&rsquo;s Kiss · Louvre</figcaption>
+        </figure>
+        <div className="hero-grain" aria-hidden="true" />
+        <p className="hero-vertical mono" aria-hidden="true">
+          Blocks · Vol. 01 · 2026
+        </p>
 
         <div className="hero-copy">
-          <div className="hud-row mono" aria-hidden="true">
-            <span>( 001 )</span>
-            <span>production-ready code blocks</span>
-            <span>v0.1 · 2026</span>
-          </div>
+          <p className="eyebrow">Production-ready code blocks</p>
           <h1 className="wordmark" aria-label="Blocks">
-            <span aria-hidden="true">BLOCKS</span>
+            <span aria-hidden="true">blocks.</span>
           </h1>
           <p className="hero-sub">
             Tested, typed code for the parts of every backend you keep
@@ -78,6 +103,18 @@ export default function Hero() {
               How it works
             </button>
           </div>
+        </div>
+
+        <div className="floaters" aria-hidden="true">
+          <span className="fl mac fl-1">
+            <i /> tests passing
+          </span>
+          <span className="fl mac fl-2">
+            <i /> Go · TypeScript
+          </span>
+          <span className="fl mac fl-3">
+            <i /> no hidden deps
+          </span>
         </div>
 
         <div className="status mac" aria-live="polite">
@@ -106,8 +143,8 @@ export default function Hero() {
                 <b>{d.name}</b>
                 <small>{d.note}</small>
               </span>
-              <span className="dock-icon" style={{ background: d.color, color: d.ink }}>
-                {d.name[0]}
+              <span className="dock-icon" style={{ "--t": d.tint }}>
+                <i />
               </span>
             </button>
           ))}

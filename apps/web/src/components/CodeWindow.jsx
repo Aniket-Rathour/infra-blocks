@@ -1,5 +1,6 @@
 import { CodeLines } from "../lib/highlight.jsx";
 import { copyText, downloadText, useFlash } from "../lib/dom.js";
+import MacWindow from "./MacWindow.jsx";
 import "./CodeWindow.css";
 
 function CopyBtn({ text }) {
@@ -31,17 +32,10 @@ function DownloadBtn({ name, text }) {
   );
 }
 
-// A block shown as a macOS-style window: title bar, numbered code, and the
-// two things you do with it.
-export default function CodeWindow({ block, max = 12, className = "" }) {
+// A block shown as a real window: drag it, close it, minimise it, zoom it.
+export default function CodeWindow({ block, max = 12, wm, className = "" }) {
   return (
-    <article className={"cw mac win " + className}>
-      <div className="win-bar">
-        <span className="lights" aria-hidden="true">
-          <i /> <i /> <i />
-        </span>
-        <span className="win-title">{block.filename}</span>
-      </div>
+    <MacWindow id={block.id} wm={wm} title={block.filename} className={"cw mac win " + className}>
       <div className="cw-code mono" tabIndex={0}>
         <CodeLines code={block.code} max={max} animate />
       </div>
@@ -59,6 +53,6 @@ export default function CodeWindow({ block, max = 12, className = "" }) {
           <DownloadBtn name={block.filename} text={block.code} />
         </div>
       </div>
-    </article>
+    </MacWindow>
   );
 }

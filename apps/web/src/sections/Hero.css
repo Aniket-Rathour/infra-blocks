@@ -8,7 +8,7 @@
   position: sticky;
   top: 0;
   height: 100svh;
-  min-height: 620px;
+  min-height: 640px;
   overflow: hidden;
 }
 
@@ -23,23 +23,138 @@
   background: #f4f4f1;
 }
 
-/* a soft fade so the wordmark reads and the scene melts into the page below */
-.hero-vignette {
+/* ---------- graphics ---------- */
+
+.hero-art {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(to bottom, rgba(244, 244, 241, 0.9) 0%, rgba(244, 244, 241, 0.62) 24%, rgba(244, 244, 241, 0) 40%),
-    linear-gradient(to top, rgba(244, 244, 241, 0.5) 0%, rgba(244, 244, 241, 0) 16%);
+  overflow: hidden;
 }
+
+.dial {
+  position: absolute;
+  right: -14vw;
+  bottom: -26vh;
+  width: min(86vw, 1100px);
+  opacity: 1;
+}
+
+.dial .spin-a {
+  transform-origin: center;
+  animation: rot 160s linear infinite;
+}
+
+.dial .spin-b {
+  transform-origin: center;
+  animation: rot 240s linear infinite reverse;
+}
+
+@keyframes rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.reg {
+  position: absolute;
+  font-family: var(--mono);
+  font-size: 1.3rem;
+  font-weight: 300;
+  color: rgba(17, 18, 20, 0.45);
+}
+
+.reg-1 {
+  top: 104px;
+  right: var(--pad);
+}
+
+.reg-2 {
+  right: var(--pad);
+  bottom: 96px;
+}
+
+.reg-3 {
+  top: 50%;
+  left: var(--pad);
+}
+
+/* ---------- a sculpture behind the headline, like a poster ---------- */
+
+.hero-statue {
+  position: absolute;
+  left: -5vw;
+  top: 4vh;
+  bottom: -2vh;
+  width: min(62vw, 880px);
+  margin: 0;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 20%, #000 78%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 24%, #000 76%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 20%, #000 78%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.hero-statue img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% 50%;
+  mix-blend-mode: multiply;
+  opacity: 0.86;
+  animation: breathe-img 14s ease-in-out infinite alternate;
+}
+
+@keyframes breathe-img {
+  to {
+    transform: scale(1.04) translate3d(0.6%, -0.8%, 0);
+  }
+}
+
+.hero-statue figcaption {
+  position: absolute;
+  left: 7vw;
+  bottom: 12vh;
+  font-size: 0.56rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(17, 18, 20, 0.5);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* a touch of film grain over everything, for warmth without colour */
+.hero-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.hero-vertical {
+  position: absolute;
+  right: calc(var(--pad) - 6px);
+  top: 50%;
+  margin: 0;
+  font-size: 0.58rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(17, 18, 20, 0.5);
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+  pointer-events: none;
+}
+
+/* ---------- the headline: big, transparent, in the page's own serif ---------- */
 
 .hero-copy {
   position: absolute;
-  left: 50%;
-  top: clamp(84px, 11vh, 112px);
-  width: min(1180px, 94vw);
-  text-align: center;
-  transform: translateX(-50%);
+  left: var(--pad);
+  top: 50%;
+  max-width: min(780px, 62vw);
+  transform: translateY(-54%);
   pointer-events: none;
 }
 
@@ -47,50 +162,99 @@
   pointer-events: auto;
 }
 
-.hud-row {
+.wordmark {
   display: flex;
-  justify-content: space-between;
-  padding: 0 4px;
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
+  align-items: baseline;
+  margin: 6px 0 0 -0.03em;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: min(21vw, 36vh);
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+  user-select: none;
 }
 
-.wordmark {
-  margin: 4px 0 0;
-  font-family: "Michroma", "Arial Black", sans-serif;
-  font-weight: 400;
-  font-size: clamp(2.6rem, 10.2vw, 9.4rem);
-  line-height: 0.95;
-  letter-spacing: -0.035em;
-  background: linear-gradient(180deg, #111214 30%, #4b4f56 100%);
+.wordmark span {
+  color: transparent;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.04) 78%);
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
+  -webkit-text-stroke: 1.4px #111214;
+  filter: drop-shadow(0 14px 26px rgba(20, 24, 34, 0.14));
 }
 
 .hero-sub {
-  max-width: 46ch;
-  margin: 8px auto 0;
-  font-size: 0.92rem;
-  color: #55585d;
+  max-width: 40ch;
+  margin-top: 18px;
+  font-size: 1rem;
+  color: #4d5055;
 }
 
 .hero-cta {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 20px;
 }
 
-/* live status of what the hand is doing */
+/* floating facts around the scene */
+
+.floaters {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fl {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 15px;
+  border-radius: 12px;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  animation: bobfl 6s ease-in-out infinite;
+}
+
+.fl i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
+
+.fl-1 {
+  right: 9%;
+  top: 25%;
+}
+
+.fl-2 {
+  right: 34%;
+  top: 20%;
+  animation-delay: -2s;
+}
+
+.fl-3 {
+  right: 4%;
+  top: 45%;
+  animation-delay: -4s;
+}
+
+@keyframes bobfl {
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+/* ---------- status, dock, hint ---------- */
 
 .status {
   position: absolute;
   right: var(--pad);
-  top: 92px;
+  top: 88px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -103,14 +267,14 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2f7d4f;
-  box-shadow: 0 0 0 4px rgba(47, 125, 79, 0.18);
+  background: var(--ink);
+  box-shadow: 0 0 0 4px rgba(17, 18, 20, 0.12);
   animation: pulse 2s ease-in-out infinite;
 }
 
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 0 7px rgba(47, 125, 79, 0);
+    box-shadow: 0 0 0 7px rgba(17, 18, 20, 0);
   }
 }
 
@@ -123,18 +287,15 @@
   color: var(--muted);
 }
 
-/* the dock, one tile per block type on the table */
-
 .dock {
   position: absolute;
-  left: 50%;
-  bottom: 22px;
+  left: var(--pad);
+  bottom: 24px;
   display: flex;
   align-items: flex-end;
   gap: 10px;
   padding: 9px 12px;
   border-radius: 22px;
-  transform: translateX(-50%);
 }
 
 .dock-item {
@@ -158,18 +319,29 @@
   transform: translateY(-4px) scale(1.12);
 }
 
+/* a white glass tile holding a pale core, like the blocks */
 .dock-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 46px;
   height: 46px;
-  border-radius: 12px;
-  font-family: var(--mono);
-  font-size: 1.1rem;
-  font-weight: 500;
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(236, 238, 242, 0.7));
   box-shadow:
-    0 6px 14px rgba(20, 28, 40, 0.24),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+    0 8px 18px rgba(20, 24, 34, 0.16),
+    inset 0 0.5px 0 #fff,
+    inset 0 -6px 12px rgba(20, 24, 34, 0.06);
+}
+
+.dock-icon i {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--t);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.9),
+    0 2px 6px rgba(20, 24, 34, 0.18);
 }
 
 .dock-tip {
@@ -218,6 +390,44 @@
 }
 
 @media (max-width: 900px) {
+  .hero-statue {
+    left: -20vw;
+    width: 130vw;
+    top: 4vh;
+    bottom: 50vh;
+    opacity: 0.42;
+  }
+
+  .hero-statue figcaption,
+  .hero-vertical {
+    display: none;
+  }
+
+  .hero-copy {
+    top: 84px;
+    max-width: 92vw;
+    transform: none;
+  }
+
+  /* the sleeve passes behind the words on a small screen, so give them a quiet backing */
+  .hero-copy::before {
+    content: "";
+    position: absolute;
+    inset: -90px -24px -28px;
+    z-index: -1;
+    background: linear-gradient(to bottom, rgba(244, 244, 241, 0.97) 62%, rgba(244, 244, 241, 0));
+  }
+
+  .wordmark {
+    font-size: 30vw;
+    line-height: 0.9;
+  }
+
+  .hero-sub {
+    margin-top: 12px;
+    font-size: 0.88rem;
+  }
+
   .status {
     top: auto;
     bottom: 96px;
@@ -226,23 +436,22 @@
     font-size: 0.72rem;
   }
 
-  .scrollhint {
+  .scrollhint,
+  .floaters {
     display: none;
   }
 
-  .hero-copy {
-    top: 76px;
+  .dock {
+    left: 50%;
+    transform: translateX(-50%);
   }
+}
 
-  .hud-row span:nth-child(2) {
-    display: none;
-  }
-
-  .wordmark {
-    font-size: 15.5vw;
-  }
-
-  .hero-sub {
-    font-size: 0.86rem;
+@media (prefers-reduced-motion: reduce) {
+  .hero-statue img,
+  .fl,
+  .dial .spin-a,
+  .dial .spin-b {
+    animation: none;
   }
 }

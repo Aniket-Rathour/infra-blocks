@@ -1,0 +1,218 @@
+.mw {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.5s var(--ease),
+    opacity 0.4s var(--ease),
+    margin 0.5s var(--ease);
+}
+
+.mw.is-hidden {
+  grid-template-rows: 0fr;
+  margin-top: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mw-clip {
+  min-height: 0;
+  min-width: 0;
+}
+
+.mw.is-hidden .mw-clip {
+  overflow: hidden;
+}
+
+.mw-box {
+  display: flex;
+  flex-direction: column;
+  transition:
+    box-shadow 0.3s var(--ease),
+    scale 0.35s var(--ease);
+  will-change: transform;
+}
+
+.mw-box.dragging {
+  transition: none;
+  box-shadow:
+    0 0 0 0.5px rgba(20, 24, 30, 0.12),
+    0 40px 90px rgba(20, 24, 34, 0.28);
+  cursor: grabbing;
+}
+
+.mw-box.zoomed {
+  scale: 1.07;
+}
+
+.mw-box.shaded .mw-body {
+  display: none;
+}
+
+.mw-bar {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.mw-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* the three lights: they show their symbol on hover, like the real thing */
+
+.mw-lights {
+  display: inline-flex;
+  gap: 8px;
+  margin-right: 8px;
+}
+
+.mw-lights button {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+
+.mw-lights i {
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.mw-bar:hover .mw-lights i,
+.mw-lights:hover i {
+  opacity: 1;
+}
+
+.l-red {
+  background: #ff5f57;
+}
+
+.l-yellow {
+  background: #febc2e;
+}
+
+.l-green {
+  background: #28c840;
+}
+
+.mw-lights button:hover {
+  filter: brightness(0.95);
+}
+
+/* a closed window leaves a quiet placeholder where it was */
+
+.mw-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 84px;
+  padding: 18px 20px;
+  border: 1px dashed rgba(17, 18, 20, 0.28);
+  border-radius: 14px;
+  background: transparent;
+  font-size: 0.72rem;
+  color: var(--muted);
+  transition:
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease);
+}
+
+.mw-ghost b {
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.mw-ghost:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* the tray of minimised windows */
+
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 28px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 14px;
+  font-size: 0.7rem;
+  transition: opacity 0.3s var(--ease);
+}
+
+.tray:not(.has) {
+  opacity: 0.55;
+}
+
+.tray-label {
+  padding-right: 6px;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tray-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 0.7rem;
+  animation: chipIn 0.4s var(--ease);
+  transition:
+    background 0.25s var(--ease),
+    transform 0.25s var(--ease);
+}
+
+.tray-chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #febc2e;
+}
+
+.tray-chip.closed i {
+  background: #ff5f57;
+}
+
+.tray-chip small {
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tray-chip:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.92);
+  }
+}

@@ -16,22 +16,30 @@ export const BLOCK_NAMES = ["AUTH", "SECURITY", "RATE LIMIT", "LOGS", "RETRY"];
 const MOVER = 2; // RATE LIMIT is the block that gets carried
 
 // Where things sit for a given screen shape.
+const mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
+
+// Where things sit for a given window shape. The table slides toward the lower
+// right on wide windows, and drops lower and smaller as the window narrows, so
+// it always fills the bottom and never crowds the headline.
 export function layoutFor(aspect) {
   if (aspect < 0.9) {
     return {
-      home: { x: -1.5, z: 2.4 },
-      project: { x: 0, z: -0.9 },
-      zoom: Math.max(0.5, Math.min(1, aspect * 1.05)),
+      home: { x: -1.6, z: 2.3 },
+      project: { x: 0.2, z: -1.0 },
+      zoom: Math.max(0.5, Math.min(1, aspect * 1.02)),
       lookZ: 0.4,
-      shift: 0.12,
+      shiftX: 0,
+      shiftY: 0.2,
     };
   }
+  const t = (aspect - 1.0) / 0.75; // 0 at a squarish window, 1 at a wide one
   return {
-    home: { x: -2.8, z: 0.9 },
-    project: { x: 2.3, z: 0.4 },
-    zoom: Math.max(0.7, Math.min(1, aspect / 1.55)) * 1.08,
+    home: { x: -2.7, z: 1.0 },
+    project: { x: 2.1, z: 0.3 },
+    zoom: Math.max(0.62, Math.min(1, aspect / 1.6)) * mix(0.86, 0.98, t),
     lookZ: 0.5,
-    shift: 0.29,
+    shiftX: mix(0.05, 0.16, t),
+    shiftY: mix(0.2, 0.09, t),
   };
 }
 

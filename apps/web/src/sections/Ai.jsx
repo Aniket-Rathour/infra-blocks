@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { blocks } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
 import { useInView, useReveal } from "../lib/dom.js";
+import MacWindow, { WindowTray } from "../components/MacWindow.jsx";
+import { useWindows } from "../lib/windows.js";
 import "./Ai.css";
 
 // Steps through stages: stage i lasts durations[i] ms, then the loop restarts.
@@ -246,6 +248,7 @@ export default function Ai() {
   const [viewRef, inView] = useInView("-80px");
   const head = useReveal();
   const stageRef = useReveal(0.1);
+  const wm = useWindows();
   const cur = TABS.find((t) => t.id === tab);
   return (
     <section className="ai" id="ai">
@@ -283,17 +286,13 @@ export default function Ai() {
             ))}
           </div>
 
-          <div className="ai-win mac-dark win">
-            <div className="win-bar">
-              <span className="lights" aria-hidden="true">
-                <i /> <i /> <i />
-              </span>
-              <span className="win-title">{cur.title}</span>
-            </div>
+          <WindowTray wm={wm} labels={{ ai: cur.title }} />
+
+          <MacWindow id="ai" wm={wm} title={cur.title} className="ai-win mac-dark win">
             <div className="ai-body" key={tab}>
               <cur.Demo run={inView} />
             </div>
-          </div>
+          </MacWindow>
         </div>
 
         <div className="ai-points">

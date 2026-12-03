@@ -17,7 +17,7 @@
   left: -8vw;
   width: 40vw;
   height: 40vw;
-  background: radial-gradient(circle, rgba(150, 165, 255, 0.35), transparent 68%);
+  background: radial-gradient(circle, rgba(17, 18, 20, 0.07), transparent 68%);
 }
 
 .ai-glow-b {
@@ -25,7 +25,7 @@
   bottom: 6%;
   width: 36vw;
   height: 36vw;
-  background: radial-gradient(circle, rgba(255, 170, 210, 0.28), transparent 68%);
+  background: radial-gradient(circle, rgba(17, 18, 20, 0.05), transparent 68%);
 }
 
 .ai-inner {
@@ -64,6 +64,10 @@
 
 .ai-stage {
   margin-top: clamp(36px, 5vw, 64px);
+}
+
+.ai-stage .tray {
+  margin: 0 0 18px;
 }
 
 .seg {
@@ -221,7 +225,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  color: #9bd1ae;
+  color: #f4f4f1;
 }
 
 .tool-name em {
@@ -231,7 +235,7 @@
 
 .tool-res {
   margin-left: auto;
-  color: #9bd1ae;
+  color: #c9ccd2;
   font-size: 0.66rem;
 }
 
@@ -266,11 +270,11 @@
 }
 
 .chips .add {
-  color: #9bd1ae;
+  color: #f4f4f1;
 }
 
 .chips .del {
-  color: #e7a4a4;
+  color: #8f9298;
 }
 
 .editor {
@@ -299,7 +303,7 @@
 
 .tabs span.new::after {
   content: " ●";
-  color: #9bd1ae;
+  color: #f4f4f1;
 }
 
 .ai-win .code {
@@ -322,7 +326,7 @@
 }
 
 .ai-win .t-s {
-  color: #9bd1ae;
+  color: #c9ccd2;
 }
 
 .ai-win .t-c {
@@ -330,7 +334,7 @@
 }
 
 .ai-win .t-n {
-  color: #e8b887;
+  color: #ffffff;
 }
 
 .ai-win .ln {
@@ -346,7 +350,7 @@
 }
 
 .reveal-lines .ln .tx {
-  background: rgba(155, 209, 174, 0.1);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .dim {
@@ -385,7 +389,7 @@
 }
 
 .vs-side .new {
-  color: #9bd1ae;
+  color: #ffffff;
   animation: fade 0.5s var(--ease);
 }
 
@@ -452,7 +456,7 @@
 }
 
 .vs-status.ok {
-  color: #9bd1ae;
+  color: #f4f4f1;
 }
 
 /* CLI */
@@ -474,7 +478,7 @@
 }
 
 .cl.ok {
-  color: #9bd1ae;
+  color: #c9ccd2;
 }
 
 /* points */

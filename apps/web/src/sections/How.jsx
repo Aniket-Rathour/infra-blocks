@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { blocks } from "../data/blocks.js";
 import { CodeLines } from "../lib/highlight.jsx";
 import { useInView, useReveal } from "../lib/dom.js";
+import MacWindow, { WindowTray } from "../components/MacWindow.jsx";
+import { useWindows } from "../lib/windows.js";
 import "./How.css";
 
 const QUERIES = ["rate limit", "csrf", "retry"];
@@ -52,13 +54,7 @@ function SearchDemo({ run }) {
   const rows = blocks.slice(0, 5);
   const hit = (b) => q && (b.title + " " + b.note + " " + b.category).toLowerCase().includes(q);
   return (
-    <div className="demo mac win">
-      <div className="win-bar">
-        <span className="lights" aria-hidden="true">
-          <i /> <i /> <i />
-        </span>
-        <span className="win-title">infra-blocks</span>
-      </div>
+    <>
       <div className="demo-body">
         <div className="d-search mono">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -77,7 +73,7 @@ function SearchDemo({ run }) {
           ))}
         </ul>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -90,13 +86,7 @@ function CopyDemo({ run }) {
     return () => clearInterval(id);
   }, [run]);
   return (
-    <div className="demo mac win">
-      <div className="win-bar">
-        <span className="lights" aria-hidden="true">
-          <i /> <i /> <i />
-        </span>
-        <span className="win-title">{block.filename}</span>
-      </div>
+    <>
       <div className="demo-body demo-code mono">
         <CodeLines code={block.code} max={9} />
       </div>
@@ -106,7 +96,7 @@ function CopyDemo({ run }) {
           <b className="d-arrow" aria-hidden="true">↓</b> {block.filename}
         </span>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -127,13 +117,7 @@ function TestDemo({ run }) {
     return () => clearInterval(id);
   }, [run]);
   return (
-    <div className="demo mac win mac-dark">
-      <div className="win-bar">
-        <span className="lights" aria-hidden="true">
-          <i /> <i /> <i />
-        </span>
-        <span className="win-title">terminal</span>
-      </div>
+    <>
       <div className="demo-body d-term mono">
         {TEST_LINES.slice(0, Math.min(n, TEST_LINES.length)).map(([t, c], i) => (
           <div key={i} className={"tl2 " + c}>
@@ -142,24 +126,94 @@ function TestDemo({ run }) {
         ))}
         <i className="d-caret light" />
       </div>
-    </div>
+    </>
   );
 }
 
 const STEPS = [
-  { n: "01", title: "Find it", text: "Search by the problem you have, or filter by category. Every block says what it does and what it needs.", Demo: SearchDemo },
-  { n: "02", title: "Take it", text: "Copy the code, or download the file. It is plain source with no install step and no lock-in.", Demo: CopyDemo },
-  { n: "03", title: "Ship it", text: "Tests come with it and run on their own, so you know it works in your project before you rely on it.", Demo: TestDemo },
+  { n: "01", id: "search", win: "infra-blocks", cls: "demo mac win", title: "Find it", text: "Search by the problem you have, or filter by category. Every block says what it does and what it needs.", Demo: SearchDemo },
+  { n: "02", id: "copy", win: "token-bucket.ts", cls: "demo mac win", title: "Take it", text: "Copy the code, or download the file. It is plain source with no install step and no lock-in.", Demo: CopyDemo },
+  { n: "03", id: "ship", win: "terminal", cls: "demo mac-dark win", title: "Ship it", text: "Tests come with it and run on their own, so you know it works in your project before you rely on it.", Demo: TestDemo },
 ];
 
 const SHIPS = [
-  { t: "Source", d: "One focused module. Typed, commented where it matters, easy to read in one sitting." },
-  { t: "Tests", d: "Written with the code and run on their own, so a block never depends on a hidden harness." },
-  { t: "Notes", d: "When to use it, what it assumes, and the trade-offs it makes. No surprises later." },
-  { t: "No hidden deps", d: "Standard library first. Anything else is named up front, never pulled in quietly." },
+  { t: "Source", d: "One focused module. Typed, commented where it matters, easy to read in one sitting.", Art: SourceArt },
+  { t: "Tests", d: "Written with the code and run on their own, so a block never depends on a hidden harness.", Art: TestsArt },
+  { t: "Notes", d: "When to use it, what it assumes, and the trade-offs it makes. No surprises later.", Art: NotesArt },
+  { t: "No hidden deps", d: "Standard library first. Anything else is named up front, never pulled in quietly.", Art: DepsArt },
 ];
 
-function Step({ s, i }) {
+function SourceArt() {
+  return (
+    <div className="art art-source" aria-hidden="true">
+      {[62, 88, 44, 74, 52].map((w, i) => (
+        <i key={i} style={{ "--w": w + "%", "--i": i }} />
+      ))}
+      <b />
+    </div>
+  );
+}
+
+function TestsArt() {
+  return (
+    <div className="art art-tests mono" aria-hidden="true">
+      {["hashes and verifies", "rejects a forged token", "keeps old hashes valid"].map((t, i) => (
+        <span key={t} style={{ "--i": i }}>
+          <em>✓</em>
+          {t}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function NotesArt() {
+  return (
+    <div className="art art-notes" aria-hidden="true">
+      <span className="hl" />
+      {[90, 72, 84, 58].map((w, i) => (
+        <i key={i} style={{ "--w": w + "%", "--i": i }} />
+      ))}
+    </div>
+  );
+}
+
+function DepsArt() {
+  return (
+    <div className="art art-deps" aria-hidden="true">
+      <span className="core" />
+      <span className="ring r1" />
+      <span className="ring r2" />
+      <b className="mono">0</b>
+    </div>
+  );
+}
+
+function ShipCard({ s, i }) {
+  const ref = useRef(null);
+  const reveal = useReveal(0.15);
+  const onMove = (e) => {
+    const r = ref.current.getBoundingClientRect();
+    ref.current.style.setProperty("--mx", e.clientX - r.left + "px");
+    ref.current.style.setProperty("--my", e.clientY - r.top + "px");
+  };
+  return (
+    <div
+      className="ship-card reveal"
+      ref={(el) => {
+        ref.current = el;
+        reveal.current = el;
+      }}
+      onPointerMove={onMove} style={{ "--d": 0.1 + i * 0.1 + "s" }}>
+      <s.Art />
+      <span className="mono n">{String(i + 1).padStart(2, "0")}</span>
+      <h4>{s.t}</h4>
+      <p>{s.d}</p>
+    </div>
+  );
+}
+
+function Step({ s, i, wm }) {
   const ref = useReveal(0.15);
   const [viewRef, inView] = useInView("0px");
   return (
@@ -174,7 +228,9 @@ function Step({ s, i }) {
       <span className="step-n mono">{s.n}</span>
       <h3>{s.title}</h3>
       <p>{s.text}</p>
-      <s.Demo run={inView} />
+      <MacWindow id={s.id} wm={wm} title={s.win} className={s.cls}>
+        <s.Demo run={inView} />
+      </MacWindow>
     </div>
   );
 }
@@ -182,6 +238,8 @@ function Step({ s, i }) {
 export default function How() {
   const head = useReveal();
   const slab = useReveal(0.2);
+  const wm = useWindows();
+  const labels = { search: "infra-blocks", copy: "token-bucket.ts", ship: "terminal" };
   return (
     <section className="how" id="how">
       <div className="how-inner">
@@ -194,13 +252,16 @@ export default function How() {
           </h2>
         </header>
 
+        <WindowTray wm={wm} labels={labels} />
+
         <div className="steps">
           {STEPS.map((s, i) => (
-            <Step key={s.n} s={s} i={i} />
+            <Step key={s.n} s={s} i={i} wm={wm} />
           ))}
         </div>
 
-        <div className="ships mac-dark reveal" ref={slab}>
+        <div className="ships reveal" ref={slab}>
+          <div className="ships-glow" aria-hidden="true" />
           <div className="ships-head">
             <p className="eyebrow">Every block ships with</p>
             <p className="ships-line">
@@ -209,11 +270,7 @@ export default function How() {
           </div>
           <div className="ships-grid">
             {SHIPS.map((s, i) => (
-              <div key={s.t}>
-                <span className="mono">{String(i + 1).padStart(2, "0")}</span>
-                <h4>{s.t}</h4>
-                <p>{s.d}</p>
-              </div>
+              <ShipCard key={s.t} s={s} i={i} />
             ))}
           </div>
         </div>

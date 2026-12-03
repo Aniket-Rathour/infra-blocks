@@ -1,24 +1,24 @@
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
+import { Edges, Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { BLOCK_NAMES, layoutFor, makeTimeline } from "./timeline.js";
 
 const BG = "#f4f4f1";
-
-// Polished finishes: porcelain, piano black, chrome, graphite.
-const STYLES = [
-  { color: "#fcfcfa", ink: "#111214", lang: "go", metalness: 0, roughness: 0.1, clearcoat: 1 },
-  { color: "#0c0c0e", ink: "#f4f4f1", lang: "go", metalness: 0.1, roughness: 0.08, clearcoat: 1 },
-  { color: "#e4e8ed", ink: "#111214", lang: "ts", metalness: 1, roughness: 0.12, clearcoat: 0.5 },
-  { color: "#3b3e43", ink: "#f4f4f1", lang: "go", metalness: 0.9, roughness: 0.2, clearcoat: 0.8 },
-  { color: "#eef0f1", ink: "#111214", lang: "ts", metalness: 0, roughness: 0.1, clearcoat: 1 },
-];
-
 const FONT = '"JetBrains Mono", ui-monospace, monospace';
 
+// Clear glass with the faintest tint of colour, and a small pale core so the
+// colour has something to travel through. These are the only colour on the page.
+const BLOCKS = [
+  { tint: "#b9cdff", glow: "#e6eeff", lang: "go" }, // AUTH       pale blue
+  { tint: "#d3c4ff", glow: "#f0eaff", lang: "go" }, // SECURITY   pale lilac
+  { tint: "#ffd9a3", glow: "#fff1db", lang: "ts" }, // RATE LIMIT pale apricot
+  { tint: "#b4ebe1", glow: "#e3faf6", lang: "go" }, // LOGS       pale mint
+  { tint: "#ffc2d4", glow: "#ffe8ef", lang: "ts" }, // RETRY      pale rose
+];
+
 // A canvas texture that redraws once web fonts arrive.
-function useCanvasTexture(w, h, draw) {
+function useCanvasTexture(w, h, draw, repeat) {
   const tex = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = w;
@@ -26,8 +26,12 @@ function useCanvasTexture(w, h, draw) {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
+    if (repeat) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeat, repeat);
+    }
     return t;
-  }, [w, h]);
+  }, [w, h, repeat]);
   useEffect(() => {
     const run = () => {
       const c = tex.image;
@@ -45,102 +49,130 @@ function useCanvasTexture(w, h, draw) {
 function BlockMesh({ index, name, style, setRef }) {
   const drawTop = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = style.ink;
+      ctx.shadowColor = "rgba(0,0,0,0.25)";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#17181b";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.font = "500 38px " + FONT;
-      ctx.globalAlpha = 0.6;
+      ctx.font = "500 36px " + FONT;
+      ctx.globalAlpha = 0.75;
       ctx.fillText(String(index + 1).padStart(2, "0"), 34, 30);
       ctx.textAlign = "right";
       ctx.fillText(style.lang, w - 34, 30);
       ctx.globalAlpha = 1;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      let size = 112;
+      let size = 108;
       ctx.font = "600 " + size + "px " + FONT;
-      const maxW = w - 80;
+      const maxW = w - 84;
       const tw = ctx.measureText(name).width;
       if (tw > maxW) {
         size = Math.floor(size * (maxW / tw));
         ctx.font = "600 " + size + "px " + FONT;
       }
       ctx.fillText(name, w / 2, h / 2 + 6);
-      ctx.globalAlpha = 0.55;
-      ctx.font = "400 30px " + FONT;
-      ctx.fillText("infra-blocks", w / 2, h - 52);
     },
     [index, name, style],
   );
   const drawFront = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = style.ink;
+      ctx.shadowColor = "rgba(255,255,255,0.6)";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#17181b";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.font = "600 70px " + FONT;
+      ctx.font = "600 64px " + FONT;
       ctx.fillText(name, 40, h / 2);
     },
-    [name, style],
+    [name],
   );
   const top = useCanvasTexture(512, 512, drawTop);
   const front = useCanvasTexture(512, 512, drawFront);
 
   return (
     <group ref={setRef}>
-      <RoundedBox args={[1, 1, 1]} radius={0.09} smoothness={5} castShadow receiveShadow>
+      <RoundedBox args={[1, 1, 1]} radius={0.1} smoothness={6} castShadow>
         <meshPhysicalMaterial
-          color={style.color}
-          metalness={style.metalness}
-          roughness={style.roughness}
-          clearcoat={style.clearcoat}
+          color="#ffffff"
+          transmission={1}
+          thickness={1.2}
+          ior={1.45}
+          roughness={0.05}
+          attenuationColor={style.tint}
+          attenuationDistance={1.5}
+          clearcoat={1}
           clearcoatRoughness={0.03}
-          envMapIntensity={1.7}
+          envMapIntensity={1.6}
+          iridescence={0.35}
+          specularIntensity={1}
         />
+        <Edges threshold={20} color="#6f7684" lineWidth={1.2} />
       </RoundedBox>
-      <mesh position={[0, 0.5012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[0.82, 0.82]} />
-        <meshStandardMaterial map={top} transparent roughness={0.6} polygonOffset polygonOffsetFactor={-2} />
+      {/* the glowing core */}
+      <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
+        <meshStandardMaterial color={style.glow} emissive={style.tint} emissiveIntensity={0.55} roughness={0.35} />
+      </RoundedBox>
+      <mesh position={[0, 0.5025, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
+        <planeGeometry args={[0.84, 0.84]} />
+        <meshBasicMaterial map={top} transparent depthWrite={false} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0, 0.5012]} receiveShadow>
-        <planeGeometry args={[0.82, 0.82]} />
-        <meshStandardMaterial map={front} transparent roughness={0.6} polygonOffset polygonOffsetFactor={-2} />
+      <mesh position={[0, 0, 0.5025]} renderOrder={10}>
+        <planeGeometry args={[0.84, 0.84]} />
+        <meshBasicMaterial map={front} transparent depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
+// Pale marble: soft clouds and fine grey veins, polished enough to reflect.
 function Table() {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = "#e9e9e6";
+      ctx.fillStyle = "#f3f3f1";
       ctx.fillRect(0, 0, w, h);
-      // fine grain
-      for (let i = 0; i < 30000; i++) {
-        const a = Math.random() * 0.05;
-        ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255," + a + ")" : "rgba(30,34,40," + a + ")";
-        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      let seed = 7;
+      const rnd = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      };
+      for (let i = 0; i < 40; i++) {
+        const g = ctx.createRadialGradient(rnd() * w, rnd() * h, 10, rnd() * w, rnd() * h, 260 + rnd() * 380);
+        g.addColorStop(0, "rgba(206,212,224," + (0.1 + rnd() * 0.16) + ")");
+        g.addColorStop(1, "rgba(206,212,224,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
       }
-      // a drafting-mat grid of dots, every half unit
-      ctx.fillStyle = "rgba(17,18,20,0.16)";
-      const step = w / 52;
-      for (let x = step / 2; x < w; x += step) {
-        for (let y = step / 2; y < h; y += step) {
-          ctx.beginPath();
-          ctx.arc(x, y, 2.1, 0, Math.PI * 2);
-          ctx.fill();
+      ctx.filter = "blur(1.1px)";
+      for (let i = 0; i < 26; i++) {
+        let x = rnd() * w;
+        let y = rnd() * h;
+        const a = 0.05 + rnd() * 0.2;
+        ctx.strokeStyle = "rgba(96,104,122," + a + ")";
+        ctx.lineWidth = 0.6 + rnd() * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 6; k++) {
+          const nx = x + (rnd() - 0.5) * 420;
+          const ny = y + (rnd() - 0.2) * 320;
+          ctx.bezierCurveTo(x + (rnd() - 0.5) * 220, y + (rnd() - 0.5) * 220, nx + (rnd() - 0.5) * 160, ny + (rnd() - 0.5) * 160, nx, ny);
+          x = nx;
+          y = ny;
         }
+        ctx.stroke();
       }
+      ctx.filter = "none";
     },
     [],
   );
-  const tex = useCanvasTexture(1664, 1920, draw);
+  const tex = useCanvasTexture(2048, 2048, draw);
   return (
-    <RoundedBox args={[26, 0.6, 30]} radius={0.14} smoothness={4} position={[0, -0.3, -8]} receiveShadow>
-      <meshStandardMaterial map={tex} roughness={0.9} />
+    <RoundedBox args={[80, 0.6, 90]} radius={0.14} smoothness={4} position={[0, -0.3, -6]} receiveShadow>
+      <meshPhysicalMaterial map={tex} roughness={0.3} clearcoat={0.7} clearcoatRoughness={0.18} envMapIntensity={0.9} />
     </RoundedBox>
   );
 }
 
-// The dashed outline where the project is built, with its label.
+// The dashed outline where the project is built, in a sapphire-to-rose line.
 function Plate({ x, z }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
@@ -152,7 +184,7 @@ function Plate({ x, z }) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = "rgba(17,18,20,0.75)";
-      ctx.font = "500 38px " + FONT;
+      ctx.font = "500 36px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("PROJECT", w / 2, h - 34);
@@ -168,29 +200,86 @@ function Plate({ x, z }) {
   );
 }
 
-const SKIN = "#c8ccd2";
+// ---------------------------------------------------------------- the hand
 
-function Seg({ len, r }) {
+const SKIN = "#e4b99e";
+const NAIL = "#f3d8cf";
+
+function useSkinBump() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 9000; i++) {
+      const v = 110 + Math.random() * 50;
+      ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    return t;
+  }, []);
+}
+
+function Skin({ bump }) {
   return (
-    <mesh castShadow position={[0, 0, -len / 2]} rotation={[Math.PI / 2, 0, 0]}>
-      <capsuleGeometry args={[r, Math.max(0.01, len - 2 * r), 6, 14]} />
-      <meshStandardMaterial color={SKIN} roughness={0.6} />
-    </mesh>
+    <meshPhysicalMaterial
+      color={SKIN}
+      roughness={0.55}
+      bumpMap={bump}
+      bumpScale={0.9}
+      sheen={0.7}
+      sheenColor="#ffd8c2"
+      sheenRoughness={0.55}
+    />
   );
 }
 
-function Finger({ x, z = -0.58, lens, r = 0.1, yaw = 0, joints, id }) {
+function Seg({ len, r, bump, nail }) {
+  return (
+    <group>
+      <mesh castShadow position={[0, 0, -len / 2]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 1]}>
+        <capsuleGeometry args={[r, Math.max(0.01, len - 2 * r), 8, 18]} />
+        <Skin bump={bump} />
+      </mesh>
+      {nail && (
+        <mesh position={[0, r * 0.82, -len * 0.7]} scale={[r * 0.78, r * 0.2, len * 0.3]}>
+          <sphereGeometry args={[1, 16, 12]} />
+          <meshPhysicalMaterial color={NAIL} roughness={0.22} clearcoat={1} clearcoatRoughness={0.1} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function Finger({ x, z = -0.58, lens, r, yaw = 0, joints, id, bump }) {
   joints[id] = joints[id] || {};
   const j = joints[id];
+  const [l1, l2, l3] = lens;
   return (
     <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh castShadow>
+        <sphereGeometry args={[r * 1.04, 16, 12]} />
+        <Skin bump={bump} />
+      </mesh>
       <group ref={(el) => (j.a = el)}>
-        <Seg len={lens[0]} r={r} />
-        <group position={[0, 0, -lens[0]]} ref={(el) => (j.b = el)}>
-          <Seg len={lens[1]} r={r * 0.94} />
-          {lens[2] ? (
-            <group position={[0, 0, -lens[1]]} ref={(el) => (j.c = el)}>
-              <Seg len={lens[2]} r={r * 0.88} />
+        <Seg len={l1} r={r} bump={bump} />
+        <group position={[0, 0, -l1]} ref={(el) => (j.b = el)}>
+          <mesh castShadow>
+            <sphereGeometry args={[r * 0.97, 14, 10]} />
+            <Skin bump={bump} />
+          </mesh>
+          <Seg len={l2} r={r * 0.93} bump={bump} nail={!l3} />
+          {l3 ? (
+            <group position={[0, 0, -l2]} ref={(el) => (j.c = el)}>
+              <mesh castShadow>
+                <sphereGeometry args={[r * 0.9, 14, 10]} />
+                <Skin bump={bump} />
+              </mesh>
+              <Seg len={l3} r={r * 0.86} bump={bump} nail />
             </group>
           ) : null}
         </group>
@@ -200,16 +289,16 @@ function Finger({ x, z = -0.58, lens, r = 0.1, yaw = 0, joints, id }) {
 }
 
 const FINGERS = [
-  { x: -0.4, lens: [0.44, 0.33, 0.27], w: 0.95 },
-  { x: -0.135, lens: [0.5, 0.37, 0.29], w: 1 },
-  { x: 0.135, lens: [0.47, 0.35, 0.28], w: 1 },
-  { x: 0.4, lens: [0.4, 0.3, 0.24], w: 0.88 },
+  { x: -0.4, lens: [0.45, 0.3, 0.25], r: 0.092, w: 0.95 },
+  { x: -0.135, lens: [0.5, 0.33, 0.27], r: 0.098, w: 1 },
+  { x: 0.135, lens: [0.47, 0.31, 0.26], r: 0.094, w: 1 },
+  { x: 0.4, lens: [0.38, 0.25, 0.21], r: 0.08, w: 0.9 },
 ];
 
-// A pale mannequin hand. Fingers are three jointed segments; "curl" 0..1 closes them.
 function Hand({ stateRef }) {
   const root = useRef();
   const joints = useMemo(() => ({}), []);
+  const bump = useSkinBump();
 
   useFrame(({ clock }) => {
     const s = stateRef.current;
@@ -229,33 +318,45 @@ function Hand({ stateRef }) {
     const th = joints.thumb;
     if (th && th.a) {
       const c = Math.min(1, s.hand.curl);
-      th.a.rotation.x = -(0.1 + c * 1.38);
-      th.b.rotation.x = -(0.14 + c * 0.5);
+      th.a.rotation.x = -(0.08 + c * 1.1);
+      th.b.rotation.x = -(0.12 + c * 0.45);
+      th.c.rotation.x = -(0.06 + c * 0.3);
     }
   });
 
   return (
     <group ref={root} rotation={[0, Math.PI, 0]}>
-      <RoundedBox args={[1.12, 0.3, 1.24]} radius={0.13} smoothness={4} castShadow>
-        <meshStandardMaterial color={SKIN} roughness={0.6} />
+      {/* palm and back of the hand */}
+      <RoundedBox args={[1.1, 0.27, 1.18]} radius={0.12} smoothness={5} castShadow>
+        <Skin bump={bump} />
       </RoundedBox>
-      {FINGERS.map((f, i) => (
-        <Finger key={i} id={"f" + i} x={f.x} lens={f.lens} joints={joints} />
+      <mesh castShadow position={[0.4, -0.02, -0.1]} scale={[0.36, 0.17, 0.46]}>
+        <sphereGeometry args={[1, 20, 16]} />
+        <Skin bump={bump} />
+      </mesh>
+      {[-0.4, -0.135, 0.135, 0.4].map((x) => (
+        <mesh key={x} castShadow position={[x, 0.1, -0.52]} scale={[0.1, 0.07, 0.1]}>
+          <sphereGeometry args={[1, 12, 10]} />
+          <Skin bump={bump} />
+        </mesh>
       ))}
-      <Finger id="thumb" x={0.62} z={-0.16} yaw={-0.3} lens={[0.4, 0.32]} r={0.105} joints={joints} />
-      {/* wrist, cuff and sleeve rising away from the table */}
+      {FINGERS.map((f, i) => (
+        <Finger key={i} id={"f" + i} x={f.x} lens={f.lens} r={f.r} joints={joints} bump={bump} />
+      ))}
+      <Finger id="thumb" x={0.62} z={-0.12} yaw={-0.34} lens={[0.34, 0.3, 0.24]} r={0.112} joints={joints} bump={bump} />
+      {/* wrist, a white shirt cuff and a charcoal sleeve rising away from the table */}
       <group position={[0, 0.02, 0.58]} rotation={[-0.5, 0, 0]}>
-        <mesh castShadow position={[0, 0, 0.45]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.31, 0.36, 0.9, 28]} />
-          <meshStandardMaterial color={SKIN} roughness={0.6} />
+        <mesh castShadow position={[0, 0, 0.42]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.3, 0.36, 0.84, 32]} />
+          <Skin bump={bump} />
         </mesh>
-        <mesh castShadow position={[0, 0, 0.95]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.52, 0.52, 0.22, 36]} />
-          <meshStandardMaterial color="#2e2f33" roughness={0.7} />
+        <mesh castShadow position={[0, 0, 0.9]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.46, 0.46, 0.34, 40]} />
+          <meshStandardMaterial color="#f6f5f2" roughness={0.78} />
         </mesh>
-        <mesh castShadow position={[0, 0, 5.4]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.58, 0.8, 8.6, 36]} />
-          <meshStandardMaterial color="#121315" roughness={0.85} />
+        <mesh castShadow position={[0, 0, 5.2]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.62, 0.84, 8.2, 40]} />
+          <meshPhysicalMaterial color="#252830" roughness={0.82} sheen={0.5} sheenColor="#6b7088" sheenRoughness={0.6} />
         </mesh>
       </group>
     </group>
@@ -276,8 +377,8 @@ function Scene({ progress, hoverRef }) {
     camera.position.set(0, 8.4, 9.8);
     camera.zoom = layout.zoom;
     camera.lookAt(0, 0, layout.lookZ);
-    // push the whole table down so the top of the screen stays free for the headline
-    camera.setViewOffset(size.width, size.height, 0, -size.height * layout.shift, size.width, size.height);
+    // slide the whole table toward the lower right so the left stays free for the headline
+    camera.setViewOffset(size.width, size.height, -size.width * layout.shiftX, -size.height * layout.shiftY, size.width, size.height);
     camera.updateProjectionMatrix();
   }, [camera, layout, size.width, size.height]);
 
@@ -288,13 +389,15 @@ function Scene({ progress, hoverRef }) {
     handState.current.p = p;
     handState.current.hand = timeline.hand(p);
     const bs = timeline.blocks(p);
+    const now = performance.now();
     bs.forEach((b, i) => {
       const g = blockRefs.current[i];
       if (!g) return;
       const hovering = hoverRef.current === i && !b.held;
-      lifts.current[i] += ((hovering ? 0.24 : 0) - lifts.current[i]) * (1 - Math.exp(-delta * 10));
-      g.position.set(b.x, b.y + lifts.current[i], b.z);
-      g.rotation.y = hovering ? Math.sin(performance.now() / 600) * 0.06 : 0;
+      lifts.current[i] += ((hovering ? 0.26 : 0) - lifts.current[i]) * (1 - Math.exp(-delta * 10));
+      const bob = b.held ? 0 : Math.sin(now / 900 + i * 1.7) * 0.012;
+      g.position.set(b.x, b.y + lifts.current[i] + bob, b.z);
+      g.rotation.y = hovering ? Math.sin(now / 600) * 0.07 : 0;
     });
   });
 
@@ -303,13 +406,7 @@ function Scene({ progress, hoverRef }) {
       <Table />
       <Plate x={layout.project.x} z={layout.project.z} />
       {BLOCK_NAMES.map((name, i) => (
-        <BlockMesh
-          key={name}
-          index={i}
-          name={name}
-          style={STYLES[i]}
-          setRef={(el) => (blockRefs.current[i] = el)}
-        />
+        <BlockMesh key={name} index={i} name={name} style={BLOCKS[i]} setRef={(el) => (blockRefs.current[i] = el)} />
       ))}
       <Hand stateRef={handState} />
     </>
@@ -327,10 +424,10 @@ export default function HeroScene({ progress, hoverRef, active = true }) {
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
       <color attach="background" args={[BG]} />
-      <hemisphereLight args={["#ffffff", "#c9ced4", 0.55]} />
+      <hemisphereLight args={["#ffffff", "#c9ced4", 0.6]} />
       <directionalLight
         position={[-6, 10, 7]}
-        intensity={2.8}
+        intensity={2.6}
         color="#ffffff"
         castShadow
         shadow-mapSize={[2048, 2048]}
@@ -341,16 +438,16 @@ export default function HeroScene({ progress, hoverRef, active = true }) {
         shadow-camera-near={1}
         shadow-camera-far={40}
         shadow-bias={-0.0004}
-        shadow-radius={7}
+        shadow-radius={8}
       />
       <Suspense fallback={null}>
         <Environment resolution={512}>
-          <Lightformer form="rect" intensity={0.55} position={[0, 12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[40, 40, 1]} color="#ffffff" />
-          <Lightformer form="rect" intensity={0.4} position={[0, 4, 14]} scale={[40, 14, 1]} color="#ffffff" />
-          <Lightformer form="rect" intensity={0.35} position={[0, 4, -14]} scale={[40, 14, 1]} color="#f4f7ff" />
+          <Lightformer form="rect" intensity={0.6} position={[0, 12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[40, 40, 1]} color="#ffffff" />
+          <Lightformer form="rect" intensity={0.45} position={[0, 4, 14]} scale={[40, 14, 1]} color="#ffffff" />
+          <Lightformer form="rect" intensity={0.4} position={[0, 4, -14]} scale={[40, 14, 1]} color="#eef2ff" />
           <Lightformer form="rect" intensity={0.5} position={[-14, 4, 0]} rotation={[0, Math.PI / 2, 0]} scale={[30, 14, 1]} color="#ffffff" />
           <Lightformer form="rect" intensity={0.5} position={[14, 4, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[30, 14, 1]} color="#ffffff" />
-          <Lightformer form="rect" intensity={0.5} position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[40, 40, 1]} color="#cfd4da" />
+          <Lightformer form="rect" intensity={0.5} position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[40, 40, 1]} color="#d6dbe4" />
           <Lightformer form="rect" intensity={6} position={[-5, 7, 4]} scale={[10, 1.6, 1]} color="#ffffff" />
           <Lightformer form="rect" intensity={5} position={[7, 4, 5]} scale={[1.2, 8, 1]} color="#ffffff" />
           <Lightformer form="rect" intensity={3} position={[-7, 3, 5]} scale={[1, 7, 1]} color="#ffffff" />
