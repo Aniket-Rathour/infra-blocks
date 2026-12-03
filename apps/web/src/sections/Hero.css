@@ -1,10 +1,38 @@
-/* Inter Tight Medium with its overlaps removed, so outlined letters show
-   clean edges instead of the seams of a variable font (OFL, see /fonts). */
+/* Fraunces Black (OFL, see /fonts): a soft, glamorous display serif for the headline. */
 @font-face {
-  font-family: "Inter Tight Outline";
-  src: url("/fonts/inter-tight-medium-outline.woff2") format("woff2");
-  font-weight: 500;
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-900-normal.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
   font-display: swap;
+}
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-900-italic.woff2") format("woff2");
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* The hero's own colours, taken from the scene: deep blue ink and a warm coral
+   from the glass and stone blocks, and a tinted SHIP on the table. */
+:root {
+  --hl-a: #a9b9f1;
+  --hl-a2: #cdb7ee;
+  --hl-b: #f4a99b;
+  --hl-glow: 140 130 215;
+  --ship-a: #e2e8fb;
+  --ship-b: #f5e2ea;
+}
+
+html[data-theme="dark"] {
+  --hl-a: #f6ecdc;
+  --hl-a2: #ffd9b8;
+  --hl-b: #ff8f72;
+  --hl-glow: 255 160 120;
+  --ship-a: #26337a;
+  --ship-b: #5b2c52;
 }
 
 .hero {
@@ -73,78 +101,29 @@
   }
 }
 
-/* Big outlined lettering that sits in front of the table: ink on the edges,
-   nothing inside, so the blocks show through the letters and both read. */
+/* The headline sits behind the scene, so a block can cover a sliver of it,
+   like a wallpaper clock behind an app icon. */
 .hero-text {
-  z-index: 3;
+  z-index: 1;
   pointer-events: none;
 }
 
-.hero-text h1 {
+.hero-text h1,
+.hero-static h1 {
   display: flex;
   flex-direction: column;
-  font-family: "Inter Tight Outline", var(--body);
-  font-weight: 500;
+  font-family: "Fraunces", var(--serif);
+  font-weight: 900;
   line-height: 0.9;
-  color: transparent;
-  -webkit-text-stroke: 1.7px var(--ink);
+  color: var(--hl-a);
+  filter: drop-shadow(0 0.012em 0 rgb(var(--hl-glow) / 0.45)) drop-shadow(0 0.1em 0.18em rgb(var(--hl-glow) / 0.28));
 }
 
-.h-wrap {
-  --tx: clamp(4px, 0.5vw, 9px);
-  --trail: 120 150 235;
-  position: relative;
-}
-
-html[data-theme="dark"] .h-wrap {
-  --trail: 150 175 250;
-}
-
-/* two outline-only copies slide out behind the real one */
-.h-echo {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  -webkit-text-stroke-color: rgb(var(--trail) / 0.7);
-  animation: h-trail 1.5s 0.5s var(--ease) both;
-}
-
-.h-echo.e1 {
-  --k: 1;
-}
-
-.h-echo.e2 {
-  --k: 2;
-  -webkit-text-stroke-color: rgb(var(--trail) / 0.38);
-}
-
-.h-main {
-  position: relative;
-  z-index: 1;
-}
-
-@keyframes h-trail {
-  from {
-    transform: translate(0, 0);
-    opacity: 0;
-  }
-  to {
-    transform: translate(calc(var(--tx) * var(--k)), calc(var(--tx) * var(--k)));
-    opacity: 1;
-  }
-}
-
-.h-echo .h-a,
-.h-echo .h-b {
-  animation: none;
-}
-
-/* each line rises out of a slot, then the glassy extrusion grows behind it */
+/* each line rises out of a slot on load */
 .h-a,
 .h-b {
   display: block;
-  clip-path: inset(-0.1em -0.3em -0.2em -0.3em);
+  clip-path: inset(-0.2em -0.3em -0.3em -0.3em);
   animation: h-rise 1s var(--ease) both;
 }
 
@@ -164,31 +143,25 @@ html[data-theme="dark"] .h-wrap {
 }
 
 .h-a {
-  font-size: clamp(4.4rem, min(13.4vw, 20vh), 14rem);
-  letter-spacing: -0.055em;
-  margin-left: -0.05em;
+  font-size: clamp(4.6rem, min(13.4vw, 20.6vh), 14.5rem);
+  letter-spacing: -0.035em;
+  margin-left: -0.04em;
+  color: transparent;
+  background: linear-gradient(100deg, var(--hl-a) 10%, var(--hl-a2) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 .h-b {
-  font-size: clamp(3rem, min(9.2vw, 13.8vh), 9.6rem);
-  letter-spacing: -0.05em;
-  margin-left: -0.03em;
+  margin-top: 0.04em;
+  font-size: clamp(2.8rem, min(7.8vw, 11.8vh), 8.4rem);
+  letter-spacing: -0.03em;
 }
 
-/* the last word turns serif italic, like every heading on the site */
 .hero-text h1 i,
 .hero-static h1 i {
-  font-family: var(--serif);
   font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  -webkit-text-stroke-width: 1.5px;
-}
-
-@supports not (-webkit-text-stroke: 1px black) {
-  .hero-text h1 {
-    color: var(--ink);
-  }
+  color: var(--hl-b);
 }
 
 .hero-foot {
@@ -315,10 +288,8 @@ html[data-theme="dark"] .hero-grain {
   .hero-grain,
   .hs-star,
   .h-a,
-  .h-b,
-  .h-echo {
+  .h-b {
     animation: none;
-    transform: translate(calc(var(--tx) * var(--k, 0)), calc(var(--tx) * var(--k, 0)));
   }
 }
 
@@ -528,33 +499,12 @@ html[data-theme="dark"] .hero-grain {
   padding: 112px var(--pad) 44px;
 }
 
-.hero-static h1 {
-  display: flex;
-  flex-direction: column;
-  font-family: "Inter Tight Outline", var(--body);
-  font-weight: 500;
-  line-height: 0.92;
-  color: transparent;
-  -webkit-text-stroke: 1.4px var(--ink);
-}
-
-.hero-static .h-wrap {
-  --tx: 3px;
-}
-
 .hero-static .h-a {
-  font-size: clamp(4.2rem, 24vw, 6.4rem);
+  font-size: clamp(4.4rem, 25vw, 6.8rem);
 }
 
 .hero-static .h-b {
-  font-size: clamp(2.9rem, 16.4vw, 4.4rem);
-}
-
-.hero-static h1 i {
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.02em;
+  font-size: clamp(2.5rem, 13.4vw, 3.8rem);
 }
 
 .hero-static .hero-kicker {

@@ -173,8 +173,12 @@ function BlockMesh({ index, name, style, setRef }) {
 function Floor({ x, z, dark }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = dark ? "#e9e8e3" : "#101113";
-      ctx.globalAlpha = dark ? 0.88 : 1;
+      // tinted, not black: colours come from the hero's theme variables
+      const css = getComputedStyle(document.documentElement);
+      const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.85, h);
+      g.addColorStop(0, css.getPropertyValue("--ship-a").trim() || "#aebff2");
+      g.addColorStop(1, css.getPropertyValue("--ship-b").trim() || "#efc6d2");
+      ctx.fillStyle = g;
       ctx.font = "400 900px Anton, Impact, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

@@ -17,27 +17,14 @@ export const DOCK = [
   { name: "RETRY", kind: "crumpled", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
-// The headline: an ink outline with two fainter outlines trailing behind it,
-// so the letters look cut from glass. The trails are decoration only.
 function Headline() {
-  const lines = (
-    <>
+  return (
+    <h1>
       <span className="h-a">Blocks,</span>
       <span className="h-b">
         already <i>built.</i>
       </span>
-    </>
-  );
-  return (
-    <div className="h-wrap">
-      <h1 className="h-echo e2" aria-hidden="true">
-        {lines}
-      </h1>
-      <h1 className="h-echo e1" aria-hidden="true">
-        {lines}
-      </h1>
-      <h1 className="h-main">{lines}</h1>
-    </div>
+    </h1>
   );
 }
 
