@@ -2,14 +2,7 @@
   "name": "@infra-blocks/registry",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "description": "The block source code and the registry manifest that indexes it",
-  "scripts": {
-    "validate": "node scripts/validate.mjs"
-  },
-  "dependencies": {
-    "@infra-blocks/schema": "*"
-  },
   "files": [
     "blocks",
     "registry.json"
