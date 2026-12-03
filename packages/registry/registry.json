@@ -43,6 +43,19 @@
       ]
     },
     {
+      "name": "csrf-protection",
+      "title": "CSRF protection",
+      "category": "Security",
+      "language": "go",
+      "description": "Signed, session-bound CSRF tokens for cookie-authenticated routes, plus Origin and Sec-Fetch-Site checks. Bearer-token requests are skipped.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        { "path": "blocks/csrf-protection/csrf.go", "type": "source" },
+        { "path": "blocks/csrf-protection/csrf_test.go", "type": "test" }
+      ]
+    },
+    {
       "name": "client-ip",
       "title": "Client IP",
       "category": "Security",

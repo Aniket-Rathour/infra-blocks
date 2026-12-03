@@ -16,6 +16,7 @@ The first blocks are taken from [auth-module](https://github.com/Aniket-Rathour/
 | `password-hashing` | Auth | Argon2id hashing with rehash detection and a length policy |
 | `signing-keys` | Auth | Ed25519 keys as PEM, with a file-permission check |
 | `cors-allowlist` | Security | CORS that echoes only exact, listed origins |
+| `csrf-protection` | Security | Signed, session-bound CSRF tokens plus Origin checks. You supply a `Session` function that says who is calling |
 | `client-ip` | Security | Real client address behind proxies |
 | `rate-limit-backoff` | Security | Failure counter with progressive backoff |
 | `log-redaction` | Observability | A `slog` handler that masks secrets |
