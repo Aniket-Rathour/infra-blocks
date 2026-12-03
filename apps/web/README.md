@@ -4,7 +4,7 @@ The infra-blocks landing page: a React + Vite app with no other runtime dependen
 
 It shows the hero, a searchable and filterable list of blocks with working Copy and Download buttons, how it works, and the planned AI integrations.
 
-The blocks shown are sample data in `src/data/blocks.js`. They will be replaced by `packages/registry` once the registry has content.
+The blocks come from `packages/registry`: `src/data/blocks.js` reads `registry.json` and the files under `blocks/`, and Vite inlines them at build time. Add a block to the registry and it shows up here.
 
 ## Run it
 
@@ -21,5 +21,5 @@ Build for production with `npm run build -w @infra-blocks/web`.
 
 - `src/App.jsx`: all sections of the page.
 - `src/styles.css`: the visual design (ink-wash look, light theme).
-- `src/data/blocks.js`: sample blocks.
+- `src/data/blocks.js`: loads the registry.
 - `src/utils.js`: copy, download, reveal-on-scroll, and parallax helpers.

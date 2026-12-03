@@ -510,6 +510,47 @@ a {
   font-size: 0.9rem;
 }
 
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 14px;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.file-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.file-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: transparent;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.file-tab.active {
+  background: rgba(20, 20, 23, 0.05);
+  border-color: var(--ink);
+}
+
+.btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding-inline: 8px;
+}
+
 .empty {
   color: var(--muted);
   padding: 40px 0;

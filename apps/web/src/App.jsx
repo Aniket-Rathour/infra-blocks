@@ -176,7 +176,8 @@ function Nav() {
 
 function Hero() {
   const [query, setQuery] = useState("");
-  const featured = blocks[1];
+  const featured = blocks.find((b) => b.id === "client-ip") ?? blocks[0];
+  const featuredFile = featured.files[0];
 
   return (
     <section className="hero" id="top">
@@ -218,7 +219,7 @@ function Hero() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Find a block: retry, auth, rate limit…"
+                placeholder="Find a block: password, cors, rate limit…"
                 aria-label="Search blocks"
               />
               <button className="btn btn-ink" type="submit">
@@ -230,15 +231,15 @@ function Hero() {
           <div className="hero-card">
             <div className="frame">
               <div className="frame-head mono">
-                <span>{featured.filename}</span>
+                <span>{featuredFile.name}</span>
                 <span>{featured.category}</span>
               </div>
               <pre className="code mono">
-                <code>{featured.code}</code>
+                <code>{featuredFile.code}</code>
               </pre>
               <div className="code-actions">
-                <CopyButton text={featured.code} />
-                <DownloadButton filename={featured.filename} text={featured.code} />
+                <CopyButton text={featuredFile.code} />
+                <DownloadButton filename={featuredFile.name} text={featuredFile.code} />
               </div>
             </div>
           </div>
@@ -251,6 +252,10 @@ function Hero() {
 }
 
 function BlockCard({ block, index }) {
+  const [active, setActive] = useState(0);
+  const file = block.files[active];
+  const allCode = block.files.map((f) => "// " + f.name + "\n" + f.code).join("\n\n");
+
   return (
     <article className="frame block-card">
       <div className="frame-head mono">
@@ -259,14 +264,52 @@ function BlockCard({ block, index }) {
       </div>
       <h3>{block.title}</h3>
       <p className="muted">{block.description}</p>
+      <p className="meta mono">
+        <span>{block.language}</span>
+        <span>
+          {block.dependencies.length
+            ? block.dependencies.join(", ")
+            : "no dependencies"}
+        </span>
+      </p>
+
+      <div className="file-tabs" role="tablist" aria-label={block.title + " files"}>
+        {block.files.map((f, i) => (
+          <button
+            key={f.path}
+            role="tab"
+            aria-selected={i === active}
+            className={"file-tab mono" + (i === active ? " active" : "")}
+            onClick={() => setActive(i)}
+          >
+            {f.name}
+          </button>
+        ))}
+      </div>
+
       <pre className="code mono small" tabIndex={0}>
-        <code>{block.code}</code>
+        <code>{file.code}</code>
       </pre>
       <div className="code-actions">
-        <CopyButton text={block.code} />
-        <DownloadButton filename={block.filename} text={block.code} />
+        <CopyButton text={file.code} />
+        <DownloadButton filename={file.name} text={file.code} />
+        {block.files.length > 1 && <CopyAllButton text={allCode} />}
       </div>
     </article>
+  );
+}
+
+function CopyAllButton({ text }) {
+  const [label, flash] = useFlash("Copy all", "Copied");
+  return (
+    <button
+      className="btn btn-quiet"
+      onClick={async () => {
+        if (await copyText(text)) flash();
+      }}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -451,7 +494,7 @@ function Wireframe() {
 
 function AI() {
   const [label, flash] = useFlash("Copy", "Copied");
-  const cmd = "infra add jwt-verify";
+  const cmd = "infra add password-hashing";
   return (
     <section className="section blush" id="ai">
       <Reveal className="ai">
@@ -490,9 +533,9 @@ function AI() {
             <pre className="code mono">
               <code>
                 {"$ " + cmd + "\n"}
-                <span className="ok">✓</span> fetched jwt-verify{"\n"}
-                <span className="ok">✓</span> wrote src/auth/jwt-verify.ts{"\n"}
-                <span className="ok">✓</span> installed jose
+                <span className="ok">✓</span> fetched password-hashing{"\n"}
+                <span className="ok">✓</span> wrote password.go, policy.go{"\n"}
+                <span className="ok">✓</span> added golang.org/x/crypto
               </code>
             </pre>
             <div className="code-actions">

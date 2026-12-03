@@ -1,154 +1,29 @@
-// Sample blocks shown on the landing page. The real source of truth will be
-// packages/registry; this file is a stand-in until the registry has content.
+// Blocks come from packages/registry: registry.json for the metadata and the
+// files under blocks/ for the code. Vite inlines both at build time.
+import registry from "../../../../packages/registry/registry.json";
 
-export const categories = ["All", "Auth", "Reliability", "Config", "Ops"];
+const REGISTRY_DIR = "../../../../packages/registry/";
+const sources = import.meta.glob("../../../../packages/registry/blocks/**/*", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
-export const blocks = [
-  {
-    id: "jwt-verify",
-    title: "JWT verify",
-    category: "Auth",
-    filename: "jwt-verify.ts",
-    description:
-      "Verify access tokens against a remote key set, checking issuer and audience.",
-    code: [
-      'import { jwtVerify, createRemoteJWKSet } from "jose";',
-      "",
-      "const jwks = createRemoteJWKSet(new URL(process.env.AUTH_JWKS_URL!));",
-      "",
-      "export async function verifyAccessToken(token: string) {",
-      "  const { payload } = await jwtVerify(token, jwks, {",
-      "    issuer: process.env.AUTH_ISSUER,",
-      "    audience: process.env.AUTH_AUDIENCE,",
-      "  });",
-      "  return payload;",
-      "}",
-    ].join("\n"),
-  },
-  {
-    id: "retry-backoff",
-    title: "Retry with backoff",
-    category: "Reliability",
-    filename: "retry.ts",
-    description:
-      "Retry a flaky call with exponential backoff and jitter, then give up cleanly.",
-    code: [
-      "export async function retry<T>(",
-      "  fn: () => Promise<T>,",
-      "  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},",
-      "): Promise<T> {",
-      "  let lastError: unknown;",
-      "  for (let i = 0; i < attempts; i++) {",
-      "    try {",
-      "      return await fn();",
-      "    } catch (err) {",
-      "      lastError = err;",
-      "      const delay = Math.min(maxMs, baseMs * 2 ** i);",
-      "      const jitter = Math.random() * delay * 0.5;",
-      "      await new Promise((r) => setTimeout(r, delay + jitter));",
-      "    }",
-      "  }",
-      "  throw lastError;",
-      "}",
-    ].join("\n"),
-  },
-  {
-    id: "token-bucket",
-    title: "Rate limiter",
-    category: "Reliability",
-    filename: "token-bucket.ts",
-    description:
-      "A token bucket that refills over time. Cheap, in-memory, easy to reason about.",
-    code: [
-      "export class TokenBucket {",
-      "  private tokens: number;",
-      "  private last = Date.now();",
-      "",
-      "  constructor(private capacity: number, private refillPerSec: number) {",
-      "    this.tokens = capacity;",
-      "  }",
-      "",
-      "  take(cost = 1): boolean {",
-      "    const now = Date.now();",
-      "    const elapsed = (now - this.last) / 1000;",
-      "    this.tokens = Math.min(this.capacity, this.tokens + elapsed * this.refillPerSec);",
-      "    this.last = now;",
-      "    if (this.tokens < cost) return false;",
-      "    this.tokens -= cost;",
-      "    return true;",
-      "  }",
-      "}",
-    ].join("\n"),
-  },
-  {
-    id: "env-validation",
-    title: "Env validation",
-    category: "Config",
-    filename: "env.ts",
-    description:
-      "Fail fast at startup when a required variable is missing or malformed.",
-    code: [
-      "export function requireEnv(name: string): string {",
-      "  const value = process.env[name];",
-      '  if (!value) throw new Error("Missing required env var: " + name);',
-      "  return value;",
-      "}",
-      "",
-      "export function intEnv(name: string, fallback: number): number {",
-      "  const raw = process.env[name];",
-      "  if (raw === undefined) return fallback;",
-      "  const n = Number(raw);",
-      '  if (!Number.isInteger(n)) throw new Error(name + " must be an integer");',
-      "  return n;",
-      "}",
-    ].join("\n"),
-  },
-  {
-    id: "graceful-shutdown",
-    title: "Graceful shutdown",
-    category: "Ops",
-    filename: "shutdown.ts",
-    description:
-      "Close connections on SIGTERM or SIGINT, with a hard timeout so deploys never hang.",
-    code: [
-      "export function onShutdown(close: () => Promise<void>, timeoutMs = 10000) {",
-      "  let closing = false;",
-      "  const handler = async (signal: string) => {",
-      "    if (closing) return;",
-      "    closing = true;",
-      '    console.log("received " + signal + ", shutting down");',
-      "    const timer = setTimeout(() => process.exit(1), timeoutMs);",
-      "    try {",
-      "      await close();",
-      "      clearTimeout(timer);",
-      "      process.exit(0);",
-      "    } catch {",
-      "      process.exit(1);",
-      "    }",
-      "  };",
-      '  process.on("SIGTERM", handler);',
-      '  process.on("SIGINT", handler);',
-      "}",
-    ].join("\n"),
-  },
-  {
-    id: "structured-log",
-    title: "Structured logger",
-    category: "Ops",
-    filename: "log.ts",
-    description:
-      "One JSON line per event, ready for any log pipeline. No dependencies.",
-    code: [
-      'type Level = "debug" | "info" | "warn" | "error";',
-      "",
-      "export function log(",
-      "  level: Level,",
-      "  msg: string,",
-      "  fields: Record<string, unknown> = {},",
-      ") {",
-      "  const line = { t: new Date().toISOString(), level, msg, ...fields };",
-      "  console.log(JSON.stringify(line));",
-      "}",
-    ].join("\n"),
-  },
-];
+const LANGUAGES = { go: "Go", ts: "TypeScript", js: "JavaScript", py: "Python" };
+
+export const blocks = registry.items.map((item) => ({
+  id: item.name,
+  title: item.title,
+  category: item.category,
+  description: item.description,
+  language: LANGUAGES[item.language] ?? item.language,
+  dependencies: item.dependencies,
+  files: item.files.map((f) => ({
+    path: f.path,
+    name: f.path.split("/").pop(),
+    type: f.type,
+    code: sources[REGISTRY_DIR + f.path] ?? "",
+  })),
+}));
+
+export const categories = ["All", ...new Set(blocks.map((b) => b.category))];

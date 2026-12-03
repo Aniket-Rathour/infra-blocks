@@ -2,8 +2,12 @@
   "name": "@infra-blocks/schema",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "description": "Block and registry manifest format shared by every infra-blocks package",
   "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
   "files": [
     "src"
   ]
