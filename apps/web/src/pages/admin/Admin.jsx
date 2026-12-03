@@ -4,6 +4,8 @@ import { toast } from "../../components/Toast.jsx";
 import { downloadText } from "../../lib/dom.js";
 import { actions, rawCatalog, useAllBlocks, useStore } from "../../lib/store.js";
 import { ADMIN, clone, fromSubmission, slug } from "../../lib/admin.js";
+import { categoriesOf, languagesOf, tagsOf, variantOf } from "../../data/blocks.js";
+import { fileCountOf, isFolder } from "../../lib/files.js";
 import { go, Link } from "../../lib/route.jsx";
 import "./admin.css";
 
@@ -30,6 +32,14 @@ export default function Admin() {
   const live = all.filter((b) => b.published !== false).length;
   const opts = all.reduce((t, b) => t + b.options.length, 0);
   const langs = new Set(all.flatMap((b) => b.languages)).size;
+  const folderOf = (b) => Math.max(...b.languages.map((l) => (isFolder(variantOf(b, l)) ? fileCountOf(variantOf(b, l)) : 0)));
+  const folders = all.filter((b) => folderOf(b) > 0).length;
+  const presets = all.reduce((t, b) => t + (b.presets || []).length, 0);
+  const shown = all.filter((b) => b.published !== false); // what the Browse filters are built from
+  const cats = categoriesOf(shown).slice(1);
+  const langList = languagesOf(shown);
+  const tagList = tagsOf(shown);
+  const count = (fn) => shown.filter(fn).length;
 
   const duplicate = (b) => {
     const raw = clone(rawCatalog().find((x) => x.id === b.id));
@@ -91,7 +101,7 @@ export default function Admin() {
         </nav>
       </PageHead>
 
-      <div className="stats">
+      <div className="stats ad-stats">
         <div className="stat">
           <b>{all.length}</b>
           <span className="mono">blocks</span>
@@ -108,6 +118,51 @@ export default function Admin() {
           <b>{opts}</b>
           <span className="mono">options</span>
         </div>
+        <div className="stat">
+          <b>{presets}</b>
+          <span className="mono">presets</span>
+        </div>
+        <div className="stat">
+          <b>{folders}</b>
+          <span className="mono">folders</span>
+        </div>
+      </div>
+
+      <div className="ad-glance" aria-label="What visitors can filter by">
+        <section>
+          <h3>Categories · {cats.length}</h3>
+          <ul>
+            {cats.map((c) => (
+              <li key={c}>
+                {c} <i>{count((b) => b.category === c)}</i>
+              </li>
+            ))}
+          </ul>
+          <p>These fill the Browse sidebar by themselves.</p>
+        </section>
+        <section>
+          <h3>Languages · {langList.length}</h3>
+          <ul>
+            {langList.map((l) => (
+              <li key={l}>
+                {l} <i>{count((b) => b.languages.includes(l))}</i>
+              </li>
+            ))}
+          </ul>
+          <p>A new language appears the moment a live block has it.</p>
+        </section>
+        <section>
+          <h3>Tags · {tagList.length}</h3>
+          <ul>
+            {tagList.slice(0, 14).map((t) => (
+              <li key={t}>
+                #{t} <i>{count((b) => (b.tags || []).includes(t))}</i>
+              </li>
+            ))}
+            {tagList.length > 14 && <li>+{tagList.length - 14} more</li>}
+          </ul>
+          <p>Only live blocks count. Drafts stay out of the filters.</p>
+        </section>
       </div>
 
       {inbox.length > 0 && (
@@ -202,8 +257,12 @@ export default function Admin() {
                     {l}
                   </i>
                 ))}
+                {folderOf(b) > 0 && <i className="tag ad-chip">▤ {folderOf(b)} files</i>}
               </span>
-              <span className="ad-n mono">{b.options.length ? "⚙ " + b.options.length : "–"}</span>
+              <span className="ad-n mono">
+                {b.options.length ? "⚙ " + b.options.length : "–"}
+                {(b.presets || []).length > 0 && " · " + b.presets.length + (b.presets.length === 1 ? " preset" : " presets")}
+              </span>
               <span className="ad-date mono">{day(b.updated)}</span>
               <span className="ad-row-acts">
                 <button

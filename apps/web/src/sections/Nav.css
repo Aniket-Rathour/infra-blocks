@@ -290,7 +290,7 @@
 
 .nav-dark .nav-cta {
   background: #f4f4f1;
-  color: var(--ink);
+  color: #0a0a0c;
 }
 
 .nav-dark .nav-links a.on {
@@ -318,7 +318,7 @@
 .nav-dark .nav-badge,
 .nav-dark .nav-avatar {
   background: #f4f4f1;
-  color: var(--ink);
+  color: #0a0a0c;
 }
 
 .nav-dark .nav-burger {
@@ -333,4 +333,12 @@
   .nav-right > .nav-icon {
     display: none;
   }
+}
+
+.nav-dark .theme-toggle {
+  color: #fff;
+}
+
+.nav-dark .theme-toggle:hover {
+  background: rgba(255, 255, 255, 0.1);
 }

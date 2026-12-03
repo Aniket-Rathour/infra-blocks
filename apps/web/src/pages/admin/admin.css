@@ -64,7 +64,7 @@
 .ad-head,
 .ad-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.6fr) 64px 110px auto;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.6fr) 118px 110px auto;
   align-items: center;
   gap: 16px;
   padding: 14px 20px;
@@ -1155,4 +1155,132 @@ button.fe-row:hover {
   .fe-list {
     max-height: 240px;
   }
+}
+
+/* presets */
+
+.pr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
+  background: rgb(var(--glass-rgb) / 0.5);
+}
+
+.pr-row > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-row small {
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pr-row .cz-seg {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .pr-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* the library at a glance */
+
+.ad-glance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 26px 0 8px;
+}
+
+.ad-glance section {
+  padding: 18px 20px;
+  border: 0.5px solid var(--line);
+  border-radius: 16px;
+  background: rgb(var(--glass-rgb) / 0.55);
+}
+
+.ad-glance h3 {
+  margin-bottom: 12px;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ad-glance ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ad-glance li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 0.5px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+
+.ad-glance li i {
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.ad-glance p {
+  margin-top: 12px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .ad-glance {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ad-chip {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(230, 184, 74, 0.28);
+  font-size: 0.62rem;
+}
+
+.ad-stats {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.ad-stats .stat b {
+  font-size: clamp(2rem, 4vw, 3.4rem);
+}
+
+@media (max-width: 760px) {
+  .ad-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ad-n {
+  white-space: nowrap;
+}
+
+.ad-glance {
+  margin-bottom: 26px;
 }

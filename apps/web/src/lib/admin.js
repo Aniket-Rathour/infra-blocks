@@ -47,6 +47,7 @@ export function emptyBlock() {
     languages: ["TypeScript"],
     variants: { TypeScript: { filename: "", code: "", usage: "", tests: "" } },
     options: [],
+    presets: [],
   };
 }
 
@@ -167,6 +168,23 @@ export function validate(d, others = []) {
         });
     });
   });
+
+  // presets: the names must be unique and every pick must still exist
+  const pids = new Set();
+  (d.presets || []).forEach((p) => {
+    const w = "presets";
+    if (!p.label.trim()) err(w, "A preset has no name.");
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id)) err(w, "“" + (p.label || p.id) + "”: the id must be lowercase letters, numbers and dashes.");
+    if (pids.has(p.id)) err(w, "Two presets share the id “" + p.id + "”.");
+    pids.add(p.id);
+    Object.entries(p.values || {}).forEach(([oid, cid]) => {
+      const o = d.options.find((x) => x.id === oid);
+      if (!o) warn(w, "“" + p.label + "” sets an option that no longer exists (" + oid + ").");
+      else if (!o.choices.some((c) => c.id === cid)) warn(w, "“" + p.label + "” picks “" + cid + "” for “" + o.label + "”, which is gone.");
+    });
+    if (d.options.length && !d.options.some((o) => p.values && p.values[o.id] && p.values[o.id] !== o.default)) warn(w, "“" + p.label + "” changes nothing from the defaults.");
+  });
+  if ((d.presets || []).length && !d.options.length) warn("presets", "Presets need options to set.");
 
   // every language, every option on at once: do they still fit together?
   d.languages.forEach((l) => {

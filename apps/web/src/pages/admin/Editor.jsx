@@ -20,6 +20,7 @@ const TABS = [
   ["details", "Details"],
   ["code", "Code"],
   ["options", "Options"],
+  ["presets", "Presets"],
   ["preview", "Preview"],
   ["history", "History"],
 ];
@@ -283,7 +284,11 @@ function OptionsTab({ d, set, lang, setLang }) {
   };
   const remove = () => {
     if (!window.confirm("Delete “" + o.label + "” and its code changes?")) return;
-    set((x) => ({ ...x, options: x.options.filter((v) => v.id !== o.id) }));
+    set((x) => ({
+      ...x,
+      options: x.options.filter((v) => v.id !== o.id),
+      presets: (x.presets || []).map((p) => ({ ...p, values: Object.fromEntries(Object.entries(p.values || {}).filter(([k]) => k !== o.id)) })),
+    }));
     setSel(null);
   };
   const move = (dir) =>
@@ -299,7 +304,11 @@ function OptionsTab({ d, set, lang, setLang }) {
   const rename = (id) => {
     // keep the patches attached when the id changes
     const clean = slug(id);
-    update({ id: clean });
+    set((x) => ({
+      ...x,
+      options: x.options.map((v) => (v.id === o.id ? { ...v, id: clean } : v)),
+      presets: (x.presets || []).map((p) => ({ ...p, values: Object.fromEntries(Object.entries(p.values || {}).map(([k, v]) => [k === o.id ? clean : k, v])) })),
+    }));
     setSel(clean);
   };
 
@@ -594,6 +603,153 @@ function History({ d, set, isNew }) {
   );
 }
 
+// ---------------------------------------------------------------- presets
+
+function PresetsTab({ d, set }) {
+  const presets = d.presets || [];
+  const [sel, setSel] = useState(presets[0]?.id || null);
+  const p = presets.find((x) => x.id === sel) || presets[0] || null;
+  const setAll = (fn) => set((x) => ({ ...x, presets: fn(x.presets || []) }));
+  const update = (patch) => setAll((list) => list.map((v) => (v.id === p.id ? { ...v, ...patch } : v)));
+
+  const add = () => {
+    let n = presets.length + 1;
+    while (presets.some((x) => x.id === "preset-" + n)) n++;
+    const np = { id: "preset-" + n, label: "Preset " + n, values: {} };
+    setAll((list) => [...list, np]);
+    setSel(np.id);
+  };
+  const remove = () => {
+    if (!window.confirm("Delete the preset “" + p.label + "”?")) return;
+    setAll((list) => list.filter((v) => v.id !== p.id));
+    setSel(null);
+  };
+  const move = (dir) =>
+    setAll((list) => {
+      const i = list.findIndex((v) => v.id === p.id);
+      const j = i + dir;
+      if (j < 0 || j >= list.length) return list;
+      const next = [...list];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  const dup = () => {
+    let n = 2;
+    while (presets.some((x) => x.id === p.id + "-" + n)) n++;
+    const np = { ...p, id: p.id + "-" + n, label: p.label + " (copy)", values: { ...p.values } };
+    setAll((list) => [...list, np]);
+    setSel(np.id);
+  };
+  const pick = (oid, cid) => update({ values: { ...p.values, [oid]: cid } });
+  const changes = (x) => d.options.filter((o) => x.values && x.values[o.id] && x.values[o.id] !== o.default).length;
+
+  if (!d.options.length)
+    return (
+      <div className="ed-empty">
+        <h3>Presets need options.</h3>
+        <p>A preset is a saved set of picks. Add a toggle or a choice in the Options tab first.</p>
+      </div>
+    );
+
+  return (
+    <div className="ed-pane ed-opts">
+      <aside className="ed-optlist">
+        <p className="ed-sub mono">Presets · {presets.length}</p>
+        <ul>
+          {presets.map((x) => (
+            <li key={x.id}>
+              <button className={p && x.id === p.id ? "on" : ""} onClick={() => setSel(x.id)}>
+                <b>{x.label || x.id}</b>
+                <small className="mono">{changes(x)} of {d.options.length} changed</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button className="btn btn-line ed-add" onClick={add}>
+          Add a preset +
+        </button>
+        {!presets.length && <p className="ed-hint">Presets show up above the options as one-click starting points, like “Production” or “Quiet and simple”.</p>}
+      </aside>
+
+      {!p ? (
+        <div className="ed-empty">
+          <h3>No presets yet.</h3>
+          <p>Add one on the left, then choose what each option should be set to.</p>
+        </div>
+      ) : (
+        <div className="ed-optedit">
+          <div className="ed-optbar">
+            <Field label="Name" hint="What visitors click.">
+              <input
+                value={p.label}
+                onChange={(e) => {
+                  const label = e.target.value;
+                  const auto = p.id === slug(p.label) || /^preset-\d+$/.test(p.id);
+                  const id = slug(label);
+                  if (auto && id && !presets.some((x) => x.id === id && x !== p)) {
+                    update({ label, id });
+                    setSel(id);
+                  } else update({ label });
+                }}
+              />
+            </Field>
+            <Field label="Id" hint="Used in links.">
+              <input
+                value={p.id}
+                onChange={(e) => {
+                  const id = slug(e.target.value);
+                  update({ id });
+                  setSel(id);
+                }}
+              />
+            </Field>
+            <span className="ed-optbtns">
+              <button className="ad-ic" onClick={() => move(-1)} aria-label="Move up" title="Move up">
+                ↑
+              </button>
+              <button className="ad-ic" onClick={() => move(1)} aria-label="Move down" title="Move down">
+                ↓
+              </button>
+              <button className="ad-ic" onClick={dup} aria-label="Duplicate preset" title="Duplicate">
+                ⧉
+              </button>
+              <button className="ad-ic danger" onClick={remove} aria-label="Delete preset" title="Delete">
+                ×
+              </button>
+            </span>
+          </div>
+
+          <div className="ed-choices">
+            <span className="ed-sub mono">What it sets · anything left alone stays at the default</span>
+            {d.options.map((o) => {
+              const cur = (p.values && p.values[o.id]) || o.default;
+              return (
+                <div className="pr-row" key={o.id}>
+                  <div>
+                    <b>{o.label}</b>
+                    <small className="mono">{o.type === "toggle" ? "toggle" : "choice"}</small>
+                  </div>
+                  <div className="cz-seg" role="radiogroup" aria-label={o.label}>
+                    {o.choices.map((c) => (
+                      <button key={c.id} role="radio" aria-checked={cur === c.id} className={cur === c.id ? "on" : ""} onClick={() => pick(o.id, c.id)}>
+                        {c.label || c.id}
+                        {c.id === o.default ? " ·" : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="ed-hint">
+            {changes(p) ? changes(p) + " option" + (changes(p) === 1 ? " differs" : "s differ") + " from the defaults. Check the Preview tab to see it in use." : "Nothing differs from the defaults yet. Pick something."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the editor
 
 export default function Editor({ id }) {
@@ -672,6 +828,7 @@ export default function Editor({ id }) {
     details: check.errors.filter((e) => e.where === "details").length,
     code: check.errors.filter((e) => e.where === "code").length,
     options: check.errors.filter((e) => e.where === "options").length,
+    presets: check.errors.filter((e) => e.where === "presets").length,
   };
   const warnCounts = (w) => check.warnings.filter((x) => x.where === w).length;
 
@@ -735,6 +892,7 @@ export default function Editor({ id }) {
           {tab === "details" && <Details d={d} set={setD} isNew={isNew} lockSlug={lockSlug} setLockSlug={setLockSlug} all={all} />}
           {tab === "code" && <CodeTab d={d} set={setD} lang={language} setLang={setLang} />}
           {tab === "options" && <OptionsTab d={d} set={setD} lang={language} setLang={setLang} />}
+          {tab === "presets" && <PresetsTab d={d} set={setD} />}
           {tab === "preview" && <Preview d={d} lang={language} setLang={setLang} />}
           {tab === "history" && <History d={d} set={setD} isNew={isNew} />}
         </div>
