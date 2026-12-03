@@ -10,19 +10,19 @@ const FONT = '"JetBrains Mono", ui-monospace, monospace';
 // Clear glass with the faintest tint of colour, and a small pale core so the
 // colour has something to travel through. These are the only colour on the page.
 const BLOCKS = [
-  { tint: "#b9cdff", glow: "#e6eeff", lang: "go", kind: "metal" }, // AUTH       brushed steel
-  { tint: "#d3c4ff", glow: "#f0eaff", lang: "go", kind: "glass" }, // SECURITY   pale lilac glass
-  { tint: "#ffd9a3", glow: "#fff1db", lang: "ts", kind: "glass" }, // RATE LIMIT pale apricot glass
-  { tint: "#b4ebe1", glow: "#e3faf6", lang: "go", kind: "wood" }, // LOGS       light maple
-  { tint: "#ffc2d4", glow: "#ffe8ef", lang: "ts", kind: "white" }, // RETRY      white ceramic
+  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "metal" }, // AUTH       brushed steel
+  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "glass" }, // SECURITY   clear glass
+  { tint: "#c9d3e6", glow: "#eef2fa", lang: "ts", kind: "black" }, // RATE LIMIT piano black (the one that moves)
+  { tint: "#c9d3e6", glow: "#eef2fa", lang: "go", kind: "wood" }, // LOGS       light maple
+  { tint: "#c9d3e6", glow: "#eef2fa", lang: "ts", kind: "white" }, // RETRY      white ceramic
 ];
 
 // Loose blocks that wait on the table beside the one that gets picked up.
 const SPARE = [
-  { name: "CACHE", kind: "wood", tint: "#ffd9a3", lang: "ts", dx: -1.7, dz: 0.1, ry: 0.18 },
-  { name: "QUEUE", kind: "glass", tint: "#b9cdff", glow: "#e6eeff", lang: "go", dx: -0.6, dz: 1.5, ry: -0.12 },
-  { name: "CORS", kind: "metal", tint: "#d3c4ff", lang: "go", dx: 1.0, dz: 1.15, ry: 0.1 },
-  { name: "JWT", kind: "white", tint: "#b4ebe1", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
+  { name: "CACHE", kind: "wood", tint: "#c9d3e6", lang: "ts", dx: -1.7, dz: 0.1, ry: 0.18 },
+  { name: "QUEUE", kind: "glass", tint: "#c9d3e6", glow: "#eef2fa", lang: "go", dx: -0.6, dz: 1.5, ry: -0.12 },
+  { name: "CORS", kind: "metal", tint: "#c9d3e6", lang: "go", dx: 1.0, dz: 1.15, ry: 0.1 },
+  { name: "JWT", kind: "black", tint: "#c9d3e6", lang: "ts", dx: -1.45, dz: -1.35, ry: -0.2 },
 ];
 
 // Light maple: long soft grain with a few darker rings, drawn once.
@@ -77,6 +77,8 @@ function BlockBody({ style }) {
     return <meshPhysicalMaterial color="#dfe3e8" metalness={1} roughness={0.5} roughnessMap={brushed} bumpMap={brushed} bumpScale={0.15} envMapIntensity={1.9} />;
   if (style.kind === "wood")
     return <meshPhysicalMaterial map={wood} roughness={0.55} clearcoat={0.25} clearcoatRoughness={0.4} envMapIntensity={0.6} />;
+  if (style.kind === "black")
+    return <meshPhysicalMaterial color="#0e0f11" roughness={0.16} clearcoat={1} clearcoatRoughness={0.06} envMapIntensity={1.4} />;
   if (style.kind === "white")
     return <meshPhysicalMaterial color="#fbfbf9" roughness={0.32} clearcoat={0.8} clearcoatRoughness={0.2} />;
   return (
@@ -127,11 +129,12 @@ function useCanvasTexture(w, h, draw, repeat) {
 }
 
 function BlockMesh({ index, name, style, setRef }) {
+  const dark = style.kind === "black";
   const drawTop = useMemo(
     () => (ctx, w, h) => {
-      ctx.shadowColor = "rgba(0,0,0,0.25)";
+      ctx.shadowColor = dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.25)";
       ctx.shadowBlur = 10;
-      ctx.fillStyle = "#17181b";
+      ctx.fillStyle = dark ? "#f4f4f1" : "#17181b";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.font = "500 36px " + FONT;
@@ -152,19 +155,19 @@ function BlockMesh({ index, name, style, setRef }) {
       }
       ctx.fillText(name, w / 2, h / 2 + 6);
     },
-    [index, name, style],
+    [index, name, style, dark],
   );
   const drawFront = useMemo(
     () => (ctx, w, h) => {
-      ctx.shadowColor = "rgba(255,255,255,0.6)";
+      ctx.shadowColor = dark ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.6)";
       ctx.shadowBlur = 8;
-      ctx.fillStyle = "#17181b";
+      ctx.fillStyle = dark ? "#f4f4f1" : "#17181b";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.font = "600 64px " + FONT;
       ctx.fillText(name, 40, h / 2);
     },
-    [name],
+    [name, dark],
   );
   const top = useCanvasTexture(512, 512, drawTop);
   const front = useCanvasTexture(512, 512, drawFront);
@@ -173,7 +176,7 @@ function BlockMesh({ index, name, style, setRef }) {
     <group ref={setRef}>
       <RoundedBox args={[1, 1, 1]} radius={0.1} smoothness={6} castShadow>
         <BlockBody style={style} />
-        <Edges threshold={20} color={style.kind === "glass" ? "#566073" : "#9aa0ab"} lineWidth={style.kind === "glass" ? 1.3 : 0.8} />
+        <Edges threshold={20} color={style.kind === "glass" ? "#566073" : style.kind === "black" ? "#5a5d63" : "#9aa0ab"} lineWidth={style.kind === "glass" ? 1.3 : 0.8} />
       </RoundedBox>
       {style.kind === "glass" && (
         <RoundedBox args={[0.46, 0.46, 0.46]} radius={0.08} smoothness={4}>
@@ -224,36 +227,39 @@ function Floor({ x, z }) {
 function Plate({ x, z }) {
   const draw = useMemo(
     () => (ctx, w, h) => {
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
-      ctx.beginPath();
-      ctx.roundRect(36, 30, w - 72, h - 100, 40);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(17,18,20,0.55)";
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#111214";
+      ctx.lineWidth = 4;
       ctx.setLineDash([24, 16]);
+      ctx.beginPath();
+      ctx.roundRect(46, 40, w - 92, h - 130, 34);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(17,18,20,0.8)";
-      ctx.font = "500 36px " + FONT;
+      ctx.fillStyle = "#111214";
+      ctx.font = "500 34px " + FONT;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("PROJECT", w / 2, h - 34);
+      ctx.fillText("PROJECT", w / 2, h - 52);
     },
     [],
   );
   const tex = useCanvasTexture(1024, 512, draw);
   return (
-    <mesh position={[x, 0.02, z + 0.25]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[4.9, 2.45]} />
-      <meshStandardMaterial map={tex} transparent roughness={0.9} polygonOffset polygonOffsetFactor={-2} />
-    </mesh>
+    <group position={[x, 0, z + 0.25]}>
+      <RoundedBox args={[4.9, 0.14, 2.45]} radius={0.05} smoothness={4} position={[0, -0.05, 0]} receiveShadow castShadow>
+        <meshPhysicalMaterial color="#fbfbf9" roughness={0.3} clearcoat={0.6} clearcoatRoughness={0.2} />
+      </RoundedBox>
+      <mesh position={[0, 0.026, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[4.9, 2.45]} />
+        <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
+      </mesh>
+    </group>
   );
 }
 
 // ---------------------------------------------------------------- the hand
 
-const SKIN = "#e4b99e";
-const NAIL = "#f3d8cf";
+const SKIN = "#e9e7e2";
+const NAIL = "#faf9f7";
 
 function useSkinBump() {
   return useMemo(() => {
@@ -282,7 +288,7 @@ function Skin({ bump }) {
       bumpMap={bump}
       bumpScale={1.4}
       sheen={0.7}
-      sheenColor="#ffd8c2"
+      sheenColor="#ffffff"
       sheenRoughness={0.55}
     />
   );
@@ -406,7 +412,7 @@ function Hand({ stateRef }) {
         </mesh>
         <mesh castShadow position={[0, 0, 5.2]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.62, 0.84, 8.2, 40]} />
-          <meshPhysicalMaterial color="#252830" roughness={0.82} sheen={0.5} sheenColor="#6b7088" sheenRoughness={0.6} />
+          <meshPhysicalMaterial color="#141517" roughness={0.8} sheen={0.5} sheenColor="#555963" sheenRoughness={0.6} />
         </mesh>
       </group>
     </group>
@@ -422,6 +428,17 @@ function Scene({ progress, hoverRef }) {
   const handState = useRef({ p: 0, hand: { x: 0, y: 5, z: 0, curl: 0 } });
   const lifts = useRef([0, 0, 0, 0, 0]);
   const smoothP = useRef(0);
+  const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
+
+  // a slight parallax: the camera leans toward the pointer
+  useEffect(() => {
+    const move = (e) => {
+      mouse.current.x = e.clientX / window.innerWidth - 0.5;
+      mouse.current.y = e.clientY / window.innerHeight - 0.5;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, []);
 
   useEffect(() => {
     camera.position.set(0, 8.4, 9.8);
@@ -433,6 +450,12 @@ function Scene({ progress, hoverRef }) {
   }, [camera, layout, size.width, size.height]);
 
   useFrame((_, delta) => {
+    const m = mouse.current;
+    m.sx += (m.x - m.sx) * (1 - Math.exp(-delta * 3));
+    m.sy += (m.y - m.sy) * (1 - Math.exp(-delta * 3));
+    camera.position.x = m.sx * 1.1;
+    camera.position.y = 8.4 - m.sy * 0.7;
+    camera.lookAt(0, 0, layout.lookZ);
     const target = progress.current;
     smoothP.current += (target - smoothP.current) * (1 - Math.exp(-delta * 7));
     const p = smoothP.current;

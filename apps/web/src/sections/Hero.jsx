@@ -10,11 +10,11 @@ const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
 
 // The five block types, in the same pale tints as the glass blocks on the table.
 export const DOCK = [
-  { name: "AUTH", tint: "#b9cdff", note: "password hashing, signing keys" },
-  { name: "SECURITY", tint: "#d3c4ff", note: "CSRF, CORS, client IP" },
-  { name: "RATE LIMIT", tint: "#ffd9a3", note: "token bucket, backoff" },
-  { name: "LOGS", tint: "#b4ebe1", note: "redaction, structured logs" },
-  { name: "RETRY", tint: "#ffc2d4", note: "backoff with jitter" },
+  { name: "AUTH", tint: "#cfd3da", note: "password hashing, signing keys" },
+  { name: "SECURITY", tint: "#dfe6f3", note: "CSRF, CORS, client IP" },
+  { name: "RATE LIMIT", tint: "#17181b", note: "token bucket, backoff" },
+  { name: "LOGS", tint: "#e8d5ae", note: "redaction, structured logs" },
+  { name: "RETRY", tint: "#ffffff", note: "backoff with jitter" },
 ];
 
 export default function Hero() {
