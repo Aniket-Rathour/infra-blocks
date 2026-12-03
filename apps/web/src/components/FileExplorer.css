@@ -12,7 +12,7 @@
   min-width: 0;
   overflow: hidden;
   font-size: 0.72rem;
-  color: #55585d;
+  color: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -21,7 +21,7 @@
   margin-left: 8px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(17, 18, 20, 0.07);
+  background: rgb(var(--ink-rgb) / 0.07);
   font-size: 0.62rem;
   font-weight: 400;
   letter-spacing: 0.08em;
@@ -35,9 +35,9 @@
 
 .fx-btn {
   padding: 7px 13px;
-  border: 0.5px solid rgba(17, 18, 20, 0.22);
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.22);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.7);
+  background: rgb(var(--glass-rgb) / 0.7);
   font-size: 0.74rem;
   white-space: nowrap;
   transition: background 0.3s var(--ease), color 0.3s var(--ease), transform 0.3s var(--ease);
@@ -66,8 +66,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-right: 0.5px solid rgba(17, 18, 20, 0.1);
-  background: rgba(244, 244, 241, 0.7);
+  border-right: 0.5px solid rgb(var(--ink-rgb) / 0.1);
+  background: rgb(var(--paper-rgb) / 0.7);
 }
 
 .fx-find {
@@ -77,13 +77,13 @@
   margin: 12px 12px 6px;
   padding: 8px 12px;
   border-radius: 11px;
-  background: rgba(17, 18, 20, 0.06);
-  color: #55585d;
+  background: rgb(var(--ink-rgb) / 0.06);
+  color: var(--text-2);
   transition: background 0.3s var(--ease), box-shadow 0.3s var(--ease);
 }
 
 .fx-find:focus-within {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 1.5px var(--ink);
 }
 
@@ -101,7 +101,7 @@
   height: 18px;
   border: 0;
   border-radius: 50%;
-  background: rgba(17, 18, 20, 0.12);
+  background: rgb(var(--ink-rgb) / 0.12);
   line-height: 1;
 }
 
@@ -132,8 +132,8 @@
   right: 8px;
   z-index: 0;
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 6px 16px -8px rgba(17, 18, 20, 0.35), 0 0 0 0.5px rgba(17, 18, 20, 0.14);
+  background: var(--surface);
+  box-shadow: 0 1px 0 rgb(var(--hi-rgb) / 0.9) inset, 0 6px 16px -8px rgba(17, 18, 20, 0.35), 0 0 0 0.5px rgba(17, 18, 20, 0.14);
   opacity: 0;
   transition: transform 0.45s var(--ease), height 0.3s var(--ease), opacity 0.3s;
   pointer-events: none;
@@ -167,7 +167,7 @@
   background: none;
   font-size: 0.84rem;
   text-align: left;
-  color: #2a2b2e;
+  color: var(--text-1);
   animation: fxRow 0.5s var(--ease) both;
   animation-delay: calc(var(--i, 0) * 26ms);
   transition: background 0.25s var(--ease);
@@ -181,7 +181,7 @@
 }
 
 .fx-row:hover {
-  background: rgba(17, 18, 20, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 
 .fx-file.on:hover {
@@ -203,7 +203,7 @@
 
 .fx-chev {
   flex: none;
-  color: #8b8b86;
+  color: var(--muted);
   transition: transform 0.3s var(--ease);
 }
 
@@ -252,7 +252,7 @@
 
 .fx-foot {
   padding: 10px 16px 14px;
-  border-top: 0.5px solid rgba(17, 18, 20, 0.08);
+  border-top: 0.5px solid rgb(var(--ink-rgb) / 0.08);
   font-size: 0.6rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -265,7 +265,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgb(var(--glass-rgb) / 0.55);
 }
 
 .fx-tabs {
@@ -273,7 +273,7 @@
   gap: 2px;
   padding: 8px 10px 0;
   overflow-x: auto;
-  border-bottom: 0.5px solid rgba(17, 18, 20, 0.1);
+  border-bottom: 0.5px solid rgb(var(--ink-rgb) / 0.1);
   scrollbar-width: none;
 }
 
@@ -303,7 +303,7 @@
   background: none;
   font-family: var(--mono);
   font-size: 0.72rem;
-  color: #6b6e73;
+  color: var(--text-3);
 }
 
 .fx-tab > button:first-child i {
@@ -322,16 +322,16 @@
   background: none;
   font-size: 0.9rem;
   line-height: 1;
-  color: #8b8b86;
+  color: var(--muted);
 }
 
 .fx-tab .fx-x:hover {
-  background: rgba(17, 18, 20, 0.1);
+  background: rgb(var(--ink-rgb) / 0.1);
   color: var(--ink);
 }
 
 .fx-tab.on {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 -1px 0 var(--c) inset;
 }
 
@@ -379,7 +379,7 @@
   padding: 4px 10px;
   border: 0;
   border-radius: 8px;
-  background: rgba(17, 18, 20, 0.06);
+  background: rgb(var(--ink-rgb) / 0.06);
   font-family: var(--mono);
   font-size: 0.64rem;
   letter-spacing: 0.06em;
@@ -417,7 +417,7 @@
 
   .fx-side {
     border-right: 0;
-    border-bottom: 0.5px solid rgba(17, 18, 20, 0.1);
+    border-bottom: 0.5px solid rgb(var(--ink-rgb) / 0.1);
   }
 
   .fx-tree {
@@ -483,7 +483,7 @@
   gap: 6px;
   padding: 6px 13px;
   border: 1px solid var(--ink);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-weight: 600;
 }

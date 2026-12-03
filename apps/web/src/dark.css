@@ -1,0 +1,54 @@
+/* Dark mode: the tokens live in styles.css, this is for the things that
+   need more than a swapped colour. */
+
+html[data-theme="dark"] .star-repo {
+  background: linear-gradient(180deg, #2a2415, #1c180d);
+  border-color: rgba(230, 184, 74, 0.5);
+  color: #f3dfa2;
+}
+
+html[data-theme="dark"] .star-repo::after {
+  background: linear-gradient(100deg, transparent, rgba(255, 223, 140, 0.35), transparent);
+}
+
+html[data-theme="dark"] .star-repo:hover {
+  box-shadow: 0 8px 26px -8px rgba(230, 184, 74, 0.55);
+}
+
+html[data-theme="dark"] .theme-toggle .tt-core {
+  transform: scale(1.45) rotate(-35deg);
+}
+
+/* the two soft lights behind every page turn into a slow aurora */
+html[data-theme="dark"] .page::before {
+  background: radial-gradient(closest-side, rgba(104, 126, 255, 0.34), transparent);
+  animation: aurora 14s ease-in-out infinite alternate;
+}
+
+html[data-theme="dark"] .page::after {
+  background: radial-gradient(closest-side, rgba(230, 184, 74, 0.17), transparent);
+  animation: aurora 18s ease-in-out -6s infinite alternate-reverse;
+}
+
+@keyframes aurora {
+  to {
+    transform: translate(60px, 40px) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="dark"] .page::before,
+  html[data-theme="dark"] .page::after {
+    animation: none;
+  }
+}
+
+/* code peeks on cards: a touch deeper than the card, with a hairline */
+html[data-theme="dark"] .bc-code {
+  background: #08090b;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .bc-code::after {
+  background: linear-gradient(transparent, #08090b);
+}

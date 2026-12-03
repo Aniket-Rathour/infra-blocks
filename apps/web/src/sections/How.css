@@ -1,6 +1,6 @@
 .how {
   position: relative;
-  background: #ffffff;
+  background: var(--bg);
 }
 
 /* tall track: the scroll position inside it chooses the open step */
@@ -164,7 +164,7 @@
   max-width: 34ch;
   font-size: clamp(0.98rem, min(1.7vw, 2.6vh), 1.35rem);
   line-height: 1.35;
-  color: #3a3d42;
+  color: var(--text-1);
 }
 
 .row-inner .demo {
@@ -175,7 +175,7 @@
   flex: none;
   height: 2px;
   margin-top: clamp(8px, 1.6vh, 16px);
-  background: rgba(17, 18, 20, 0.1);
+  background: rgb(var(--ink-rgb) / 0.1);
 }
 
 .how-prog i {
@@ -226,7 +226,7 @@
 .demo {
   min-height: 0;
   overflow: hidden;
-  background: rgba(244, 244, 241, 0.7);
+  background: rgb(var(--paper-rgb) / 0.7);
 }
 
 .demo.mac-dark {
@@ -242,9 +242,9 @@
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
-  border: 0.5px solid rgba(17, 18, 20, 0.16);
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.16);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 0.8rem;
 }
 
@@ -298,7 +298,7 @@
 }
 
 .d-results li.on small {
-  color: #b3b6bb;
+  color: rgb(var(--paper-rgb) / 0.62);
 }
 
 .d-results li.off {
@@ -328,9 +328,9 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border: 0.5px solid rgba(17, 18, 20, 0.28);
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.28);
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.8);
+  background: rgb(var(--glass-rgb) / 0.8);
   font-size: 0.76rem;
   font-weight: 500;
 }
@@ -410,7 +410,7 @@
   margin: 10px 0 0;
   font-size: 0.9rem;
   line-height: 1.5;
-  color: #55585d;
+  color: var(--text-2);
 }
 
 @media (max-width: 900px) {

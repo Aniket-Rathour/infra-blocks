@@ -1,7 +1,7 @@
 .hero {
   position: relative;
   height: 190vh;
-  background: #ffffff;
+  background: var(--bg);
 }
 
 .hero-stage {
@@ -10,7 +10,7 @@
   height: 100svh;
   min-height: 600px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--bg);
 }
 
 /* the lettering sits behind the scene, so blocks and the hand pass in front of it */
@@ -118,7 +118,7 @@
 
 .hero-status b {
   font-weight: 400;
-  color: #3a3d42;
+  color: var(--text-1);
 }
 
 .hero-status i {
@@ -172,7 +172,7 @@
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(236, 238, 242, 0.7));
+  background: linear-gradient(145deg, rgb(var(--glass-rgb) / 0.95), rgba(236, 238, 242, 0.7));
   box-shadow:
     0 6px 14px rgba(20, 24, 34, 0.14),
     inset 0 0.5px 0 #fff,
@@ -185,7 +185,7 @@
   border-radius: 5px;
   background: var(--t);
   box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0.5px 0 rgb(var(--hi-rgb) / 0.9),
     0 2px 5px rgba(20, 24, 34, 0.16);
 }
 
@@ -213,7 +213,7 @@
 
 .dock-tip small {
   font-size: 0.64rem;
-  color: #6b6e73;
+  color: var(--text-3);
 }
 
 .dock-item:hover .dock-tip,

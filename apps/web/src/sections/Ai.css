@@ -2,7 +2,7 @@
   position: relative;
   overflow: hidden;
   padding: clamp(64px, 10vw, 130px) var(--pad) clamp(72px, 10vw, 140px);
-  background: #ffffff;
+  background: var(--bg);
 }
 
 .ai-glow {
@@ -59,7 +59,7 @@
 
 .ai-lede {
   max-width: 40ch;
-  color: #55585d;
+  color: var(--text-2);
 }
 
 .ai-stage {
@@ -88,7 +88,7 @@
   background: transparent;
   font-size: 0.82rem;
   font-weight: 500;
-  color: #55585d;
+  color: var(--text-2);
   transition:
     background 0.3s var(--ease),
     color 0.3s var(--ease);
@@ -413,17 +413,17 @@
   animation: fade 0.4s var(--ease);
 }
 
-.pal-in {
+.ai-win .pal-in {
   padding: 12px 14px;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
   font-size: 0.78rem;
 }
 
-.pal-in span {
+.ai-win .pal-in span {
   color: #8d9096;
 }
 
-.pal-list li {
+.ai-win .pal-list li {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -431,17 +431,17 @@
   font-size: 0.78rem;
 }
 
-.pal-list li span {
+.ai-win .pal-list li span {
   color: #b6b9be;
 }
 
-.pal-list li small {
+.ai-win .pal-list li small {
   margin-left: auto;
   font-size: 0.6rem;
   color: #8d9096;
 }
 
-.pal-list li.sel {
+.ai-win .pal-list li.sel {
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -511,7 +511,7 @@
 .ai-points p {
   max-width: 38ch;
   font-size: 0.9rem;
-  color: #55585d;
+  color: var(--text-2);
 }
 
 @media (max-width: 900px) {

@@ -1,3 +1,4 @@
+import { isDark } from "../lib/theme.js";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { blocks, categories } from "../data/blocks.js";
 import { useInView, usePointer, useRaf } from "../lib/dom.js";
@@ -72,8 +73,9 @@ export default function Footer() {
     state.current = { p, morph, dark };
 
     // white at the top of the footer, pitch black by the end
-    const bg = Math.round(lerp(255, 4, dark));
-    const fgv = dark < 0.5 ? 17 : 255;
+    const night = isDark(); // dark mode starts out black and just stays that way
+    const bg = Math.round(lerp(night ? 10 : 255, 4, dark));
+    const fgv = night || dark >= 0.5 ? 255 : 17;
     const bgs = "rgb(" + bg + "," + bg + "," + Math.min(255, bg + 1) + ")";
     el.style.background = bgs;
     el.style.setProperty("--bg", bgs);

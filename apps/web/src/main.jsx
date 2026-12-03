@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import App from "./App.jsx";
+import "./dark.css";
 
 // "/aniket/admin" typed as a normal path becomes the hash route the app reads
 const m = window.location.pathname.match(/^(.*)\/(aniket\/admin(?:\/.*)?)$/);

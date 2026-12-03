@@ -2,7 +2,7 @@
   position: relative;
   overflow-x: clip;
   padding: clamp(72px, 12vw, 150px) var(--pad) clamp(64px, 10vw, 120px);
-  background: linear-gradient(to bottom, var(--paper-2), #ffffff);
+  background: linear-gradient(to bottom, var(--paper-2), var(--bg));
 }
 
 .featured-inner {
@@ -34,7 +34,7 @@
 
 .featured-lede {
   max-width: 38ch;
-  color: #55585d;
+  color: var(--text-2);
 }
 
 /* each window flies in from its own side, then drifts, and leans toward the pointer */

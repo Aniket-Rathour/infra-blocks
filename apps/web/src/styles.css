@@ -7,11 +7,53 @@
   --muted: #8b8b86;
   --line: rgba(17, 18, 20, 0.13);
   --accent: #111214;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #fcfcfa;
+  --text-1: #2a2b2e;
+  --text-2: #55585d;
+  --text-3: #6b6e73;
+  --faint: #b3b6bb;
+  --ink-rgb: 17 18 20;
+  --paper-rgb: 244 244 241;
+  --glass-rgb: 255 255 255;
+  --hi-rgb: 255 255 255;
+  --glow: transparent;
+  color-scheme: light;
   --body: "Inter Tight", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
   --serif: "Instrument Serif", Georgia, serif;
   --pad: clamp(20px, 4vw, 64px);
   --ease: cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+/* ---------------------------------------------------------- dark mode */
+
+html[data-theme="dark"] {
+  --paper: #0a0a0c;
+  --paper-2: #0e0e11;
+  --white: #17181c;
+  --ink: #f2f1ed;
+  --ink-2: #d9d9d5;
+  --muted: #8a8d93;
+  --line: rgba(244, 244, 241, 0.14);
+  --accent: #f2f1ed;
+  --bg: #0a0a0c;
+  --surface: #1a1b20;
+  --surface-2: #14151a;
+  --text-1: #d9dade;
+  --text-2: #a6a9b0;
+  --text-3: #8a8d93;
+  --faint: #55585e;
+  --ink-rgb: 244 244 241;
+  --paper-rgb: 10 10 12;
+  --glass-rgb: 28 29 35;
+  --hi-rgb: 120 124 138;
+  --glow: rgba(230, 184, 74, 0.14);
+  --t-k: #a9b8ff;
+  --t-s: #9fd6a8;
+  --t-n: #e9b872;
+  color-scheme: dark;
 }
 
 *,
@@ -108,16 +150,16 @@ button {
    more saturated, with a hairline edge and a long soft shadow. */
 
 .mac {
-  background: rgba(255, 255, 255, 0.34);
+  background: rgb(var(--glass-rgb) / 0.34);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
   backdrop-filter: blur(30px) saturate(180%);
-  border: 0.5px solid rgba(255, 255, 255, 0.6);
+  border: 0.5px solid rgb(var(--hi-rgb) / 0.6);
   border-radius: 18px;
   box-shadow:
     0 0 0 0.5px rgba(20, 24, 30, 0.08),
     0 18px 50px rgba(20, 28, 40, 0.14),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.25);
+    inset 0 0.5px 0 rgb(var(--hi-rgb) / 0.85),
+    inset 0 -0.5px 0 rgb(var(--hi-rgb) / 0.25);
 }
 
 .mac-dark {
@@ -144,12 +186,12 @@ button {
   align-items: center;
   gap: 8px;
   padding: 11px 14px;
-  border-bottom: 0.5px solid rgba(20, 24, 30, 0.1);
-  background: rgba(255, 255, 255, 0.28);
+  border-bottom: 0.5px solid rgb(var(--ink-rgb) / 0.1);
+  background: rgb(var(--glass-rgb) / 0.28);
   font-family: var(--mono);
   font-size: 0.66rem;
   letter-spacing: 0.04em;
-  color: #6b6e73;
+  color: var(--text-3);
 }
 
 .mac-dark .win-bar,

@@ -1,0 +1,85 @@
+.theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  overflow: hidden;
+  transition: background 0.25s var(--ease);
+}
+
+.theme-toggle:hover {
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+
+.theme-toggle svg {
+  transition: transform 0.7s var(--ease);
+}
+
+.theme-toggle:active svg {
+  transform: scale(0.8);
+}
+
+.tt-rays {
+  transform-origin: 12px 12px;
+  transition: transform 0.7s var(--ease), opacity 0.4s;
+}
+
+.tt-core {
+  transform-origin: 12px 12px;
+  transition: transform 0.7s var(--ease);
+}
+
+.tt-cut {
+  transition: cx 0.6s var(--ease), cy 0.6s var(--ease);
+}
+
+/* dark: the sun is bitten into a moon and the rays fold away */
+.theme-toggle.dark .tt-cut {
+  cx: 16;
+  cy: 8.5;
+}
+
+.theme-toggle.dark .tt-core {
+  transform: scale(1.18) rotate(-35deg);
+}
+
+.theme-toggle.dark .tt-rays {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.4);
+}
+
+.theme-toggle:not(.dark):hover .tt-rays {
+  transform: rotate(45deg);
+}
+
+.theme-toggle.wide {
+  width: auto;
+  height: auto;
+  grid-auto-flow: column;
+  justify-content: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--line);
+  border-radius: 14px;
+}
+
+/* the ring that spreads from the button */
+html.theme-fx::view-transition-old(root),
+html.theme-fx::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-fx::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-fx::view-transition-new(root) {
+  z-index: 2;
+}

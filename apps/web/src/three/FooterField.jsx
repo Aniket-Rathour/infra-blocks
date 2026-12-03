@@ -1,3 +1,4 @@
+import { isDark } from "../lib/theme.js";
 import { useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -131,7 +132,7 @@ function Field({ sectionRef, pointer, state, count }) {
     uniforms.uTime.value = clock.elapsedTime;
     uniforms.uPR.value = gl.getPixelRatio();
     uniforms.uSize.value = size.width < 700 ? 1.5 : 1.9;
-    uniforms.uColor.value.copy(INK).lerp(WHITE, smooth(0.47, 0.53, dark));
+    uniforms.uColor.value.copy(INK).lerp(WHITE, isDark() ? 1 : smooth(0.47, 0.53, dark));
     uniforms.uAlpha.value = (0.82 + 0.18 * dark) * (size.width < 700 ? 0.5 : 1);
 
     // pointer in scene units (the field sits at z = 0)

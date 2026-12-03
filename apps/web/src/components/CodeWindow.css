@@ -1,6 +1,6 @@
 .cw {
   position: relative;
-  background: rgba(255, 255, 255, 0.66);
+  background: rgb(var(--glass-rgb) / 0.66);
 }
 
 /* a soft light that follows the pointer across the glass */
@@ -9,7 +9,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.7), transparent 55%);
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(var(--glass-rgb) / 0.7), transparent 55%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.4s var(--ease);
@@ -27,7 +27,7 @@
   right: 0;
   top: 0;
   height: 1.75em;
-  background: linear-gradient(90deg, rgba(17, 18, 20, 0.07), rgba(17, 18, 20, 0.02));
+  background: linear-gradient(90deg, rgb(var(--ink-rgb) / 0.07), rgb(var(--ink-rgb) / 0.02));
   pointer-events: none;
   animation: scan 6s ease-in-out infinite;
 }
@@ -88,31 +88,31 @@
   flex: none;
   width: 34px;
   text-align: right;
-  color: #b3b6bb;
+  color: var(--faint);
   user-select: none;
 }
 
 .tx {
-  color: #2a2b2e;
+  color: var(--text-1);
 }
 
 .t-k {
-  color: #111214;
+  color: var(--t-k, var(--ink));
   font-weight: 600;
 }
 
 .t-s {
-  color: #5a5e66;
+  color: var(--t-s, var(--text-2));
 }
 
 .t-c {
-  color: #9a9ca1;
+  color: var(--muted);
   font-style: italic;
 }
 
 .t-n {
-  color: #111214;
-  text-decoration: underline dotted rgba(17, 18, 20, 0.4);
+  color: var(--t-n, var(--ink));
+  text-decoration: underline dotted rgb(var(--ink-rgb) / 0.4);
   text-underline-offset: 3px;
 }
 
@@ -123,8 +123,8 @@
   justify-content: space-between;
   gap: 12px 16px;
   padding: 14px 16px 16px;
-  border-top: 0.5px solid rgba(20, 24, 30, 0.1);
-  background: rgba(255, 255, 255, 0.4);
+  border-top: 0.5px solid rgb(var(--ink-rgb) / 0.1);
+  background: rgb(var(--glass-rgb) / 0.4);
 }
 
 .cw-meta h3 {
@@ -137,7 +137,7 @@
   max-width: 34ch;
   margin-top: 2px;
   font-size: 0.8rem;
-  color: #5c5f64;
+  color: var(--text-2);
 }
 
 .cw-tags {
@@ -148,13 +148,13 @@
 
 .cw-tags b {
   padding: 2px 8px;
-  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.2);
   border-radius: 999px;
   font-size: 0.58rem;
   font-weight: 400;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #55585d;
+  color: var(--text-2);
 }
 
 .cw-acts {
@@ -189,9 +189,9 @@
 
 .cw-btn {
   padding: 8px 15px;
-  border: 0.5px solid rgba(17, 18, 20, 0.3);
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.3);
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.7);
+  background: rgb(var(--glass-rgb) / 0.7);
   font-size: 0.76rem;
   font-weight: 500;
   transition:
@@ -201,7 +201,7 @@
 
 .cw-btn:hover {
   transform: translateY(-1px);
-  background: #fff;
+  background: var(--surface);
 }
 
 .cw-btn-ink {
