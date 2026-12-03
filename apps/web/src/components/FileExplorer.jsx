@@ -4,6 +4,7 @@ import { copyText, downloadBlob, downloadText, useFlash } from "../lib/dom.js";
 import { baseName, countFiles, flatFiles, linesOf, styleOf, treeOf } from "../lib/files.js";
 import { zipFiles } from "../lib/zip.js";
 import { actions } from "../lib/store.js";
+import CodeEditor from "./CodeEditor.jsx";
 import MorphCode from "./MorphCode.jsx";
 import { toast } from "./Toast.jsx";
 import "./FileExplorer.css";
@@ -30,7 +31,13 @@ function Kids({ open, children }) {
 
 // A folder shown the way an editor shows it: a tree on the left, tabs and the
 // code on the right. Used for any block that ships more than one file.
-export default function FileExplorer({ id, entries, main, added, customized }) {
+const tabOf = (p) => (/\.go$/.test(p) ? "\t" : /\.(py|rs|kt|java|swift|cs)$/.test(p) ? "    " : "  ");
+
+// Every file is editable. Edits live in the page that owns this explorer
+// (onEdit / onReset), so copy and download there hand over the edited files.
+export default function FileExplorer({ id, entries, main, added, customized, onEdit, onReset }) {
+  const [editing, setEditing] = useState(false);
+  const dirty = entries.filter((e) => e.edited);
   const first = main || entries[0]?.path;
   const [active, setActive] = useState(first);
   const [tabs, setTabs] = useState([first]);
@@ -112,12 +119,12 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
     if (await copyText(text)) {
       flashAll();
       actions.countCopy();
-      toast("Copied " + entries.length + " files", { sub: id });
+      toast("Copied " + entries.length + " files", { sub: id + (dirty.length ? " · with your edits" : "") });
     }
   };
   const zip = () => {
     downloadBlob(id + ".zip", zipFiles(entries.map((e) => ({ path: id + "/" + e.path, text: e.code.endsWith("\n") ? e.code : e.code + "\n" }))));
-    toast("Downloaded " + id + ".zip", { sub: entries.length + " files", icon: "↓" });
+    toast("Downloaded " + id + ".zip", { sub: entries.length + " files" + (dirty.length ? " · with your edits" : ""), icon: "↓" });
   };
 
   let row = 0;
@@ -149,7 +156,7 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
           >
             <span className="fx-ext mono">{st.label}</span>
             <span className="fx-name">{c.name}</span>
-            {e.kind === "main" && <em className="fx-main mono">{customized ? "edited" : "main"}</em>}
+            {(e.kind === "main" || e.edited) && <em className={"fx-main mono" + (e.edited ? " you" : "")}>{e.edited ? "yours" : customized ? "edited" : "main"}</em>}
             <small className="mono">{linesOf(e.code)}</small>
           </button>
         </li>
@@ -166,8 +173,20 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
         </span>
         <span className="fx-title mono">
           {id}/ <b>{entries.length} files</b>
+          {dirty.length > 0 && <b className="fx-pill">{dirty.length} edited</b>}
         </span>
         <span className="fx-bar-acts">
+          {dirty.length > 0 && (
+            <button
+              className="fx-btn"
+              onClick={() => {
+                onReset(null);
+                toast("Back to the original", { sub: dirty.length + " file" + (dirty.length === 1 ? "" : "s") + " reset", icon: "↺" });
+              }}
+            >
+              Reset all
+            </button>
+          )}
           <button className="fx-btn" onClick={copyAll}>
             {allLabel}
           </button>
@@ -211,6 +230,7 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
                     <button role="tab" aria-selected={p === active} onClick={() => setActive(p)}>
                       <i aria-hidden="true" />
                       {baseName(p)}
+                      {byPath[p].edited && <b className="fx-dirty" title="You edited this" />}
                     </button>
                     {tabs.length > 1 && (
                       <button className="fx-x" onClick={() => close(p)} aria-label={"Close " + baseName(p)}>
@@ -232,12 +252,25 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
               ))}
             </span>
             <span className="fx-path-acts">
+              <button className={editing ? "on" : ""} aria-pressed={editing} onClick={() => setEditing((x) => !x)}>
+                {editing ? "Done" : "Edit"}
+              </button>
+              {cur.edited && (
+                <button
+                  onClick={() => {
+                    onReset(cur.path);
+                    toast("Reset " + baseName(cur.path), { icon: "↺" });
+                  }}
+                >
+                  Reset
+                </button>
+              )}
               <button
                 onClick={async () => {
                   if (await copyText(cur.code)) {
                     flashCopy();
                     actions.countCopy();
-                    toast("Copied " + baseName(cur.path), { sub: cur.path });
+                    toast("Copied " + baseName(cur.path), { sub: cur.path + (cur.edited ? " · your version" : "") });
                   }
                 }}
               >
@@ -246,7 +279,7 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
               <button
                 onClick={() => {
                   downloadText(baseName(cur.path), cur.code + "\n");
-                  toast("Downloaded", { sub: baseName(cur.path), icon: "↓" });
+                  toast("Downloaded", { sub: baseName(cur.path) + (cur.edited ? " · your version" : ""), icon: "↓" });
                 }}
               >
                 ↓
@@ -254,9 +287,15 @@ export default function FileExplorer({ id, entries, main, added, customized }) {
             </span>
           </div>
 
-          <div className="code-view anim fx-code mono" key={cur.path} tabIndex={0} data-lenis-prevent>
-            {cur.kind === "main" ? <MorphCode code={cur.code} added={added} /> : <CodeLines code={cur.code} animate />}
-          </div>
+          {editing ? (
+            <div className="fx-editor" key={cur.path} data-lenis-prevent>
+              <CodeEditor value={cur.code} onChange={(t) => onEdit(cur.path, t)} tab={tabOf(cur.path)} rows={20} label="Type away. Copy and download hand over your version." />
+            </div>
+          ) : (
+            <div className="code-view anim fx-code mono" key={cur.path} tabIndex={0} data-lenis-prevent>
+              {cur.kind === "main" && !cur.edited ? <MorphCode code={cur.code} added={added} /> : <CodeLines code={cur.code} animate />}
+            </div>
+          )}
         </section>
       </div>
     </div>

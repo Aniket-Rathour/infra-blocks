@@ -428,3 +428,50 @@
     display: none;
   }
 }
+
+/* the visitor's own edits */
+.fx-pill {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #e6b84a;
+  color: #111214;
+  font-weight: 500;
+  animation: fxPop 0.4s var(--ease) both;
+}
+
+@keyframes fxPop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.fx-main.you {
+  background: #e6b84a;
+  color: #111214;
+}
+
+.fx-dirty {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: #e6b84a;
+}
+
+.fx-path-acts button.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fx-editor {
+  flex: 1;
+  padding: 4px 14px 16px;
+  animation: fxSwap 0.35s var(--ease) both;
+}
+
+.fx-editor .ce-box {
+  max-height: 560px;
+}

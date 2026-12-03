@@ -51,6 +51,7 @@ export default function BlockPage({ id, query = {} }) {
     b?.languages.includes(query.lang) ? query.lang : b?.languages.includes(remembered) ? remembered : first,
   );
   const [values, setValues] = useState(() => parseOpts(query.o));
+  const [edits, setEdits] = useState({}); // "lang::path" -> {text, base}: the visitor's own changes
   const head = useRef(null);
   const [stuck, setStuck] = useState(false);
   const [dockLabel, flashDock] = useFlash("Copy", "Copied ✓");
@@ -79,7 +80,28 @@ export default function BlockPage({ id, query = {} }) {
 
   const v = variantOf(b, curLang);
   const folder = isFolder(v);
-  const entries = entriesOf(v, result.code);
+  const ek = (p) => curLang + "::" + p;
+  const entries = entriesOf(v, result.code).map((e) => {
+    const x = edits[ek(e.path)];
+    return x && x.base === e.code ? { ...e, base: e.code, code: x.text, edited: true } : { ...e, base: e.code, edited: false };
+  });
+  // what Copy and Download hand over: the main file as the visitor left it
+  const mainCode = folder ? entries.find((e) => e.kind === "main").code : result.code;
+  const editEntry = (path, text) =>
+    setEdits((cur) => {
+      const base = entriesOf(v, result.code).find((e) => e.path === path);
+      const n = { ...cur };
+      if (!base || text === base.code) delete n[ek(path)];
+      else n[ek(path)] = { text, base: base.code };
+      return n;
+    });
+  const resetEdits = (path) =>
+    setEdits((cur) => {
+      if (!path) return {};
+      const n = { ...cur };
+      delete n[ek(path)];
+      return n;
+    });
   const changed = b.options.filter((o) => choiceOf(o, values) !== o.default).length;
   const diff = b.options.reduce(
     (t, o) => {
@@ -93,7 +115,14 @@ export default function BlockPage({ id, query = {} }) {
     if (newLang) {
       setLang(newLang);
       localStorage.setItem("ib:lang", newLang);
-    } else setValues((cur) => ({ ...cur, [optId]: choice }));
+    } else {
+      setValues((cur) => ({ ...cur, [optId]: choice }));
+      // options rebuild the main file, so an edit to it cannot ride along
+      if (folder && edits[ek(v.filename)]) {
+        resetEdits(v.filename);
+        toast("Your edit to " + v.filename + " was reset", { sub: "Options rebuild that file. Other files keep your edits.", icon: "!" });
+      }
+    }
   };
 
   const i = blocks.indexOf(b);
@@ -126,7 +155,7 @@ export default function BlockPage({ id, query = {} }) {
           <button
             className="btn btn-ink"
             onClick={async () => {
-              if (await copyText(result.code)) {
+              if (await copyText(mainCode)) {
                 flashCopy();
                 actions.countCopy();
                 toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
@@ -139,8 +168,8 @@ export default function BlockPage({ id, query = {} }) {
             className="btn btn-line"
             onClick={() => {
               if (folder) {
-                downloadBlob(b.id + ".zip", zipFiles(entries.map((e) => ({ path: b.id + "/" + e.path, text: e.code + "\n" }))));
-                toast("Downloaded " + b.id + ".zip", { sub: entries.length + " files", icon: "↓" });
+                downloadBlob(b.id + ".zip", zipFiles(entries.map((e) => ({ path: b.id + "/" + e.path, text: e.code.endsWith("\n") ? e.code : e.code + "\n" }))));
+                toast("Downloaded " + b.id + ".zip", { sub: entries.length + " files" + (entries.some((e) => e.edited) ? " · with your edits" : ""), icon: "↓" });
                 return;
               }
               downloadText(v.filename, result.code + "\n");
@@ -183,7 +212,7 @@ export default function BlockPage({ id, query = {} }) {
             </p>
           )}
           {folder ? (
-            <FileExplorer id={b.id} entries={entries} main={v.filename} added={result.added} customized={changed > 0} />
+            <FileExplorer id={b.id} entries={entries} main={v.filename} added={result.added} customized={changed > 0} onEdit={editEntry} onReset={resetEdits} />
           ) : (
             <CodePanel
               title={b.title}
@@ -305,7 +334,7 @@ export default function BlockPage({ id, query = {} }) {
             className="bp-dock-copy"
             tabIndex={stuck ? 0 : -1}
             onClick={async () => {
-              if (await copyText(result.code)) {
+              if (await copyText(mainCode)) {
                 flashDock();
                 actions.countCopy();
                 toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
