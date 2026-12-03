@@ -75,7 +75,7 @@
 
 .sf-small {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr);
   gap: 28px 32px;
   padding-top: clamp(28px, 4vw, 48px);
 }
@@ -135,6 +135,98 @@
   font-size: 0.6rem;
   letter-spacing: 0.14em;
   color: #85888e;
+}
+
+.sf-news p {
+  font-size: 0.84rem;
+  color: #b3b6bb;
+}
+
+.sf-news b {
+  font-weight: 500;
+  color: #f4f4f1;
+}
+
+.sf-news p button {
+  border-bottom: 0.5px solid currentColor;
+}
+
+.sf-form {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.3s var(--ease);
+}
+
+.sf-form:focus-within {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.sf-form.bad {
+  border-color: #e0715f;
+}
+
+.sf-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #f4f4f1;
+  font-size: 0.84rem;
+}
+
+.sf-form input::placeholder {
+  color: #6b6e73;
+}
+
+.sf-col .sf-form button {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #f4f4f1;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.sf-err {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.74rem;
+  color: #e0715f;
+}
+
+.sf-base button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.sf-base button:hover {
+  color: #f4f4f1;
+}
+
+.start-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+
+@media (max-width: 1000px) {
+  .sf-small {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sf-news {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 760px) {

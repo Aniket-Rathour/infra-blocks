@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef } from "react";
 import { useInView, useRaf } from "../lib/dom.js";
 import { pinProgress, scrollToId } from "../lib/scroll.js";
 import { statusAt } from "../three/timeline.js";
-import { goBrowse } from "../lib/route.js";
+import { goBrowse } from "../lib/route.jsx";
 import Boundary from "../lib/Boundary.jsx";
 import "./Hero.css";
 
@@ -10,11 +10,11 @@ const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
 
 // The five block types, in the same pale tints as the glass blocks on the table.
 export const DOCK = [
-  { name: "AUTH", tint: "#cfd3da", note: "password hashing, signing keys" },
-  { name: "SECURITY", tint: "#dfe6f3", note: "CSRF, CORS, client IP" },
-  { name: "RATE LIMIT", tint: "#17181b", note: "token bucket, backoff" },
-  { name: "LOGS", tint: "#e8d5ae", note: "redaction, structured logs" },
-  { name: "RETRY", tint: "#ffffff", note: "backoff with jitter" },
+  { name: "AUTH", tint: "#cfd3da", note: "password hashing, signing keys", go: ["", "Auth"] },
+  { name: "SECURITY", tint: "#dfe6f3", note: "CSRF, CORS, client IP", go: ["", "Security"] },
+  { name: "RATE LIMIT", tint: "#17181b", note: "token bucket, backoff", go: ["rate limit", ""] },
+  { name: "LOGS", tint: "#e8d5ae", note: "redaction, structured logs", go: ["", "Observability"] },
+  { name: "RETRY", tint: "#ffffff", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
 export default function Hero() {
@@ -97,7 +97,7 @@ export default function Hero() {
               onMouseLeave={() => (hover.current = -1)}
               onFocus={() => (hover.current = i)}
               onBlur={() => (hover.current = -1)}
-              onClick={() => goBrowse("")}
+              onClick={() => goBrowse(...d.go)}
               aria-label={d.name + ": " + d.note}
             >
               <span className="dock-tip mac">

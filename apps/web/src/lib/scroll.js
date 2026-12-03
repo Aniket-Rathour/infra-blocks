@@ -59,3 +59,21 @@ export function pinProgress(el) {
   const span = r.height - window.innerHeight;
   return span <= 0 ? 0 : clamp01(-r.top / span);
 }
+
+// Jump to the top of the page (used when the route changes).
+export function scrollTop(smoothly = false) {
+  if (lenis) lenis.scrollTo(0, smoothly ? { duration: 1.2 } : { immediate: true, force: true });
+  if (!lenis || !smoothly) window.scrollTo(0, 0);
+}
+
+// Lenis measures the page once; tell it when a new page changes the height.
+export function refreshScroll() {
+  if (lenis) lenis.resize();
+}
+
+// Pause smooth scrolling while a dialog is open.
+export function lockScroll(on) {
+  if (!lenis) return;
+  if (on) lenis.stop();
+  else lenis.start();
+}
