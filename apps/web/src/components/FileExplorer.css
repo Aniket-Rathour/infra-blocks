@@ -475,3 +475,48 @@
 .fx-editor .ce-box {
   max-height: 560px;
 }
+
+/* the Edit button has to be seen */
+.fx-path-acts button.fx-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fx-path-acts button.fx-edit:hover,
+.fx-path-acts button.fx-edit.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fx-path-acts button.fx-edit.on {
+  background: #e6b84a;
+  border-color: #e6b84a;
+  color: #111214;
+}
+
+.fx-edit.nudge {
+  animation: fxNudge 1.8s ease-in-out infinite;
+}
+
+@keyframes fxNudge {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(230, 184, 74, 0.7);
+  }
+  60% {
+    box-shadow: 0 0 0 9px rgba(230, 184, 74, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-edit.nudge {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(230, 184, 74, 0.6);
+  }
+}

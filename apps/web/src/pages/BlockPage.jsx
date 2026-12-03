@@ -152,6 +152,8 @@ export default function BlockPage({ id, query = {} }) {
           <p className="bp-about">{b.about}</p>
         </div>
         <div className="bp-acts">
+          {!folder && (
+            <>
           <button
             className="btn btn-ink"
             onClick={async () => {
@@ -178,6 +180,8 @@ export default function BlockPage({ id, query = {} }) {
           >
             {folder ? "Download .zip" : "Download"} <span aria-hidden="true">↓</span>
           </button>
+            </>
+          )}
           <SaveButton id={b.id} title={b.title} wide />
           <button
             className="btn-ghost"

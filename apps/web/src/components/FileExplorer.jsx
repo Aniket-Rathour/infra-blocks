@@ -37,6 +37,7 @@ const tabOf = (p) => (/\.go$/.test(p) ? "\t" : /\.(py|rs|kt|java|swift|cs)$/.tes
 // (onEdit / onReset), so copy and download there hand over the edited files.
 export default function FileExplorer({ id, entries, main, added, customized, onEdit, onReset }) {
   const [editing, setEditing] = useState(false);
+  const [tried, setTried] = useState(() => localStorage.getItem("ib:edit-tried") === "1");
   const dirty = entries.filter((e) => e.edited);
   const first = main || entries[0]?.path;
   const [active, setActive] = useState(first);
@@ -252,8 +253,21 @@ export default function FileExplorer({ id, entries, main, added, customized, onE
               ))}
             </span>
             <span className="fx-path-acts">
-              <button className={editing ? "on" : ""} aria-pressed={editing} onClick={() => setEditing((x) => !x)}>
-                {editing ? "Done" : "Edit"}
+              <button
+                className={"fx-edit" + (editing ? " on" : "") + (!editing && !tried ? " nudge" : "")}
+                aria-pressed={editing}
+                onClick={() => {
+                  setEditing((x) => !x);
+                  if (!tried) {
+                    setTried(true);
+                    localStorage.setItem("ib:edit-tried", "1");
+                  }
+                }}
+              >
+                <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {editing ? <path d="m4.5 10.5 3.5 3.5 7.5-8" /> : <path d="M3.5 16.5 4 12.8 13.2 3.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L7.2 16 3.5 16.5Z" />}
+                </svg>
+                {editing ? "Done editing" : "Edit file"}
               </button>
               {cur.edited && (
                 <button
