@@ -1,9 +1,9 @@
-/* Inter Tight Light with its overlaps removed, so outlined letters show
+/* Inter Tight Medium with its overlaps removed, so outlined letters show
    clean edges instead of the seams of a variable font (OFL, see /fonts). */
 @font-face {
   font-family: "Inter Tight Outline";
-  src: url("/fonts/inter-tight-light-outline.woff2") format("woff2");
-  font-weight: 300;
+  src: url("/fonts/inter-tight-medium-outline.woff2") format("woff2");
+  font-weight: 500;
   font-display: swap;
 }
 
@@ -84,30 +84,105 @@
   display: flex;
   flex-direction: column;
   font-family: "Inter Tight Outline", var(--body);
-  font-weight: 300;
+  font-weight: 500;
   line-height: 0.9;
   color: transparent;
-  -webkit-text-stroke: 1.15px var(--ink);
+  -webkit-text-stroke: 1.7px var(--ink);
+}
+
+.h-wrap {
+  --tx: clamp(4px, 0.5vw, 9px);
+  --trail: 120 150 235;
+  position: relative;
+}
+
+html[data-theme="dark"] .h-wrap {
+  --trail: 150 175 250;
+}
+
+/* two outline-only copies slide out behind the real one */
+.h-echo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  -webkit-text-stroke-color: rgb(var(--trail) / 0.7);
+  animation: h-trail 1.5s 0.5s var(--ease) both;
+}
+
+.h-echo.e1 {
+  --k: 1;
+}
+
+.h-echo.e2 {
+  --k: 2;
+  -webkit-text-stroke-color: rgb(var(--trail) / 0.38);
+}
+
+.h-main {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes h-trail {
+  from {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate(calc(var(--tx) * var(--k)), calc(var(--tx) * var(--k)));
+    opacity: 1;
+  }
+}
+
+.h-echo .h-a,
+.h-echo .h-b {
+  animation: none;
+}
+
+/* each line rises out of a slot, then the glassy extrusion grows behind it */
+.h-a,
+.h-b {
+  display: block;
+  clip-path: inset(-0.1em -0.3em -0.2em -0.3em);
+  animation: h-rise 1s var(--ease) both;
+}
+
+.h-b {
+  animation-delay: 0.12s;
+}
+
+@keyframes h-rise {
+  from {
+    opacity: 0;
+    transform: translateY(42%) skewY(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .h-a {
-  font-size: clamp(4.4rem, min(13vw, 19.5vh), 13.5rem);
+  font-size: clamp(4.4rem, min(13.4vw, 20vh), 14rem);
   letter-spacing: -0.055em;
   margin-left: -0.05em;
 }
 
 .h-b {
-  font-size: clamp(3rem, min(9vw, 13.5vh), 9.4rem);
+  font-size: clamp(3rem, min(9.2vw, 13.8vh), 9.6rem);
   letter-spacing: -0.05em;
   margin-left: -0.03em;
 }
 
 /* the last word turns serif italic, like every heading on the site */
-.hero-text h1 i {
+.hero-text h1 i,
+.hero-static h1 i {
   font-family: var(--serif);
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.02em;
+  -webkit-text-stroke-width: 1.5px;
 }
 
 @supports not (-webkit-text-stroke: 1px black) {
@@ -238,8 +313,12 @@ html[data-theme="dark"] .hero-grain {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-grain,
-  .hs-star {
+  .hs-star,
+  .h-a,
+  .h-b,
+  .h-echo {
     animation: none;
+    transform: translate(calc(var(--tx) * var(--k, 0)), calc(var(--tx) * var(--k, 0)));
   }
 }
 
@@ -453,10 +532,14 @@ html[data-theme="dark"] .hero-grain {
   display: flex;
   flex-direction: column;
   font-family: "Inter Tight Outline", var(--body);
-  font-weight: 300;
+  font-weight: 500;
   line-height: 0.92;
   color: transparent;
-  -webkit-text-stroke: 1px var(--ink);
+  -webkit-text-stroke: 1.4px var(--ink);
+}
+
+.hero-static .h-wrap {
+  --tx: 3px;
 }
 
 .hero-static .h-a {

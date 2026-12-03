@@ -17,6 +17,30 @@ export const DOCK = [
   { name: "RETRY", kind: "crumpled", note: "backoff with jitter", go: ["retry", ""] },
 ];
 
+// The headline: an ink outline with two fainter outlines trailing behind it,
+// so the letters look cut from glass. The trails are decoration only.
+function Headline() {
+  const lines = (
+    <>
+      <span className="h-a">Blocks,</span>
+      <span className="h-b">
+        already <i>built.</i>
+      </span>
+    </>
+  );
+  return (
+    <div className="h-wrap">
+      <h1 className="h-echo e2" aria-hidden="true">
+        {lines}
+      </h1>
+      <h1 className="h-echo e1" aria-hidden="true">
+        {lines}
+      </h1>
+      <h1 className="h-main">{lines}</h1>
+    </div>
+  );
+}
+
 // On a phone the hero is just type: no table, no hand, no scroll choreography.
 const PHONE = "(max-width: 760px)";
 
@@ -26,12 +50,7 @@ function StaticHero() {
       <p className="hero-kicker mono">
         <i aria-hidden="true" /> Production-ready code blocks
       </p>
-      <h1>
-        <span className="h-a">Blocks,</span>
-        <span className="h-b">
-          already <i>built.</i>
-        </span>
-      </h1>
+      <Headline />
       <p className="hero-para">
         Tested, typed code for the parts of every backend you keep rewriting. Pick a block, drop it in, ship. No install
         step, no lock-in.
@@ -92,12 +111,7 @@ function StageHero() {
           <p className="hero-kicker mono">
             <i aria-hidden="true" /> Production-ready code blocks
           </p>
-          <h1>
-            <span className="h-a">Blocks,</span>
-            <span className="h-b">
-              already <i>built.</i>
-            </span>
-          </h1>
+          <Headline />
         </div>
 
         <div className="hero-foot">
