@@ -1,21 +1,93 @@
-import { blocks, blockById, lineCount } from "../data/blocks.js";
+import { useEffect, useMemo, useState } from "react";
+import { codeFor, variantOf } from "../data/blocks.js";
+import Customizer from "../components/Customizer.jsx";
 import Page, { CodePanel, Command, SaveButton } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
 import { copyText, downloadText, useFlash } from "../lib/dom.js";
-import { actions } from "../lib/store.js";
+import { choiceOf, stat, hunksFor } from "../lib/patch.js";
+import { actions, useAllBlocks } from "../lib/store.js";
 import { goBlock, goBrowse, Link } from "../lib/route.jsx";
 import NotFound from "./NotFound.jsx";
 import "./pages.css";
 
-const testName = (b) => b.filename.replace(/\.(\w+)$/, (m, ext) => (ext === "go" ? "_test.go" : ".test." + ext));
+const testName = (file) => {
+  const m = file.match(/^(.*)\.(\w+)$/);
+  if (!m) return file + ".test";
+  const [, name, ext] = m;
+  if (ext === "go") return name + "_test.go";
+  if (ext === "py") return "test_" + name + ".py";
+  if (ext === "rb") return name + "_spec.rb";
+  return name + ".test." + ext;
+};
+
+// "jitter:on,strategy:linear" <-> { jitter: "on", strategy: "linear" }
+const parseOpts = (s) =>
+  Object.fromEntries(
+    String(s || "")
+      .split(",")
+      .map((p) => p.split(":"))
+      .filter((p) => p[0] && p[1]),
+  );
+
+const CLI_ID = (l) => l.toLowerCase().replace("#", "sharp");
+
+// the install command for the exact configuration on screen
+function command(b, lang, values) {
+  let c = "npx infra-blocks add " + b.id;
+  if (lang !== b.languages[0]) c += " --lang " + CLI_ID(lang);
+  const withs = b.options
+    .filter((o) => choiceOf(o, values) !== o.default)
+    .map((o) => (o.type === "toggle" ? o.id : o.id + "=" + choiceOf(o, values)));
+  if (withs.length) c += " --with " + withs.join(",");
+  return c;
+}
 
 // One block, in full: source, usage, tests and notes, with everything you
 // need to take it.
-export default function BlockPage({ id }) {
-  const b = blockById(id);
+export default function BlockPage({ id, query = {} }) {
+  const blocks = useAllBlocks().filter((x) => x.published !== false);
+  const b = blocks.find((x) => x.id === id);
   const [copyLabel, flashCopy] = useFlash("Copy source", "Copied ✓");
   const [shareLabel, flashShare] = useFlash("Share", "Link copied");
+
+  const first = b?.languages[0];
+  const remembered = localStorage.getItem("ib:lang");
+  const [lang, setLang] = useState(() =>
+    b?.languages.includes(query.lang) ? query.lang : b?.languages.includes(remembered) ? remembered : first,
+  );
+  const [values, setValues] = useState(() => parseOpts(query.o));
+  const curLang = b?.languages.includes(lang) ? lang : first;
+
+  // keep the address bar shareable without a history entry per click
+  useEffect(() => {
+    if (!b) return;
+    const p = new URLSearchParams();
+    if (curLang !== first) p.set("lang", curLang);
+    const o = b.options.filter((x) => choiceOf(x, values) !== x.default).map((x) => x.id + ":" + choiceOf(x, values));
+    if (o.length) p.set("o", o.join(","));
+    const q = p.toString();
+    history.replaceState(null, "", "#/blocks/" + b.id + (q ? "?" + q : ""));
+  }, [b, curLang, first, values]);
+
+  const result = useMemo(() => (b ? codeFor(b, curLang, values) : null), [b, curLang, values]);
   if (!b) return <NotFound what="block" />;
+
+  const v = variantOf(b, curLang);
+  const changed = b.options.filter((o) => choiceOf(o, values) !== o.default).length;
+  const diff = b.options.reduce(
+    (t, o) => {
+      const s = stat(hunksFor(o, curLang, choiceOf(o, values)));
+      return { add: t.add + s.add, del: t.del + s.del };
+    },
+    { add: 0, del: 0 },
+  );
+
+  const onChange = (optId, choice, newLang) => {
+    if (newLang) {
+      setLang(newLang);
+      localStorage.setItem("ib:lang", newLang);
+    } else setValues((cur) => ({ ...cur, [optId]: choice }));
+  };
 
   const i = blocks.indexOf(b);
   const prev = blocks[(i - 1 + blocks.length) % blocks.length];
@@ -36,7 +108,7 @@ export default function BlockPage({ id }) {
       <header className="bp-head">
         <div>
           <p className="eyebrow">
-            {b.category} · {b.language}
+            {b.category} · {b.languages.length} languages
           </p>
           <h1>
             {b.title.split(" ").slice(0, -1).join(" ")} <i>{b.title.split(" ").slice(-1)}</i>
@@ -47,10 +119,10 @@ export default function BlockPage({ id }) {
           <button
             className="btn btn-ink"
             onClick={async () => {
-              if (await copyText(b.code)) {
+              if (await copyText(result.code)) {
                 flashCopy();
                 actions.countCopy();
-                toast("Source copied", { sub: b.filename });
+                toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
               }
             }}
           >
@@ -59,8 +131,8 @@ export default function BlockPage({ id }) {
           <button
             className="btn btn-line"
             onClick={() => {
-              downloadText(b.filename, b.code + "\n");
-              toast("Downloaded", { sub: b.filename, icon: "↓" });
+              downloadText(v.filename, result.code + "\n");
+              toast("Downloaded", { sub: v.filename, icon: "↓" });
             }}
           >
             Download <span aria-hidden="true">↓</span>
@@ -91,13 +163,27 @@ export default function BlockPage({ id }) {
 
       <div className="bp-body">
         <div className="bp-main">
-          <Command text={"npx infra-blocks add " + b.id} />
+          <Customizer
+            block={b}
+            lang={curLang}
+            values={values}
+            changed={changed}
+            onChange={onChange}
+            onReset={() => setValues({})}
+          />
+          <Command text={command(b, curLang, values)} />
+          {changed > 0 && (
+            <p className="bp-diff mono" aria-live="polite">
+              <b>+{diff.add}</b> <em>−{diff.del}</em> lines from your options
+              {result.conflicts.length > 0 && <span> · {result.conflicts.length} change(s) overlapped and were skipped</span>}
+            </p>
+          )}
           <CodePanel
             title={b.title}
             tabs={[
-              { label: b.filename, code: b.code },
-              { label: "usage", code: b.usage },
-              { label: testName(b), code: b.tests },
+              { label: v.filename, code: result.code, added: result.added },
+              { label: "usage", code: v.usage },
+              { label: testName(v.filename), code: v.tests },
             ]}
           />
           <section className="bp-notes">
@@ -126,12 +212,16 @@ export default function BlockPage({ id }) {
                 </dd>
               </div>
               <div>
-                <dt>Language</dt>
-                <dd>{b.language}</dd>
+                <dt>Languages</dt>
+                <dd>{b.languages.join(", ")}</dd>
               </div>
               <div>
                 <dt>Size</dt>
-                <dd>{lineCount(b)} lines</dd>
+                <dd>{result.code.split("\n").length} lines</dd>
+              </div>
+              <div>
+                <dt>Options</dt>
+                <dd>{b.options.length ? b.options.length + " to customize" : "None"}</dd>
               </div>
               <div>
                 <dt>Depends on</dt>
@@ -168,10 +258,10 @@ export default function BlockPage({ id }) {
         </div>
         <div className="grid-3">
           {[...related, ...more].map((r) => (
-            <button key={r.id} className="card mac rel-card" onClick={() => goBlock(r.id)}>
+            <button key={r.id} className="card mac rel-card" onClick={() => goBlock(r.id, r.languages.includes(curLang) ? curLang : undefined)}>
               <span className="rel-top">
                 <span className="tag">{r.category}</span>
-                <span className="mono rel-file">{r.filename}</span>
+                <span className="mono rel-file">{r.languages.join(" · ")}</span>
               </span>
               <h3>{r.title}</h3>
               <p>{r.note}</p>

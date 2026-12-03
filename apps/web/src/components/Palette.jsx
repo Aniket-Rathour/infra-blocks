@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { blocks } from "../data/blocks.js";
+import { useBlocks } from "../lib/store.js";
 import { DOCS } from "../data/docs.jsx";
 import { go } from "../lib/route.jsx";
 import { lockScroll } from "../lib/scroll.js";
@@ -23,6 +23,7 @@ const PAGES = [
   { label: "About", to: "/about", hint: "Why this exists" },
   { label: "Account", to: "/account", hint: "Profile and settings" },
   { label: "Sign in", to: "/login", hint: "Or create an account" },
+  { label: "Admin: manage blocks", to: "/admin", hint: "Add and edit the library" },
 ];
 
 function score(hay, q) {
@@ -38,6 +39,7 @@ export default function Palette() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
+  const blocks = useBlocks();
   const input = useRef(null);
   const list = useRef(null);
 
@@ -73,11 +75,11 @@ export default function Palette() {
   const needle = q.trim().toLowerCase();
   const results = useMemo(() => {
     const b = blocks
-      .map((x) => ({ s: score(x.title + " " + x.id + " " + x.category + " " + x.language + " " + x.note, needle), x }))
+      .map((x) => ({ s: score(x.title + " " + x.id + " " + x.category + " " + x.languages.join(" ") + " " + x.note, needle), x }))
       .filter((r) => r.s > 0)
       .sort((a, z) => z.s - a.s)
       .slice(0, needle ? 8 : 5)
-      .map(({ s, x }) => ({ s, group: "Blocks", label: x.title, hint: x.category + " · " + x.language, to: "/blocks/" + x.id, icon: "▦" }));
+      .map(({ s, x }) => ({ s, group: "Blocks", label: x.title, hint: x.category + " · " + x.languages.join(", "), to: "/blocks/" + x.id, icon: "▦" }));
     const p = PAGES.map((x) => ({ s: score(x.label + " " + x.hint, needle), x }))
       .filter((r) => r.s > 0)
       .sort((a, z) => z.s - a.s)
@@ -94,7 +96,7 @@ export default function Palette() {
     const best = (g) => (g.length ? g[0].s : 0);
     const all = [b, d, p].sort((x, y) => best(y) - best(x)).flat();
     return all;
-  }, [needle, q]);
+  }, [needle, q, blocks]);
 
   useEffect(() => setSel(0), [needle]);
 

@@ -12,7 +12,7 @@
   position: sticky;
   top: 0;
   height: 100svh;
-  min-height: 640px;
+  min-height: 560px;
   overflow: hidden;
   background: #ffffff;
   color: var(--fg);
@@ -108,8 +108,8 @@
 
 .f-left {
   left: var(--pad);
-  top: clamp(130px, 19vh, 190px);
-  width: min(560px, 46vw);
+  top: clamp(112px, 17vh, 180px);
+  width: min(520px, 40vw);
 }
 
 .f-eyebrow {
@@ -120,8 +120,8 @@
 }
 
 .f-slide h2 {
-  margin-top: 14px;
-  font-size: clamp(2.8rem, 6vw, 5.4rem);
+  margin-top: clamp(8px, 1.6vh, 14px);
+  font-size: clamp(2.4rem, min(5.4vw, 9.5vh), 5.4rem);
   font-weight: 300;
   line-height: 0.98;
   letter-spacing: -0.04em;
@@ -135,12 +135,13 @@
 
 .f-copy {
   max-width: 40ch;
-  margin-top: 18px;
+  margin-top: clamp(8px, 1.8vh, 18px);
+  font-size: clamp(0.84rem, 1.9vh, 1rem);
   color: var(--fg-dim);
 }
 
 .f-rows {
-  margin-top: 28px;
+  margin-top: clamp(14px, 3vh, 28px);
   border-top: 0.5px solid var(--fg-line);
 }
 
@@ -149,12 +150,12 @@
   align-items: center;
   gap: 16px;
   width: 100%;
-  padding: 16px 0;
+  padding: clamp(9px, 1.9vh, 16px) 0;
   border: 0;
   border-bottom: 0.5px solid var(--fg-line);
   background: none;
   color: var(--fg);
-  font-size: 1.15rem;
+  font-size: clamp(0.98rem, 2.3vh, 1.15rem);
   letter-spacing: -0.02em;
   text-align: left;
   transition: padding-left 0.35s var(--ease);
@@ -228,7 +229,7 @@
 @media (max-width: 900px) {
   .f-left {
     width: calc(100vw - var(--pad) * 2);
-    top: 140px;
+    top: clamp(96px, 14vh, 140px);
   }
 
   .footer-rail {

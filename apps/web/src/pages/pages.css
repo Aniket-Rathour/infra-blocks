@@ -1453,3 +1453,28 @@ button.stat:hover {
   text-transform: none;
   color: inherit;
 }
+
+/* the line summary under the install command */
+.bp-diff {
+  margin: -2px 4px 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.bp-diff b {
+  font-weight: 500;
+  color: #1f8a52;
+}
+
+.bp-diff em {
+  margin-right: 4px;
+  font-style: normal;
+  color: #c0453a;
+}
+
+.bp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}

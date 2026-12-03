@@ -92,7 +92,7 @@ export function CodePanel({ tabs, title }) {
         </button>
       </div>
       <div className="code-view anim mono" key={cur.label} tabIndex={0} data-lenis-prevent>
-        <CodeLines code={cur.code} />
+        <CodeLines code={cur.code} added={cur.added} />
       </div>
     </div>
   );

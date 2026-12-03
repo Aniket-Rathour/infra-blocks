@@ -1,7 +1,8 @@
 import { useState } from "react";
 import Page, { PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
-import { blockById, categories, languages } from "../data/blocks.js";
+import { categories, LANGUAGES } from "../data/blocks.js";
+import { findBlock as blockById } from "../lib/store.js";
 import { actions, useStore, validEmail } from "../lib/store.js";
 import { Link } from "../lib/route.jsx";
 import "./pages.css";
@@ -127,7 +128,7 @@ export default function Submit({ query }) {
                 "language",
                 "Language",
                 <select value={f.language} onChange={set("language")}>
-                  {languages.slice(1).map((c) => (
+                  {LANGUAGES.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                   <option>Python</option>

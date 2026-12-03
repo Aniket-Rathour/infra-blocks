@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { blocks } from "../data/blocks.js";
+import { useBlocks } from "../lib/store.js";
 import CodeWindow from "../components/CodeWindow.jsx";
 import { WindowTray } from "../components/MacWindow.jsx";
 import { useWindows } from "../lib/windows.js";
@@ -19,7 +19,7 @@ const FROM = [
 
 function Slot({ id, index, wm }) {
   const ref = useReveal(0.12);
-  const block = blocks.find((b) => b.id === id);
+  const block = useBlocks().find((b) => b.id === id);
   const float = useRef(null);
 
   // the window leans toward the pointer
@@ -42,6 +42,7 @@ function Slot({ id, index, wm }) {
   };
 
   const f = FROM[index];
+  if (!block) return null;
   return (
     <div className={"slot slot-" + index} style={{ "--par": DEPTH[index] + "px" }}>
       <div
@@ -69,6 +70,7 @@ export default function Featured() {
   const [q, setQ] = useState("");
   const head = useReveal();
   const wm = useWindows();
+  const blocks = useBlocks();
   const labels = Object.fromEntries(blocks.map((b) => [b.id, b.filename]));
 
   useRaf(() => {

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import Page, { PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
-import { blockById } from "../data/blocks.js";
-import { actions, useStore, validEmail } from "../lib/store.js";
+import { actions, useAllBlocks, useStore, validEmail } from "../lib/store.js";
 import { go, goBlock, Link } from "../lib/route.jsx";
 import { TOOLS } from "./Tools.jsx";
 import "./pages.css";
 
 export default function Account() {
   const s = useStore();
+  const all = useAllBlocks();
   const user = s.user;
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -35,7 +35,7 @@ export default function Account() {
       </Page>
     );
 
-  const saved = s.saved.map(blockById).filter(Boolean);
+  const saved = s.saved.map((id) => all.find((b) => b.id === id)).filter(Boolean);
   const dirty = name.trim() !== user.name || email.trim() !== user.email;
 
   return (
