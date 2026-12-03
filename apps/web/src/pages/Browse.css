@@ -485,3 +485,218 @@
     display: none;
   }
 }
+
+/* ---- the big search ---- */
+
+.bs {
+  margin-bottom: 22px;
+}
+
+.bs-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 68px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 20px 44px -26px rgba(17, 18, 20, 0.4);
+  isolation: isolate;
+  transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease);
+}
+
+/* a soft light ring that turns while you type */
+.bs-box::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  z-index: -1;
+  border-radius: 23px;
+  background: conic-gradient(from var(--bs-a, 0deg), rgba(17, 18, 20, 0.18), rgba(150, 175, 255, 0.9), rgba(255, 210, 150, 0.9), rgba(17, 18, 20, 0.18));
+  opacity: 0.55;
+  transition: opacity 0.4s var(--ease);
+  animation: bsSpin 7s linear infinite;
+}
+
+.bs-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.bs-box:focus-within {
+  transform: translateY(-2px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 28px 54px -24px rgba(17, 18, 20, 0.5);
+}
+
+.bs-box:focus-within::before {
+  opacity: 1;
+}
+
+@property --bs-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes bsSpin {
+  to {
+    --bs-a: 360deg;
+  }
+}
+
+.bs-box svg {
+  flex: none;
+  color: #55585d;
+}
+
+.bs-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.bs-field input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: clamp(1.1rem, 2vw, 1.5rem);
+  letter-spacing: -0.02em;
+}
+
+.bs-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: clamp(1.1rem, 2vw, 1.5rem);
+  letter-spacing: -0.02em;
+  color: rgba(17, 18, 20, 0.4);
+  white-space: pre;
+  pointer-events: none;
+}
+
+.bs-ph b {
+  margin-left: 0.3em;
+  font-weight: 400;
+  color: rgba(17, 18, 20, 0.75);
+}
+
+.bs-ph i {
+  width: 2px;
+  height: 1.2em;
+  margin-left: 2px;
+  background: var(--ink);
+  animation: caret 1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.bs-box kbd {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(17, 18, 20, 0.07);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bs-x {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.bs-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.bs-hints span {
+  margin-right: 4px;
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bs-hints button {
+  padding: 5px 12px;
+  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border-radius: 999px;
+  background: none;
+  font-size: 0.8rem;
+  color: #55585d;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+
+.bs-hints button:hover {
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateY(-2px);
+}
+
+/* tags in the sidebar */
+
+.bz-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bz-tags button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 0.5px solid rgba(17, 18, 20, 0.2);
+  border-radius: 999px;
+  background: none;
+  font-size: 0.78rem;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+
+.bz-tags button:hover {
+  border-color: var(--ink);
+}
+
+.bz-tags button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.bz-tags small {
+  font-size: 0.6rem;
+  opacity: 0.55;
+}
+
+@media (max-width: 600px) {
+  .bs-box {
+    height: 58px;
+    padding: 0 16px;
+  }
+
+  .bs-box kbd {
+    display: none;
+  }
+}

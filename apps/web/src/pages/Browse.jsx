@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { categoriesOf, categoryNotes, lineCount, languagesOf } from "../data/blocks.js";
+import { categoriesOf, categoryNotes, lineCount, languagesOf, tagsOf } from "../data/blocks.js";
 import BlockCard from "../components/BlockCard.jsx";
 import Page, { Empty, PageHead, SaveButton } from "../components/Page.jsx";
 import { useBlocks, useStore } from "../lib/store.js";
@@ -25,6 +25,7 @@ function syncUrl(f) {
   if (f.q) p.set("q", f.q);
   if (f.cat !== "All") p.set("cat", f.cat);
   if (f.langs.length) p.set("lang", f.langs.join(","));
+  if (f.tags.length) p.set("tags", f.tags.join(","));
   if (f.sort !== "featured") p.set("sort", f.sort);
   if (f.custom) p.set("custom", "1");
   if (f.saved) p.set("saved", "1");
@@ -40,17 +41,91 @@ const Check = ({ on, children, count, onClick }) => (
   </button>
 );
 
+// A big search box. The placeholder types out real block names, so people
+// see what is in here before they type anything.
+function BigSearch({ value, onChange, words, hints, onHint }) {
+  const [ph, setPh] = useState("");
+  const input = useRef(null);
+  const key = words.join("|");
+
+  useEffect(() => {
+    if (!words.length) return;
+    let w = 0;
+    let c = 0;
+    let dir = 1;
+    let t;
+    const tick = () => {
+      const word = words[w % words.length].toLowerCase();
+      c += dir;
+      setPh(word.slice(0, c));
+      let wait = dir > 0 ? 70 : 32;
+      if (dir > 0 && c >= word.length) (dir = -1), (wait = 1400);
+      else if (dir < 0 && c <= 0) (dir = 1), w++, (wait = 350);
+      t = setTimeout(tick, wait);
+    };
+    t = setTimeout(tick, 600);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="bs">
+      <label className={"bs-box" + (value ? " has" : "")}>
+        <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <circle cx="9" cy="9" r="5.5" />
+          <path d="m13.5 13.5 4 4" strokeLinecap="round" />
+        </svg>
+        <span className="bs-field">
+          <input
+            ref={input}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && onChange("")}
+            aria-label="Search blocks"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {!value && (
+            <span className="bs-ph" aria-hidden="true">
+              Search <b>{ph}</b>
+              <i />
+            </span>
+          )}
+        </span>
+        {value ? (
+          <button type="button" className="bs-x mono" onClick={() => (onChange(""), input.current?.focus())}>
+            Clear
+          </button>
+        ) : (
+          <kbd className="mono">esc</kbd>
+        )}
+      </label>
+      {hints.length > 0 && !value && (
+        <p className="bs-hints">
+          <span className="mono">Try</span>
+          {hints.map((h) => (
+            <button key={h} onClick={() => onHint(h)}>
+              #{h}
+            </button>
+          ))}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // The library: a filter sidebar on the left, the blocks on the right.
 export default function Browse({ query }) {
   const blocks = useBlocks();
   const saved = useStore((s) => s.saved);
   const categories = useMemo(() => categoriesOf(blocks), [blocks]);
   const languages = useMemo(() => languagesOf(blocks), [blocks]);
+  const tags = useMemo(() => tagsOf(blocks), [blocks]);
 
   const [f, setF] = useState(() => ({
     q: query.q || "",
     cat: query.cat || "All",
     langs: parseLangs(query.lang),
+    tags: parseLangs(query.tags),
     sort: SORTS[query.sort] ? query.sort : "featured",
     custom: query.custom === "1",
     saved: query.saved === "1",
@@ -65,11 +140,12 @@ export default function Browse({ query }) {
       q: query.q || "",
       cat: query.cat || "All",
       langs: parseLangs(query.lang),
+    tags: parseLangs(query.tags),
       sort: SORTS[query.sort] ? query.sort : "featured",
       custom: query.custom === "1",
       saved: query.saved === "1",
     });
-  }, [query.q, query.cat, query.lang, query.sort, query.custom, query.saved]);
+  }, [query.q, query.cat, query.lang, query.tags, query.sort, query.custom, query.saved]);
 
   useEffect(() => syncUrl({ ...f, q: f.q.trim() }), [f]);
   useEffect(() => localStorage.setItem("ib:view2", view), [view]);
@@ -86,38 +162,26 @@ export default function Browse({ query }) {
 
   const needle = f.q.trim().toLowerCase();
   const matches = (b, skip) =>
-    (!needle || (b.title + " " + b.id + " " + b.note + " " + b.category + " " + b.languages.join(" ")).toLowerCase().includes(needle)) &&
+    (!needle || (b.title + " " + b.id + " " + b.note + " " + b.category + " " + b.languages.join(" ") + " " + b.tags.join(" ")).toLowerCase().includes(needle)) &&
     (skip === "cat" || f.cat === "All" || b.category === f.cat) &&
     (skip === "lang" || !f.langs.length || f.langs.some((l) => b.languages.includes(l))) &&
+    (skip === "tag" || !f.tags.length || f.tags.some((t) => b.tags.includes(t))) &&
     (!f.custom || b.options.length > 0) &&
     (!f.saved || saved.includes(b.id));
 
   const list = useMemo(() => blocks.filter((b) => matches(b)).sort(SORTS[f.sort].fn), [blocks, f, saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const catCount = (c) => blocks.filter((b) => matches(b, "cat") && (c === "All" || b.category === c)).length;
   const langCount = (l) => blocks.filter((b) => matches(b, "lang") && b.languages.includes(l)).length;
+  const tagCount = (t) => blocks.filter((b) => matches(b, "tag") && b.tags.includes(t)).length;
 
-  const active = (f.cat !== "All" ? 1 : 0) + f.langs.length + (f.custom ? 1 : 0) + (f.saved ? 1 : 0) + (needle ? 1 : 0);
-  const clear = () => set({ q: "", cat: "All", langs: [], custom: false, saved: false });
+  const active = (f.cat !== "All" ? 1 : 0) + f.langs.length + f.tags.length + (f.custom ? 1 : 0) + (f.saved ? 1 : 0) + (needle ? 1 : 0);
+  const clear = () => set({ q: "", cat: "All", langs: [], tags: [], custom: false, saved: false });
   const toggleLang = (l) => set({ langs: f.langs.includes(l) ? f.langs.filter((x) => x !== l) : [...f.langs, l] });
+  const toggleTag = (t) => set({ tags: f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t] });
   const previewLang = f.langs[0];
 
   const Sidebar = (
     <>
-      <div className="bz-block">
-        <label className="bz-search">
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5" />
-            <path d="m13.5 13.5 4 4" strokeLinecap="round" />
-          </svg>
-          <input value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Search blocks…" aria-label="Search blocks" />
-          {f.q && (
-            <button onClick={() => set({ q: "" })} aria-label="Clear search">
-              ×
-            </button>
-          )}
-        </label>
-      </div>
-
       <div className="bz-block">
         <p className="bz-h mono">Category</p>
         <ul className="bz-cats">
@@ -142,6 +206,20 @@ export default function Browse({ query }) {
           ))}
         </div>
       </div>
+
+      {tags.length > 0 && (
+        <div className="bz-block">
+          <p className="bz-h mono">Tags</p>
+          <div className="bz-tags">
+            {tags.map((t) => (
+              <button key={t} className={f.tags.includes(t) ? "on" : ""} aria-pressed={f.tags.includes(t)} onClick={() => toggleTag(t)}>
+                {t}
+                <small className="mono">{tagCount(t)}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bz-block">
         <p className="bz-h mono">Show</p>
@@ -205,6 +283,7 @@ export default function Browse({ query }) {
         </aside>
 
         <section className="bz-main">
+          <BigSearch value={f.q} onChange={(q) => set({ q })} words={blocks.map((b) => b.title)} hints={tags.slice(0, 6)} onHint={(t) => set({ q: "", tags: f.tags.includes(t) ? f.tags : [...f.tags, t] })} />
           <div className="bz-bar">
             <p className="bz-count mono" aria-live="polite">
               <b>{list.length}</b> {list.length === 1 ? "block" : "blocks"}
@@ -219,6 +298,11 @@ export default function Browse({ query }) {
               {f.langs.map((l) => (
                 <button key={l} onClick={() => toggleLang(l)}>
                   {l} <i>×</i>
+                </button>
+              ))}
+              {f.tags.map((t) => (
+                <button key={t} onClick={() => toggleTag(t)}>
+                  #{t} <i>×</i>
                 </button>
               ))}
               {f.custom && (

@@ -1,0 +1,77 @@
+.mc .ln {
+  opacity: 1 !important;
+  transform: none;
+  animation: none;
+}
+
+/* a line that arrives */
+.mc.moving .ln.fresh {
+  animation: mcIn 0.75s var(--ease) both !important;
+  animation-delay: calc(var(--k) * 12ms) !important;
+}
+
+@keyframes mcIn {
+  0% {
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(-26px);
+    background: rgba(46, 160, 98, 0.55);
+  }
+  40% {
+    max-height: 3em;
+    opacity: 1;
+  }
+  100% {
+    max-height: 3em;
+    transform: none;
+    background: rgba(46, 160, 98, 0.13);
+  }
+}
+
+/* a line that leaves */
+.mc .ln.gone {
+  overflow: hidden;
+  background: rgba(217, 83, 74, 0.2);
+  text-decoration: line-through;
+  text-decoration-color: rgba(217, 83, 74, 0.8);
+  animation: mcOut 1.1s var(--ease) both !important;
+}
+
+@keyframes mcOut {
+  0%,
+  35% {
+    max-height: 3em;
+    opacity: 1;
+  }
+  100% {
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+
+.mc .ln.gone .no {
+  color: #c0453a;
+}
+
+/* a sweep of light across the whole panel on every change */
+.code-view:has(.mc.moving)::after {
+  content: "";
+  position: sticky;
+  display: block;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  margin-top: -2px;
+  background: linear-gradient(90deg, transparent, #5be08f, transparent);
+  animation: mcScan 0.9s var(--ease) both;
+}
+
+@keyframes mcScan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

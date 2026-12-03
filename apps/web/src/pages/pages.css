@@ -56,7 +56,7 @@
 
 .bp-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 31vw, 440px);
   align-items: start;
   gap: 24px;
 }
@@ -76,6 +76,16 @@
   top: 96px;
   display: grid;
   gap: 16px;
+  max-height: calc(100svh - 116px);
+  padding: 2px;
+  margin: -2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.bp-side::-webkit-scrollbar {
+  display: none;
 }
 
 .bp-dl {
@@ -1347,6 +1357,24 @@ button.stat:hover {
   .bp-side,
   .submit-side {
     position: static;
+    max-height: none;
+  }
+
+  /* on a narrow screen the options come first, then the code */
+  .bp-side {
+    display: contents;
+  }
+
+  .bp-body > .bp-main {
+    order: 2;
+  }
+
+  .bp-side > .cz {
+    order: 1;
+  }
+
+  .bp-side > :not(.cz) {
+    order: 3;
   }
 
   .rm-cols {

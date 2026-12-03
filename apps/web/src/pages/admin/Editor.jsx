@@ -7,7 +7,7 @@ import { toast } from "../../components/Toast.jsx";
 import { CodeLines } from "../../lib/highlight.jsx";
 import { categoriesOf, codeFor, LANGUAGES, normalize, variantOf } from "../../data/blocks.js";
 import { applyHunks, choiceOf, hunksFor, hunksFromText, previewText, rebaseHunks, stat } from "../../lib/patch.js";
-import { availableLanguages, clone, defaultFile, diffRows, emptyBlock, newOption, nextVersion, slug, starter, validate } from "../../lib/admin.js";
+import { ADMIN, availableLanguages, clone, defaultFile, diffRows, emptyBlock, newOption, nextVersion, slug, starter, validate } from "../../lib/admin.js";
 import { actions, rawBlock, useAllBlocks } from "../../lib/store.js";
 import { go, Link } from "../../lib/route.jsx";
 import NotFound from "../NotFound.jsx";
@@ -647,13 +647,13 @@ export default function Editor({ id }) {
     setSaved(JSON.stringify(entry));
     setNote("");
     toast(isNew ? "Block created" : "Saved", { sub: entry.title + " · v" + entry.version });
-    if (isNew) go("/admin/edit/" + entry.id);
+    if (isNew) go(ADMIN + "/edit/" + entry.id);
     return true;
   };
 
   const leave = () => {
     if (dirty && !window.confirm("Leave without saving your changes?")) return;
-    go("/admin");
+    go(ADMIN);
   };
 
   const counts = {
@@ -666,7 +666,7 @@ export default function Editor({ id }) {
   return (
     <Page className="admin ed" cta={false}>
       <nav className="crumbs" aria-label="Breadcrumb">
-        <Link to="/">Home</Link> / <Link to="/admin">Admin</Link> / <b>{isNew ? "New block" : d.title || id}</b>
+        <Link to="/">Home</Link> / <Link to={ADMIN}>Admin</Link> / <b>{isNew ? "New block" : d.title || id}</b>
       </nav>
 
       <header className="ed-head">

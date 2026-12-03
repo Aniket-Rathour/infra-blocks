@@ -174,15 +174,6 @@ export default function BlockPage({ id, query = {} }) {
 
       <div className="bp-body">
         <div className="bp-main">
-          <Customizer
-            block={b}
-            lang={curLang}
-            values={values}
-            changed={changed}
-            onChange={onChange}
-            onReset={() => setValues({})}
-            onPreset={(v) => setValues({ ...v })}
-          />
           <Command text={command(b, curLang, values)} />
           {changed > 0 && (
             <p className="bp-diff mono" aria-live="polite">
@@ -193,7 +184,7 @@ export default function BlockPage({ id, query = {} }) {
           <CodePanel
             title={b.title}
             tabs={[
-              { label: v.filename, code: result.code, added: result.added },
+              { label: v.filename, code: result.code, added: result.added, morph: true },
               { label: "usage", code: v.usage },
               { label: testName(v.filename), code: v.tests },
             ]}
@@ -214,7 +205,16 @@ export default function BlockPage({ id, query = {} }) {
         </div>
 
         <aside className="bp-side">
-          <div className="card mac">
+          <Customizer side
+            block={b}
+            lang={curLang}
+            values={values}
+            changed={changed}
+            onChange={onChange}
+            onReset={() => setValues({})}
+            onPreset={(v) => setValues({ ...v })}
+          />
+          <div className="card mac bp-glance">
             <p className="eyebrow">At a glance</p>
             <dl className="bp-dl">
               <div>

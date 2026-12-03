@@ -197,8 +197,7 @@ export const DOCS = [
         </ul>
         <h3>The manifest</h3>
         <p>
-          A block is one JSON record. It has a main version of the code for each language, and any number of options. This is exactly what the{" "}
-          <Link to="/admin">admin workshop</Link> saves and exports.
+          A block is one JSON record. It has a main version of the code for each language, and any number of options.
         </p>
         <CodePanel
           tabs={[
@@ -244,7 +243,7 @@ export const DOCS = [
           Every block can offer options. A <b>toggle</b> is a switch, like “Add jitter”. A <b>choice</b> is a pick of one, like Exponential, Linear or Fixed.
           When a visitor changes one, the code on the page updates at once, the install command follows, and the link they share remembers it.
         </p>
-        <h3>How an admin defines one</h3>
+        <h3>How one is defined</h3>
         <ol>
           <li>Write the main version of the code once, per language.</li>
           <li>Add an option and give it a label and a sentence of help.</li>
@@ -275,49 +274,6 @@ export const DOCS = [
         <p>
           Try it: open the <Link to="/blocks/retry-backoff">retry block</Link> and flip a switch.
         </p>
-      </>
-    ),
-  },
-  {
-    id: "admin",
-    group: "Contribute",
-    title: "The admin workshop",
-    summary: "Add blocks, languages and options without touching the repo.",
-    body: (
-      <>
-        <p>
-          The <Link to="/admin">workshop</Link> is where the library is made. Right now it saves to this browser only; the shape of every record is ready for a
-          database.
-        </p>
-        <h3>Making a block</h3>
-        <ul>
-          <li>
-            <b>Details</b>: title, slug, category, summary and notes.
-          </li>
-          <li>
-            <b>Code</b>: add languages, then the main code, a usage example and tests for each.
-          </li>
-          <li>
-            <b>Options</b>: add toggles and choices, and edit the code for each one. A live difference shows what changes.
-          </li>
-          <li>
-            <b>Preview</b>: use the block exactly as a visitor would, before it goes live.
-          </li>
-          <li>
-            <b>History</b>: every save is a version. Restore any of them.
-          </li>
-        </ul>
-        <h3>The checks</h3>
-        <p>
-          The panel on the right stops a block that cannot work (an empty file, a clashing slug, an option that no longer fits the code) and gives advice on the
-          rest (missing tests, a language with no change for an option).
-        </p>
-        <h3>Submissions</h3>
-        <p>
-          Anything sent through <Link to="/submit">Submit a block</Link> lands in the inbox. One click turns it into a draft to finish.
-        </p>
-        <h3>Backups</h3>
-        <p>Export the whole library as JSON at any time, and import it back on another machine.</p>
       </>
     ),
   },

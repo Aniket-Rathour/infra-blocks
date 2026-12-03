@@ -3,7 +3,7 @@ import Page, { Empty, PageHead } from "../../components/Page.jsx";
 import { toast } from "../../components/Toast.jsx";
 import { downloadText } from "../../lib/dom.js";
 import { actions, rawCatalog, useAllBlocks, useStore } from "../../lib/store.js";
-import { clone, fromSubmission, slug } from "../../lib/admin.js";
+import { ADMIN, clone, fromSubmission, slug } from "../../lib/admin.js";
 import { go, Link } from "../../lib/route.jsx";
 import "./admin.css";
 
@@ -37,7 +37,7 @@ export default function Admin() {
     for (let n = 2; all.some((x) => x.id === id); n++) id = slug(raw.id + "-copy-" + n);
     actions.saveBlock({ ...raw, id, title: raw.title + " (copy)", published: false, version: "0.1.0" });
     toast("Duplicated", { sub: id });
-    go("/admin/edit/" + id);
+    go(ADMIN + "/edit/" + id);
   };
 
   const remove = (b) => {
@@ -51,7 +51,7 @@ export default function Admin() {
     actions.saveBlock(draft);
     actions.setSubmissionStatus(sub.id, "Accepted");
     toast("Draft created", { sub: draft.title });
-    go("/admin/edit/" + draft.id);
+    go(ADMIN + "/edit/" + draft.id);
   };
 
   const exportAll = () => {
@@ -173,7 +173,7 @@ export default function Admin() {
             Import ↑
           </button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={importFile} />
-          <button className="btn btn-ink" onClick={() => go("/admin/new")}>
+          <button className="btn btn-ink" onClick={() => go(ADMIN + "/new")}>
             New block +
           </button>
         </div>
@@ -190,7 +190,7 @@ export default function Admin() {
           </li>
           {list.map((b) => (
             <li key={b.id} className="ad-row">
-              <button className="ad-name" onClick={() => go("/admin/edit/" + b.id)}>
+              <button className="ad-name" onClick={() => go(ADMIN + "/edit/" + b.id)}>
                 <b>{b.title}</b>
                 <small className="mono">
                   {b.category} · {b.id} · v{b.version || "1.0.0"}
@@ -234,7 +234,7 @@ export default function Admin() {
         <Empty
           title={all.length ? "Nothing matches." : "The library is empty."}
           action={
-            <button className="btn btn-ink" onClick={() => (all.length ? (setQ(""), setShow("all")) : go("/admin/new"))}>
+            <button className="btn btn-ink" onClick={() => (all.length ? (setQ(""), setShow("all")) : go(ADMIN + "/new"))}>
               {all.length ? "Clear the search" : "Add the first block"}
             </button>
           }

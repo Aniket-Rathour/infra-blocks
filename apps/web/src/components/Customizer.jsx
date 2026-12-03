@@ -45,11 +45,11 @@ const same = (block, a, b) => block.options.every((o) => choiceOf(o, a) === choi
 
 const hasEffect = (o, lang) => o.choices.some((c) => c.id !== o.default && (o.patches?.[lang]?.[c.id] || []).length > 0);
 
-export default function Customizer({ block, lang, values, onChange, onReset, onPreset, changed }) {
+export default function Customizer({ block, lang, values, onChange, onReset, onPreset, changed, side }) {
   const opts = block.options;
   const presets = block.presets || [];
   return (
-    <section className="cz mac" aria-label="Customize this block">
+    <section className={"cz mac" + (side ? " cz-side" : "")} aria-label="Customize this block">
       <header className="cz-head">
         <div>
           <p className="eyebrow">Make it yours</p>

@@ -1456,6 +1456,22 @@ export const SEED = [
   },
 ];
 
+const TAGS = {
+  "password-hashing": ["crypto", "login"],
+  "jwt-signing": ["tokens", "crypto"],
+  "csrf-protection": ["http", "middleware"],
+  "cors-allowlist": ["http", "middleware"],
+  "client-ip": ["http", "proxy"],
+  "retry-backoff": ["resilience", "http"],
+  "token-bucket": ["rate-limit", "resilience"],
+  "circuit-breaker": ["resilience"],
+  "idempotency-key": ["http", "payments"],
+  "log-redaction": ["logging", "privacy"],
+  "request-id": ["http", "logging"],
+  "structured-logger": ["logging"],
+};
+SEED.forEach((b) => (b.tags = TAGS[b.id] || []));
+
 // ---------------------------------------------------------------- reading blocks
 
 // A block as the pages read it: the first language is the "main" one, and its
@@ -1498,10 +1514,19 @@ export const lineCount = (b, lang) => {
   return (v.code || "").split("\n").length;
 };
 
+// What the filters show comes from the blocks that exist: add a block in a new
+// language, category or tag and it appears here by itself.
 export function categoriesOf(list) {
-  const seen = categories.slice(1);
-  list.forEach((b) => b.category && !seen.includes(b.category) && seen.push(b.category));
-  return ["All", ...seen];
+  const present = new Set(list.map((b) => b.category).filter(Boolean));
+  const known = categories.slice(1).filter((c) => present.has(c));
+  const extra = [...present].filter((c) => !categories.includes(c)).sort();
+  return ["All", ...known, ...extra];
+}
+
+export function tagsOf(list) {
+  const n = {};
+  list.forEach((b) => (b.tags || []).forEach((t) => (n[t] = (n[t] || 0) + 1)));
+  return Object.keys(n).sort((a, z) => n[z] - n[a] || a.localeCompare(z));
 }
 
 export function languagesOf(list) {

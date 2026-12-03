@@ -70,10 +70,14 @@ function resolve({ page, parts, query, n }) {
       return [<Auth key="signup" mode="signup" />, "Create an account"];
     case "account":
       return [<Account />, "Account"];
-    case "admin":
-      if (a === "new") return [<Editor key="new" />, "New block · Admin"];
-      if (a === "edit" && parts[2]) return [<Editor key={parts[2]} id={parts[2]} />, "Edit · Admin"];
-      return [<Admin />, "Admin"];
+    case "aniket": {
+      // the workshop: reachable only by typing /aniket/admin
+      if (a !== "admin") return [<NotFound />, "Not found"];
+      const [, , sub, bid] = parts;
+      if (sub === "new") return [<Editor key="new" />, "New block"];
+      if (sub === "edit" && bid) return [<Editor key={bid} id={bid} />, "Edit block"];
+      return [<Admin />, "Workshop"];
+    }
     default:
       return [<NotFound />, "Not found"];
   }

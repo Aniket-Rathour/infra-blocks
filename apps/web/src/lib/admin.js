@@ -4,6 +4,9 @@ import { applyHunks, diffHunks, hunksFor, resolveCode, choiceOf } from "./patch.
 // Everything the admin editor needs to know about a block that is not UI:
 // names, starter files, and the checks that stop a half-made block going live.
 
+// The workshop has no link anywhere on the site. You get there by typing this address.
+export const ADMIN = "/aniket/admin";
+
 export const slug = (s) =>
   String(s || "")
     .toLowerCase()

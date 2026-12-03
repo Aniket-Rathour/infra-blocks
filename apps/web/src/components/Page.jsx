@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CodeLines } from "../lib/highlight.jsx";
+import MorphCode from "./MorphCode.jsx";
 import { copyText, useFlash } from "../lib/dom.js";
 import { refreshScroll } from "../lib/scroll.js";
 import { actions, useStore } from "../lib/store.js";
@@ -92,7 +93,7 @@ export function CodePanel({ tabs, title }) {
         </button>
       </div>
       <div className="code-view anim mono" key={cur.label} tabIndex={0} data-lenis-prevent>
-        <CodeLines code={cur.code} added={cur.added} />
+        {cur.morph ? <MorphCode code={cur.code} added={cur.added} /> : <CodeLines code={cur.code} added={cur.added} />}
       </div>
     </div>
   );

@@ -238,3 +238,65 @@
   text-transform: uppercase;
   color: #b9741b !important;
 }
+
+/* in the narrow column beside the code */
+.cz-side {
+  padding: 20px;
+}
+
+.cz-side .cz-head {
+  margin-bottom: 14px;
+}
+
+.cz-side .cz-head h2 {
+  font-size: 1.6rem;
+}
+
+.cz-side .cz-langs {
+  width: 100%;
+}
+
+.cz-side .cz-langs button {
+  flex: 1;
+}
+
+.cz-side .cz-grid {
+  grid-template-columns: 1fr;
+}
+
+.cz-side .cz-opt {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.cz-side .cz-opt:has(.cz-seg) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cz-side .cz-opt-text {
+  flex: 1;
+}
+
+.cz-opt {
+  position: relative;
+  overflow: hidden;
+}
+
+/* a little burst of light when an option turns on or changes */
+.cz-opt.changed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(91, 224, 143, 0.28), transparent 80%);
+  transform: translateX(-100%);
+  animation: czSweep 0.9s var(--ease) both;
+  pointer-events: none;
+}
+
+@keyframes czSweep {
+  to {
+    transform: translateX(100%);
+  }
+}

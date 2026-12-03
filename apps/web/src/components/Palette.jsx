@@ -23,7 +23,6 @@ const PAGES = [
   { label: "About", to: "/about", hint: "Why this exists" },
   { label: "Account", to: "/account", hint: "Profile and settings" },
   { label: "Sign in", to: "/login", hint: "Or create an account" },
-  { label: "Admin: manage blocks", to: "/admin", hint: "Add and edit the library" },
 ];
 
 function score(hay, q) {
