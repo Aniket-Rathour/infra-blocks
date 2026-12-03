@@ -195,3 +195,46 @@
     background: rgba(46, 160, 98, 0.4);
   }
 }
+
+.cz-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.cz-presets span {
+  margin-right: 6px;
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cz-presets button {
+  padding: 6px 14px;
+  border: 0.5px solid rgba(17, 18, 20, 0.25);
+  border-radius: 999px;
+  background: none;
+  font-size: 0.8rem;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+
+.cz-presets button:hover {
+  border-color: var(--ink);
+}
+
+.cz-presets button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cz-warn {
+  margin-top: 6px;
+  font-size: 0.6rem !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b9741b !important;
+}

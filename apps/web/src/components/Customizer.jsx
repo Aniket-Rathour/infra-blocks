@@ -41,8 +41,13 @@ export function OptionControl({ option, value, onChange, lang }) {
   );
 }
 
-export default function Customizer({ block, lang, values, onChange, onReset, changed }) {
+const same = (block, a, b) => block.options.every((o) => choiceOf(o, a) === choiceOf(o, b));
+
+const hasEffect = (o, lang) => o.choices.some((c) => c.id !== o.default && (o.patches?.[lang]?.[c.id] || []).length > 0);
+
+export default function Customizer({ block, lang, values, onChange, onReset, onPreset, changed }) {
   const opts = block.options;
+  const presets = block.presets || [];
   return (
     <section className="cz mac" aria-label="Customize this block">
       <header className="cz-head">
@@ -61,6 +66,23 @@ export default function Customizer({ block, lang, values, onChange, onReset, cha
         </div>
       </header>
 
+      {opts.length > 0 && presets.length > 0 && onPreset && (
+        <div className="cz-presets" role="group" aria-label="Presets">
+          <span className="mono">Start from</span>
+          <button className={changed === 0 ? "on" : ""} aria-pressed={changed === 0} onClick={onReset}>
+            Defaults
+          </button>
+          {presets.map((p) => {
+            const on = same(block, values, p.values);
+            return (
+              <button key={p.id} className={on ? "on" : ""} aria-pressed={on} onClick={() => onPreset(p.values)}>
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {opts.length ? (
         <>
           <ul className="cz-grid">
@@ -69,6 +91,7 @@ export default function Customizer({ block, lang, values, onChange, onReset, cha
                 <div className="cz-opt-text">
                   <b>{o.label}</b>
                   {o.help && <small>{o.help}</small>}
+                  {!hasEffect(o, lang) && <small className="cz-warn mono">No difference in {lang}</small>}
                 </div>
                 <OptionControl option={o} value={values[o.id]} lang={lang} onChange={(c) => onChange(o.id, c)} />
               </li>

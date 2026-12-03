@@ -181,6 +181,7 @@ export default function BlockPage({ id, query = {} }) {
             changed={changed}
             onChange={onChange}
             onReset={() => setValues({})}
+            onPreset={(v) => setValues({ ...v })}
           />
           <Command text={command(b, curLang, values)} />
           {changed > 0 && (

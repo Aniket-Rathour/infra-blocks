@@ -512,6 +512,7 @@ function Preview({ d, lang, setLang }) {
         changed={changed}
         onChange={(id, c, l) => (l ? setLang(l) : setValues((v) => ({ ...v, [id]: c })))}
         onReset={() => setValues({})}
+        onPreset={(v) => setValues({ ...v })}
       />
       <div className="code-panel mac win">
         <div className="win-bar">

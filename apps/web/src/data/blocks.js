@@ -1242,6 +1242,7 @@ export const SEED = [
         Python: { on: [rep(pwPy.code, "key = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)", 'key = hashlib.scrypt(pw.encode() + os.environ["PEPPER"].encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)')] },
       }),
     ],
+    presets: [{ id: "hardened", label: "Hardened", values: { cost: "strong", pepper: "on" } }],
   },
   {
     ...common,
@@ -1340,6 +1341,10 @@ export const SEED = [
       "The last error is rethrown unchanged, so your catch blocks still work.",
     ],
     options: retryOptions,
+    presets: [
+      { id: "production", label: "Production", values: { jitter: "on", log: "on", strategy: "exponential" } },
+      { id: "quiet", label: "Quiet and simple", values: { jitter: "off", log: "off", strategy: "fixed" } },
+    ],
   },
   {
     ...common,
@@ -1465,6 +1470,7 @@ export function normalize(raw) {
     options: raw.options || [],
     notes: raw.notes || [],
     tags: raw.tags || [],
+    presets: raw.presets || [],
     license: raw.license || "MIT",
     version: raw.version || "1.0.0",
     language: lang,
