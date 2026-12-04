@@ -122,18 +122,18 @@ export default function Docs({ section }) {
         ty = -Math.min(local, reads[i]);
         op = 1;
         if (turning) {
-          ty -= p * 56;
-          op = calm ? (p > 0.5 ? 0 : 1) : 1 - Math.min(1, p * 1.25);
-          sc = 1 - p * 0.05;
-          rx = p * 9;
-          bl = p * 7;
+          ty -= p * 48;
+          op = calm ? (p > 0.5 ? 0 : 1) : 1 - Math.min(1, p / 0.45);
+          sc = 1 - p * 0.04;
+          rx = p * 7;
+          bl = p * 2;
         }
       } else if (k === i + 1 && turning) {
-        ty = (1 - p) * 110;
-        op = calm ? (p > 0.5 ? 1 : 0) : Math.max(0, (p - 0.15) / 0.85);
-        sc = 1.05 - p * 0.05;
-        rx = -(1 - p) * 8;
-        bl = (1 - p) * 7;
+        ty = (1 - p) * 96;
+        op = calm ? (p > 0.5 ? 1 : 0) : Math.max(0, (p - 0.55) / 0.45);
+        sc = 0.96 + p * 0.04;
+        rx = -(1 - p) * 6;
+        bl = (1 - p) * 2;
       }
       el.style.opacity = op.toFixed(3);
       el.style.visibility = op < 0.01 ? "hidden" : "visible";

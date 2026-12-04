@@ -2238,6 +2238,9 @@ button.stat:hover {
   position: relative;
   min-width: 0;
   min-height: 0;
+  /* a little room on each side, so a tilted page is never cut at the edge */
+  margin: 0 -40px;
+  padding: 0 40px;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 calc(100% - 40px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 calc(100% - 40px), transparent 100%);
@@ -2246,8 +2249,8 @@ button.stat:hover {
 .dp-doc {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 40px;
+  right: 40px;
   padding-top: 20px;
   visibility: hidden;
   opacity: 0;
@@ -2308,5 +2311,15 @@ button.stat:hover {
 @media (max-width: 900px) {
   .dp-side {
     top: auto;
+  }
+
+  .dp-view {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  .dp-doc {
+    left: 16px;
+    right: 16px;
   }
 }
