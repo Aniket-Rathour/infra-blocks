@@ -14,7 +14,7 @@ const GITHUB = "https://github.com/Aniket-Rathour/infra-blocks";
 const COLUMNS = [
   { title: "Library", links: [["All blocks", "/browse"], ["Saved blocks", "/saved"], ["Submit a block", "/submit"], ["Changelog", "/changelog"]] },
   { title: "Learn", links: [["Docs", "/docs"], ["Quick start", "/docs/quick-start"], ["Writing a block", "/docs/writing-a-block"], ["FAQ", "/docs/faq"]] },
-  { title: "For AI", links: [["Claude plugin", "/tools/claude"], ["VS Code", "/tools/vscode"], ["Command line", "/tools/cli"], ["Roadmap", "/roadmap"]] },
+  { title: "Integrations", links: [["Claude plugin", "/tools/claude"], ["VS Code", "/tools/vscode"], ["Command line", "/tools/cli"], ["Roadmap", "/roadmap"]] },
   { title: "Project", links: [["About", "/about"], ["Account", "/account"], ["GitHub", GITHUB]] },
 ];
 

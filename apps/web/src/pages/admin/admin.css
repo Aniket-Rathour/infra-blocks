@@ -2303,3 +2303,55 @@ button.an-tr:hover { background: rgb(var(--glass-rgb) / 0.6); }
   flex: 0 0 100%;
   min-width: 0;
 }
+
+/* ---------- workshop chrome: no public nav or footer ---------- */
+.is-workshop .page {
+  padding-top: 24px;
+  min-height: 100vh;
+}
+.is-workshop .page-head {
+  margin-bottom: 22px;
+}
+.is-workshop .page.admin .page-head h1 {
+  font-size: clamp(1.8rem, 3.2vw, 2.6rem);
+}
+.is-workshop .page.admin .page-head .page-lede {
+  font-size: 0.92rem;
+}
+.ad-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 6px;
+  margin-right: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.ad-brand small {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-left: 4px;
+}
+.ad-brand-mark {
+  display: grid;
+  grid-template-columns: 7px 7px;
+  gap: 2px;
+}
+.ad-brand-mark i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.ad-brand-mark i:nth-child(2),
+.ad-brand-mark i:nth-child(3) {
+  opacity: 0.35;
+}
+.is-workshop .ad-topbar {
+  top: 12px;
+}

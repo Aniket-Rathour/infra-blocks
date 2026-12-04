@@ -1,3 +1,4 @@
+import { useRoute } from "../lib/route.jsx";
 import { useEffect, useState } from "react";
 import { CodeLines } from "../lib/highlight.jsx";
 import MorphCode from "./MorphCode.jsx";
@@ -14,7 +15,10 @@ import Plate from "./Plate.jsx";
 
 // The frame every inner page uses: soft lights, a centred column, and the
 // same dark footer the landing page ends on.
+export const isWorkshop = (r) => r.page === "admin" || (r.page === "aniket" && r.parts[1] === "admin");
+
 export default function Page({ children, narrow, className = "", cta = true }) {
+  const route = useRoute();
   useEffect(() => {
     // the page height changed; let smooth scrolling know
     const t = setTimeout(refreshScroll, 60);
@@ -25,7 +29,7 @@ export default function Page({ children, narrow, className = "", cta = true }) {
       <main className={"page " + className}>
         <div className={"page-inner page-enter" + (narrow ? " page-narrow" : "")}>{children}</div>
       </main>
-      <PageFooter cta={cta} />
+      {!isWorkshop(route) && <PageFooter cta={cta} />}
     </>
   );
 }

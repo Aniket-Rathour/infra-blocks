@@ -206,7 +206,7 @@ export default function Analytics() {
       <section className="an-card mac">
         <header>
           <h3>Blocks</h3>
-          <span className="mono">sorted by takes · health is how finished the block is</span>
+          <span className="mono">sorted by takes · completeness: docs, tests and options filled in</span>
         </header>
         <div className="an-table" role="table">
           <div className="an-tr an-th mono" role="row">
@@ -215,7 +215,7 @@ export default function Analytics() {
             <span>Views</span>
             <span>Taken</span>
             <span>Take rate</span>
-            <span>Health</span>
+            <span>Complete</span>
           </div>
           {s.blocks.map((r) => {
             const b = byId[r.id];

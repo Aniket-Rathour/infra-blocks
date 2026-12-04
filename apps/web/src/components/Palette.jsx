@@ -21,7 +21,7 @@ const PAGES = [
   { label: "Stacks", to: "/stacks", hint: "Blocks that belong together" },
   { label: "Saved blocks", to: "/saved", hint: "Your starred blocks" },
   { label: "Docs", to: "/docs", hint: "Guides and reference" },
-  { label: "For AI: Claude, VS Code, CLI", to: "/tools", hint: "Integrations" },
+  { label: "Integrations: Claude, VS Code, CLI", to: "/tools", hint: "Use blocks from your tools" },
   { label: "Roadmap", to: "/roadmap", hint: "What is coming next" },
   { label: "Changelog", to: "/changelog", hint: "What changed" },
   { label: "Submit a block", to: "/submit", hint: "Propose new code" },

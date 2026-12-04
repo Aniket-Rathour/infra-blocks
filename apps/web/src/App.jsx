@@ -9,6 +9,7 @@ import How from "./sections/How.jsx";
 import Ai from "./sections/Ai.jsx";
 import Footer from "./sections/Footer.jsx";
 import Toasts from "./components/Toast.jsx";
+import { isWorkshop } from "./components/Page.jsx";
 import Palette from "./components/Palette.jsx";
 import Browse from "./pages/Browse.jsx";
 import BlockPage from "./pages/BlockPage.jsx";
@@ -91,7 +92,7 @@ function resolve({ page, parts, query, n }) {
     case "docs":
       return [<Docs section={a} />, (docById(a || "introduction")?.title || "Docs") + " · Docs"];
     case "tools":
-      return [<Tools id={a} />, "For AI"];
+      return [<Tools id={a} />, "Integrations"];
     case "roadmap":
       return [<Roadmap />, "Roadmap"];
     case "changelog":
@@ -128,6 +129,11 @@ export default function App() {
   }, [route.page]);
 
   const [view, title] = resolve(route);
+  // the workshop is a tool, not a page of the site: no public nav, no marketing footer
+  const workshop = isWorkshop(route);
+  useEffect(() => {
+    document.documentElement.classList.toggle("is-workshop", workshop);
+  }, [workshop]);
 
   useEffect(() => {
     document.title = title ? title + " · infra-blocks" : "infra-blocks · production-ready code blocks";
@@ -135,7 +141,7 @@ export default function App() {
 
   return (
     <>
-      <Nav page={route.page} />
+      {!workshop && <Nav page={route.page} />}
       {view}
       <Palette />
       <Toasts />

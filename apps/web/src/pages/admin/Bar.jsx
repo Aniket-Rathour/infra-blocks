@@ -29,6 +29,17 @@ export default function Bar({ tab = "" }) {
     .toUpperCase();
   return (
     <div className="ad-topbar mac">
+      <Link to="/" className="ad-brand" title="Back to the public site">
+        <span className="ad-brand-mark" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span>
+          infra-blocks <small className="mono">workshop</small>
+        </span>
+      </Link>
       <nav className="ad-tabs" aria-label="Workshop">
         {TABS.filter(([, , perm]) => !perm || can(me, perm)).map(([k, label]) => (
           <Link key={k} to={ADMIN + (k ? "/" + k : "")} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined}>

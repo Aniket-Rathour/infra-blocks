@@ -12,7 +12,7 @@ const LINKS = [
   { to: "/browse", label: "Blocks", match: ["browse", "blocks", "saved"] },
   { to: "/stacks", label: "Stacks", match: ["stacks"] },
   { to: "/docs", label: "Docs", match: ["docs"] },
-  { to: "/tools", label: "For AI", match: ["tools"] },
+  { to: "/tools", label: "Integrations", match: ["tools"] },
   { to: "/roadmap", label: "Roadmap", match: ["roadmap", "changelog", "submit"] },
 ];
 

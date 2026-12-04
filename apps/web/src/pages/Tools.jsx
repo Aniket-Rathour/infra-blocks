@@ -137,7 +137,7 @@ export default function Tools({ id }) {
         lede="Three ways to bring blocks into your project without opening a browser. All three share one search, so they find the same block."
       >
         <nav className="crumbs" aria-label="Breadcrumb">
-          <Link to="/">Home</Link> / <Link to="/tools">For AI</Link> / <b>{tool.name}</b>
+          <Link to="/">Home</Link> / <Link to="/tools">Integrations</Link> / <b>{tool.name}</b>
         </nav>
       </PageHead>
 
