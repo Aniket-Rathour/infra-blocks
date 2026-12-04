@@ -1,12 +1,18 @@
 {
   "name": "@infra-blocks/mcp",
-  "version": "0.0.0",
-  "private": true,
-  "description": "MCP server that lets AI assistants search and import blocks",
-  "files": [
-    "dist"
-  ],
+  "version": "0.1.0",
+  "description": "MCP server: lets Claude, Codex, Antigravity, Cursor and other agents search, preview and add infra-blocks.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "infra-blocks-mcp": "bin/infra-blocks-mcp.js"
+  },
+  "files": ["bin", "src"],
+  "engines": { "node": ">=18" },
   "dependencies": {
-    "@infra-blocks/schema": "*"
+    "@infra-blocks/core": "^0.1.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   }
 }

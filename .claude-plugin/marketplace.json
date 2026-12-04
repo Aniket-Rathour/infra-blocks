@@ -1,0 +1,19 @@
+{
+  "name": "infra-blocks",
+  "owner": {
+    "name": "Aniket Rathour"
+  },
+  "metadata": {
+    "description": "Production-ready code blocks for auth, security, reliability and observability, added to your project as real files."
+  },
+  "plugins": [
+    {
+      "name": "infra-blocks",
+      "source": "./plugins/infra-blocks",
+      "description": "Lets Claude find and add infra-blocks (password hashing, JWT, CSRF, CORS, retries, rate limits, circuit breakers, idempotency, logging) instead of writing them from scratch.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": ["auth", "security", "middleware", "retry", "rate-limit", "snippets"]
+    }
+  ]
+}

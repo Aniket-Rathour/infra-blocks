@@ -6,9 +6,26 @@ Each block is a small, self-contained piece of code that solves one real problem
 
 ## How it works
 
-- **Website.** Browse blocks by category, search by problem or keyword, read the docs, and copy or download the code directly. The site is the main product; the repository is where its source lives.
-- **Claude plugin (planned).** Lets Claude search the infra-blocks library and pull a block into your project in one step, so the AI works from tested code instead of writing it from scratch.
-- **VS Code extension (planned).** Lets you search the library from the editor and import a block straight into your file, with the same search the plugin uses.
+Every tool reads the same registry and shares one install engine, so the website, the terminal, your editor and your AI agent always agree.
+
+```bash
+npx infra-blocks add retry-backoff --preset production
+```
+
+```ts
+import { retry } from "./src/blocks";   // that's it: the block is now your code
+```
+
+| Surface | What you get |
+| --- | --- |
+| **Website** (`apps/web`) | Browse, search, flip options, and watch the code change. Copy it or download it. |
+| **CLI** (`packages/cli`) | `search`, `info`, `add`, `remove`, `update`, `status`, `doctor`. `--json` everywhere. |
+| **VS Code / Antigravity** (`packages/vscode`) | A Library panel, one-click add, update nudges, and the doctor in the Problems panel. |
+| **Claude Code / Codex** (`plugins/infra-blocks`) | A skill and `/block` command so agents add vetted blocks instead of hand-writing them. |
+| **MCP server** (`packages/mcp`) | `search_blocks`, `preview_block`, `add_blocks` and more, for any MCP agent. |
+| **Workshop** (`/admin`) | Staff-only: build blocks, review submissions, manage the team, mail users. |
+
+A block lands as plain files in `blocks/<id>/`. A generated barrel (`blocks/index.ts` or `__init__.py`) lets you call it like a package. A `blocks.lock.json` remembers versions and option picks. Your edits are never overwritten: updates arrive as `<file>.incoming`.
 
 ## Goals
 
@@ -29,20 +46,23 @@ A block is a unit of code with:
 
 ## Repository layout
 
-The layout will evolve as the library grows. The intended shape is:
-
 ```
 infra-blocks/
 ├── apps/
-│   ├── web/           # the website (frontend)
-│   └── api/           # backend, added when accounts or analytics are needed
-└── packages/
-    ├── registry/      # block source code and registry.json (source of truth)
-    ├── schema/        # block manifest format shared by all packages
-    ├── cli/           # `infra add <block>`
-    ├── mcp/           # Claude plugin server
-    └── vscode/        # VS Code extension
+│   ├── web/                # the website + the /admin workshop (frontend only for now)
+│   └── api/                # backend, later
+├── packages/
+│   ├── registry/           # registry.json + blocks/<id>.json, built from the catalogue
+│   ├── core/               # the install engine: plan, write, lock, barrel, doctor
+│   ├── cli/                # npx infra-blocks
+│   ├── mcp/                # MCP server for AI agents
+│   ├── vscode/             # VS Code / Antigravity / Cursor extension
+│   └── schema/             # manifest format
+├── plugins/infra-blocks/   # Claude Code plugin + Codex skill
+└── .claude-plugin/         # marketplace: /plugin marketplace add Aniket-Rathour/infra-blocks
 ```
+
+Useful scripts: `npm run registry` rebuilds the registry from the catalogue, and `npm test` runs the engine, CLI, MCP and extension tests.
 
 ## Contributing
 
@@ -50,8 +70,8 @@ Contributions are welcome once the initial structure is in place. A good block i
 
 ## Status
 
-Early stage. The website, the first blocks, and the Claude plugin and VS Code extension are still being designed.
+Early. The website, workshop, CLI, editor extension, MCP server and agent skill all work, against 13 blocks in 3 languages. The backend comes next: accounts, mail delivery and server-side permissions currently live in the browser.
 
 ## License
 
-To be decided.
+[MIT](LICENSE) © 2026 Aniket Rathour. Every block is MIT too: copy it, change it, ship it.

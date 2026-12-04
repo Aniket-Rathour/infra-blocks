@@ -1,0 +1,12 @@
+{
+  "name": "infra-blocks",
+  "version": "0.1.0",
+  "description": "Find and add production-ready infra-blocks (auth, security, reliability, observability) to the project instead of hand-writing them.",
+  "author": {
+    "name": "Aniket Rathour"
+  },
+  "homepage": "https://github.com/Aniket-Rathour/infra-blocks",
+  "repository": "https://github.com/Aniket-Rathour/infra-blocks",
+  "license": "MIT",
+  "keywords": ["infra-blocks", "auth", "csrf", "jwt", "retry", "rate-limit", "middleware"]
+}
