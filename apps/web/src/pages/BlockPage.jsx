@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setContext, track } from "../lib/analytics.js";
 import { createPortal } from "react-dom";
 import { codeFor, variantOf } from "../data/blocks.js";
+import Playground from "../components/Playground.jsx";
 import Customizer from "../components/Customizer.jsx";
 import FileExplorer from "../components/FileExplorer.jsx";
 import { entriesOf, fileCountOf, isFolder, testName } from "../lib/files.js";
@@ -236,6 +237,7 @@ export default function BlockPage({ id, query = {} }) {
               ]}
             />
           )}
+          <Playground block={b} values={values} />
           <section className="bp-notes">
             <h2>
               Notes <i>& trade-offs</i>
