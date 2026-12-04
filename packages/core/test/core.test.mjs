@@ -25,7 +25,7 @@ test("TypeScript: add makes a folder, an index and a barrel", async () => {
   const r = await add(ws, reg, ["retry-backoff", "csrf-protection"], {});
   assert.equal(r.added.length, 2);
   const barrel = await readFile(join(d, "src/blocks/index.ts"), "utf8");
-  assert.match(barrel, /export \{ retry \} from "\.\/retry-backoff";/);
+  assert.match(barrel, /export \{ isTransient, retry \} from "\.\/retry-backoff";/);
   assert.match(barrel, /export \{ csrf \} from "\.\/csrf-protection";/);
   assert.match(await readFile(join(d, "src/blocks/retry-backoff/index.ts"), "utf8"), /export \* from "\.\/retry";/);
   const lock = JSON.parse(await readFile(join(d, "src/blocks/blocks.lock.json"), "utf8"));
@@ -70,7 +70,7 @@ test("Python: package with __init__ re-exports", async () => {
   const ws = await openWorkspace(nodeFs, d);
   await add(ws, reg, ["retry-backoff", "log-redaction"], {});
   const init = await readFile(join(d, "blocks/__init__.py"), "utf8");
-  assert.match(init, /from \.retry_backoff import retry/);
+  assert.match(init, /from \.retry_backoff import Permanent, retry/);
   assert.match(init, /from \.log_redaction import redact/);
 });
 

@@ -79,7 +79,7 @@ test("activates, renders the library and adds a block from the webview", async (
   assert.match(pv.code, /jitter=on/);
   await provider.on({ type: "add", id: "retry-backoff", lang: "TypeScript", values: { jitter: "on" } });
   assert.ok(fs.existsSync(path.join(proj, "blocks/retry-backoff/retry.ts")));
-  assert.match(fs.readFileSync(path.join(proj, "blocks/index.ts"), "utf8"), /export \{ retry \}/);
+  assert.match(fs.readFileSync(path.join(proj, "blocks/index.ts"), "utf8"), /export \{ isTransient, retry \}/);
   assert.ok(msgs.some((m) => /Added retry-backoff/.test(m)));
 });
 
