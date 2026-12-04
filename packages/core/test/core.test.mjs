@@ -26,7 +26,7 @@ test("TypeScript: add makes a folder, an index and a barrel", async () => {
   assert.equal(r.added.length, 2);
   const barrel = await readFile(join(d, "src/blocks/index.ts"), "utf8");
   assert.match(barrel, /export \{ isTransient, retry \} from "\.\/retry-backoff";/);
-  assert.match(barrel, /export \{ csrf \} from "\.\/csrf-protection";/);
+  assert.match(barrel, /export \{ csrfToken, csrf \} from "\.\/csrf-protection";/);
   assert.match(await readFile(join(d, "src/blocks/retry-backoff/index.ts"), "utf8"), /export \* from "\.\/retry";/);
   const lock = JSON.parse(await readFile(join(d, "src/blocks/blocks.lock.json"), "utf8"));
   assert.deepEqual(Object.keys(lock.blocks).sort(), ["csrf-protection", "retry-backoff"]);
