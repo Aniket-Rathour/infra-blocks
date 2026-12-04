@@ -214,35 +214,98 @@ def test_rejects_alg_none():
 const csrfGo = V(
   "csrf.go",
   GO`
+// Guard issues and checks CSRF tokens bound to the session. Tokens are
+// HMAC-signed, so nothing is stored server-side.
+type Guard struct {
+    Key        []byte // 32+ random bytes from your secrets, not the session key
+    CookieName string // your session cookie; "sid" if empty
+}
+
+// Token is what you put in forms (field "csrf_token") or send as X-CSRF-Token.
+func (g *Guard) Token(sessionID string) string {
+    m := hmac.New(sha256.New, g.Key)
+    m.Write([]byte("csrf:" + sessionID))
+    return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// Protect rejects unsafe requests that carry the session cookie without a valid
+// token. Requests with no session cookie (API clients with bearer tokens) are not
+// cookie-driven, so a forged cross-site request cannot ride them; they pass.
 func (g *Guard) Protect(next http.Handler) http.Handler {
+    if len(g.Key) < 32 {
+        panic("csrf: Key must be at least 32 bytes")
+    }
+    name := g.CookieName
+    if name == "" {
+        name = "sid"
+    }
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        if safeMethod(r.Method) {
+        switch r.Method {
+        case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
             next.ServeHTTP(w, r)
             return
         }
-        sessionID, viaCookie := g.cfg.Session(r)
-        if viaCookie && (sessionID == "" || !g.valid(r, sessionID)) {
-            forbidden(w)
+        c, err := r.Cookie(name)
+        if err != nil || c.Value == "" {
+            next.ServeHTTP(w, r)
+            return
+        }
+        sent := r.Header.Get("X-CSRF-Token")
+        if sent == "" {
+            sent = r.PostFormValue("csrf_token")
+        }
+        if !hmac.Equal([]byte(sent), []byte(g.Token(c.Value))) {
+            http.Error(w, "invalid CSRF token", http.StatusForbidden)
             return
         }
         next.ServeHTTP(w, r)
     })
 }`,
   GO`
-guard := csrf.New(csrf.Config{
-    Key:     []byte(os.Getenv("CSRF_KEY")),
-    Session: sessionFromCookie,
-})
+guard := &csrf.Guard{Key: []byte(os.Getenv("CSRF_KEY"))}
+
+// in your templates: <input type="hidden" name="csrf_token" value="{{ .CSRF }}">
+data.CSRF = guard.Token(sessionID)
 
 http.ListenAndServe(":8080", guard.Protect(mux))`,
   GO`
-func TestRejectsMissingToken(t *testing.T) {
+var guard = &Guard{Key: []byte("0123456789abcdef0123456789abcdef")}
+var ok = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+
+func post(cookie, token string) int {
     req := httptest.NewRequest("POST", "/transfer", nil)
-    req.AddCookie(&http.Cookie{Name: "sid", Value: "abc"})
+    if cookie != "" {
+        req.AddCookie(&http.Cookie{Name: "sid", Value: cookie})
+    }
+    if token != "" {
+        req.Header.Set("X-CSRF-Token", token)
+    }
     rec := httptest.NewRecorder()
     guard.Protect(ok).ServeHTTP(rec, req)
-    if rec.Code != 403 {
-        t.Fatalf("got %d, want 403", rec.Code)
+    return rec.Code
+}
+
+func TestRejectsMissingToken(t *testing.T) {
+    if got := post("abc", ""); got != 403 {
+        t.Fatalf("got %d, want 403", got)
+    }
+}
+
+func TestRejectsTokenForAnotherSession(t *testing.T) {
+    if got := post("abc", guard.Token("someone-else")); got != 403 {
+        t.Fatalf("got %d, want 403", got)
+    }
+}
+
+func TestAcceptsValidToken(t *testing.T) {
+    if got := post("abc", guard.Token("abc")); got != 200 {
+        t.Fatalf("got %d, want 200", got)
+    }
+}
+
+func TestBearerRequestsPass(t *testing.T) {
+    if got := post("", ""); got != 200 {
+        t.Fatalf("got %d, want 200", got)
     }
 }`,
 );
@@ -250,47 +313,139 @@ func TestRejectsMissingToken(t *testing.T) {
 const csrfTs = V(
   "csrf.ts",
   C`
-export function csrf(secret: string) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    if (["GET", "HEAD", "OPTIONS", "TRACE"].includes(req.method)) return next();
-    const sid = req.cookies?.sid;
-    if (!sid) return next(); // not cookie-driven: bearer requests are skipped
-    const sent = req.get("x-csrf-token") ?? "";
-    if (!safeEqual(sent, sign(secret, sid))) return res.status(403).end();
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+const SAFE = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
+
+// The token for a session: put it in forms (field "csrf_token") or send it as X-CSRF-Token.
+export function csrfToken(key: string | Buffer, sessionId: string): string {
+  return createHmac("sha256", key).update("csrf:" + sessionId).digest("base64url");
+}
+
+// Rejects unsafe requests that carry the session cookie without a valid token.
+// Requests with no session cookie (bearer-token API clients) are not
+// cookie-driven, so they pass. Works with Express, Connect or plain node:http.
+export function csrf(key: string | Buffer, { cookie = "sid" } = {}) {
+  if (Buffer.byteLength(key) < 32) throw new Error("csrf: key must be at least 32 bytes");
+  return (req: IncomingMessage & { body?: { csrf_token?: unknown } }, res: ServerResponse, next: () => void) => {
+    if (SAFE.has(req.method ?? "GET")) return next();
+    const sid = readCookie(req.headers.cookie, cookie);
+    if (!sid) return next();
+    const header = req.headers["x-csrf-token"];
+    const sent = (Array.isArray(header) ? header[0] : header) ?? String(req.body?.csrf_token ?? "");
+    const want = Buffer.from(csrfToken(key, sid));
+    const got = Buffer.from(sent);
+    if (got.length !== want.length || !timingSafeEqual(got, want)) {
+      res.statusCode = 403;
+      res.end("invalid CSRF token");
+      return;
+    }
     next();
   };
+}
+
+function readCookie(header: string | undefined, name: string): string | undefined {
+  for (const part of (header ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
 }`,
   C`
-app.use(cookieParser());
-app.use(csrf(process.env.CSRF_KEY!));`,
+app.use(csrf(process.env.CSRF_KEY!));
+
+// in your views
+res.render("transfer", { csrf: csrfToken(process.env.CSRF_KEY!, req.session.id) });`,
   C`
-test("rejects a cookie request with no token", async () => {
-  const res = await request(app).post("/transfer").set("Cookie", "sid=abc");
-  expect(res.status).toBe(403);
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+
+const KEY = "0123456789abcdef0123456789abcdef";
+
+function post(headers: Record<string, string>) {
+  const req = new IncomingMessage(new Socket());
+  req.method = "POST";
+  req.headers = headers;
+  const res = new ServerResponse(req);
+  let passed = false;
+  csrf(KEY)(req, res, () => (passed = true));
+  return passed ? 200 : res.statusCode;
+}
+
+test("rejects a cookie request with no token", () => {
+  expect(post({ cookie: "sid=abc" })).toBe(403);
+});
+
+test("rejects a token minted for another session", () => {
+  expect(post({ cookie: "sid=abc", "x-csrf-token": csrfToken(KEY, "other") })).toBe(403);
+});
+
+test("accepts the right token", () => {
+  expect(post({ cookie: "sid=abc", "x-csrf-token": csrfToken(KEY, "abc") })).toBe(200);
+});
+
+test("bearer requests without the cookie pass", () => {
+  expect(post({ authorization: "Bearer x" })).toBe(200);
 });`,
 );
 
 const csrfPy = V(
   "csrf_guard.py",
   C`
-def csrf_protect(secret: bytes):
-    def check():
-        if request.method in SAFE_METHODS:
-            return
-        sid = request.cookies.get("sid")
-        if sid is None:
-            return  # bearer requests are not cookie-driven
-        sent = request.headers.get("X-CSRF-Token", "")
-        if not hmac.compare_digest(sent, sign(secret, sid)):
-            abort(403)
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
-    return check`,
+
+def csrf_token(key: bytes, session_id: str) -> str:
+    """The token for a session: put it in forms (csrf_token) or send it as X-CSRF-Token."""
+    if len(key) < 32:
+        raise ValueError("csrf key must be at least 32 bytes")
+    mac = hmac.new(key, b"csrf:" + session_id.encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+
+def csrf_ok(key: bytes, method: str, session_id, sent) -> bool:
+    """True if the request may go ahead.
+
+    Safe methods pass. Requests without a session cookie are not cookie-driven
+    (bearer-token API clients), so a forged cross-site request cannot ride them.
+    """
+    if method.upper() in SAFE_METHODS or not session_id:
+        return True
+    return hmac.compare_digest((sent or "").encode(), csrf_token(key, session_id).encode())`,
   C`
-app.before_request(csrf_protect(CSRF_KEY))`,
+@app.before_request
+def check_csrf():
+    sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token")
+    if not csrf_ok(CSRF_KEY, request.method, request.cookies.get("sid"), sent):
+        abort(403)
+
+# in templates: <input type="hidden" name="csrf_token" value="{{ csrf_token(CSRF_KEY, session_id) }}">`,
   C`
-def test_rejects_cookie_request_without_token(client):
-    client.set_cookie("sid", "abc")
-    assert client.post("/transfer").status_code == 403`,
+KEY = b"0123456789abcdef0123456789abcdef"
+
+
+def test_rejects_cookie_request_without_token():
+    assert not csrf_ok(KEY, "POST", "abc", None)
+
+
+def test_rejects_token_for_another_session():
+    assert not csrf_ok(KEY, "POST", "abc", csrf_token(KEY, "other"))
+
+
+def test_accepts_the_right_token():
+    assert csrf_ok(KEY, "POST", "abc", csrf_token(KEY, "abc"))
+
+
+def test_safe_methods_and_bearer_requests_pass():
+    assert csrf_ok(KEY, "GET", "abc", None)
+    assert csrf_ok(KEY, "POST", None, None)`,
 );
 
 // ---------------------------------------------------------------- 4. cors
@@ -2265,7 +2420,7 @@ export const SEED = [
     category: "Security",
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: csrfGo, TypeScript: csrfTs, Python: csrfPy },
-    deps: "none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)",
+    deps: "none: crypto/hmac (Go) · node:crypto (TS) · hmac (Python)",
     updated: "2026-11-28",
     note: "Signed tokens bound to the session. Bearer requests are skipped.",
     about:
@@ -2273,7 +2428,8 @@ export const SEED = [
     notes: [
       "Tokens are HMAC-signed and bound to the session ID, not stored server-side.",
       "GET, HEAD, OPTIONS and TRACE are treated as safe and never checked.",
-      "Reads the token from a header or a form field, your choice.",
+      "Reads the token from the X-CSRF-Token header or a csrf_token form field.",
+      "Refuses to start with a key shorter than 32 bytes, so a missing env var fails loudly instead of signing with nothing.",
     ],
     options: [],
   },

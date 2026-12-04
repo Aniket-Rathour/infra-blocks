@@ -25,8 +25,8 @@ HMAC-signed tokens with expiry and a strict algorithm check.
 Signed tokens bound to the session. Bearer requests are skipped.
 
 - Category: Security · tags: http, middleware
-- Languages: Go, TypeScript (`csrf`), Python (`csrf_protect`)
-- Needs: none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)
+- Languages: Go (`Guard`), TypeScript (`csrfToken`, `csrf`), Python (`csrf_token`, `csrf_ok`)
+- Needs: none: crypto/hmac (Go) · node:crypto (TS) · hmac (Python)
 
 ## webhook-signatures — Webhook receiver
 
