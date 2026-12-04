@@ -1,13 +1,120 @@
 {
   "name": "infra-blocks-vscode",
-  "version": "0.0.0",
-  "private": true,
-  "description": "VS Code extension to search the infra-blocks library and import blocks into a file",
-  "engines": {
-    "vscode": "^1.90.0"
+  "displayName": "infra-blocks",
+  "description": "Browse production-ready code blocks and add them to your project in one click. Works in VS Code, Antigravity, Cursor and Windsurf.",
+  "version": "0.1.0",
+  "publisher": "infra-blocks",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aniket-Rathour/infra-blocks"
   },
-  "main": "dist/extension.js",
-  "files": [
-    "dist"
-  ]
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Snippets", "Programming Languages", "Other"],
+  "keywords": ["infra-blocks", "snippets", "auth", "middleware", "retry", "rate limit", "csrf", "antigravity"],
+  "main": "./src/extension.js",
+  "activationEvents": ["workspaceContains:**/blocks.lock.json", "onStartupFinished"],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "infraBlocks",
+          "title": "infra-blocks",
+          "icon": "media/blocks.svg"
+        }
+      ]
+    },
+    "views": {
+      "infraBlocks": [
+        {
+          "type": "webview",
+          "id": "infraBlocks.library",
+          "name": "Library"
+        },
+        {
+          "id": "infraBlocks.installed",
+          "name": "In this project"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "infraBlocks.installed",
+        "contents": "No blocks in this project yet.\n[Add a block](command:infraBlocks.add)\nOr pick one in the Library above."
+      }
+    ],
+    "commands": [
+      { "command": "infraBlocks.add", "title": "Add a block…", "category": "infra-blocks", "icon": "$(add)" },
+      { "command": "infraBlocks.remove", "title": "Remove block", "category": "infra-blocks", "icon": "$(trash)" },
+      { "command": "infraBlocks.update", "title": "Update block", "category": "infra-blocks", "icon": "$(cloud-download)" },
+      { "command": "infraBlocks.updateAll", "title": "Update all blocks", "category": "infra-blocks" },
+      { "command": "infraBlocks.doctor", "title": "Run block doctor", "category": "infra-blocks", "icon": "$(pulse)" },
+      { "command": "infraBlocks.insertImport", "title": "Insert import for a block", "category": "infra-blocks" },
+      { "command": "infraBlocks.open", "title": "Open block files", "category": "infra-blocks", "icon": "$(go-to-file)" },
+      { "command": "infraBlocks.refresh", "title": "Refresh", "category": "infra-blocks", "icon": "$(refresh)" },
+      { "command": "infraBlocks.website", "title": "Open on the website", "category": "infra-blocks", "icon": "$(link-external)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "infraBlocks.add", "when": "view == infraBlocks.installed", "group": "navigation@1" },
+        { "command": "infraBlocks.doctor", "when": "view == infraBlocks.installed", "group": "navigation@2" },
+        { "command": "infraBlocks.refresh", "when": "view == infraBlocks.installed || view == infraBlocks.library", "group": "navigation@3" }
+      ],
+      "view/item/context": [
+        { "command": "infraBlocks.open", "when": "view == infraBlocks.installed && viewItem =~ /^block/", "group": "inline@1" },
+        { "command": "infraBlocks.update", "when": "view == infraBlocks.installed && viewItem == block-outdated", "group": "inline@2" },
+        { "command": "infraBlocks.remove", "when": "view == infraBlocks.installed && viewItem =~ /^block/", "group": "inline@3" },
+        { "command": "infraBlocks.website", "when": "view == infraBlocks.installed && viewItem =~ /^block/", "group": "more" }
+      ],
+      "commandPalette": [
+        { "command": "infraBlocks.open", "when": "false" },
+        { "command": "infraBlocks.website", "when": "false" }
+      ]
+    },
+    "configuration": {
+      "title": "infra-blocks",
+      "properties": {
+        "infraBlocks.registry": {
+          "type": "string",
+          "default": "",
+          "description": "Registry URL or path to registry.json. Empty uses the public registry (or infra-blocks.json in the project)."
+        },
+        "infraBlocks.directory": {
+          "type": "string",
+          "default": "",
+          "description": "Folder blocks are written to. Empty picks one per language: src/blocks, blocks or internal/blocks."
+        },
+        "infraBlocks.language": {
+          "type": "string",
+          "enum": ["", "TypeScript", "Go", "Python"],
+          "default": "",
+          "description": "Language to install. Empty detects it from the project."
+        },
+        "infraBlocks.includeTests": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write each block's tests next to it."
+        },
+        "infraBlocks.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tell me when an installed block has a newer version."
+        },
+        "infraBlocks.website": {
+          "type": "string",
+          "default": "https://infra-blocks.dev",
+          "description": "Where 'Open on the website' goes."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "test": "node --test test/*.test.cjs",
+    "package": "npm run vendor && npx @vscode/vsce package --no-dependencies",
+    "publish:ovsx": "npm run vendor && npx ovsx publish --no-dependencies"
+  }
 }
