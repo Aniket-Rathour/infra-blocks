@@ -59,7 +59,7 @@ The real client behind proxies. Forged headers are never believed.
 Backoff between attempts, then give up cleanly. Add jitter and logging with a click.
 
 - Category: Reliability · tags: resilience, http
-- Languages: TypeScript (`retry`), Go (`Retry`), Python (`retry`)
+- Languages: TypeScript (`RetryOptions`, `isTransient`, `retry`), Go (`Retry`, `Permanent`), Python (`Permanent`, `retry`)
 - Options: `jitter` = **off** / on; `log` = **off** / on; `strategy` = **exponential** / linear / fixed
 - Presets: `production`, `quiet`
 

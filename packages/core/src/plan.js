@@ -200,6 +200,17 @@ export function planBlock(block, opts = {}) {
     });
   }
 
+  // tests are written as if the block were in scope; on disk they import it
+  const test = files.find((f) => f.kind === "test");
+  if (test && names.length) {
+    const spec = "./" + stripExt(main);
+    const uses = names.filter((n) => new RegExp("\\b" + n + "\\b").test(test.content));
+    if (uses.length && lang === "Python" && !/^from \.\S* import/m.test(test.content))
+      test.content = "from ." + stripExt(main).replace(/\//g, ".") + " import " + uses.join(", ") + "\n\n" + test.content;
+    if (uses.length && (lang === "TypeScript" || lang === "JavaScript") && !new RegExp("from [\"']" + spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"']").test(test.content))
+      test.content = "import { " + uses.join(", ") + ' } from "' + spec + '";\n' + test.content;
+  }
+
   const entryOut = { id: block.id, version: block.version || "1.0.0", lang, folder, values, exports: names, types };
   const importLine = importLineFor(lang, entryOut, { dir, goModule: opts.goModule });
   // a folder block may bring its own README; ours only fills the gap

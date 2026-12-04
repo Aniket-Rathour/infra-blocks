@@ -459,62 +459,138 @@ def test_forged_leftmost_is_ignored():
 const retryTs = V(
   "retry.ts",
   C`
+export interface RetryOptions {
+  attempts?: number; // total tries, the first one included
+  baseMs?: number;
+  maxMs?: number;
+  signal?: AbortSignal;
+  shouldRetry?: (err: unknown) => boolean;
+}
+
+// Worth retrying: network errors, 408, 429 and 5xx. A 400 or 401 will fail the same way again.
+export function isTransient(err: unknown): boolean {
+  const e = err as { status?: number; response?: { status?: number } } | null;
+  const status = e?.status ?? e?.response?.status;
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
 export async function retry<T>(
-  fn: () => Promise<T>,
-  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},
+  fn: (attempt: number) => Promise<T>,
+  { attempts = 5, baseMs = 200, maxMs = 30_000, signal, shouldRetry = isTransient }: RetryOptions = {},
 ): Promise<T> {
-  let lastError: unknown;
-  for (let i = 0; i < attempts; i++) {
+  for (let i = 0; ; i++) {
+    signal?.throwIfAborted();
     try {
-      return await fn();
+      return await fn(i);
     } catch (err) {
-      lastError = err;
+      // out of attempts, or an error retrying cannot fix: rethrow it unchanged
+      if (i + 1 >= attempts || !shouldRetry(err)) throw err;
+      // failed, but worth another try
       const delay = Math.min(maxMs, baseMs * 2 ** i);
-      await new Promise((r) => setTimeout(r, delay));
+      await sleep(delay, signal);
     }
   }
-  throw lastError;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
 }`,
   C`
 const user = await retry(() => api.getUser(id), {
   attempts: 4,
   baseMs: 250,
+  signal: AbortSignal.timeout(10_000), // give up on the whole thing after 10s
 });`,
   C`
+const err = (status?: number) => Object.assign(new Error("boom"), { status });
+
 test("succeeds on the third try", async () => {
   let n = 0;
-  const fn = async () => (++n < 3 ? Promise.reject("no") : "ok");
+  const fn = async () => (++n < 3 ? Promise.reject(err(503)) : "ok");
   await expect(retry(fn, { baseMs: 1 })).resolves.toBe("ok");
   expect(n).toBe(3);
+});
+
+test("does not retry a 400", async () => {
+  let n = 0;
+  await expect(retry(async () => { n++; throw err(400); }, { baseMs: 1 })).rejects.toThrow("boom");
+  expect(n).toBe(1);
+});
+
+test("gives up after the last attempt without waiting again", async () => {
+  const t = Date.now();
+  await expect(retry(async () => { throw err(503); }, { attempts: 2, baseMs: 200 })).rejects.toThrow();
+  expect(Date.now() - t).toBeLessThan(400); // one wait of 200ms, not two
 });`,
 );
 
 const retryGo = V(
   "retry.go",
   GO`
-func Retry(ctx context.Context, attempts int, base time.Duration, fn func() error) error {
+// Retry calls fn until it succeeds, ctx is done, or the attempts run out.
+// Wrap an error with Permanent to stop at once: bad input, 4xx, auth failures.
+func Retry(ctx context.Context, attempts int, base time.Duration, fn func(context.Context) error) error {
+    const maxDelay = 30 * time.Second
     var err error
     for i := 0; i < attempts; i++ {
-        if err = fn(); err == nil {
+        if err = fn(ctx); err == nil {
             return nil
         }
-        delay := base << i
+        var p *permanentError
+        if errors.As(err, &p) {
+            return p.err
+        }
+        if i == attempts-1 {
+            break // out of attempts: no point waiting again
+        }
+        // failed, but worth another try
+        delay := time.Duration(math.Min(float64(maxDelay), float64(base)*math.Pow(2, float64(i))))
+        t := time.NewTimer(delay)
         select {
         case <-ctx.Done():
-            return ctx.Err()
-        case <-time.After(delay):
+            t.Stop()
+            return errors.Join(ctx.Err(), err)
+        case <-t.C:
         }
     }
     return err
-}`,
+}
+
+// Permanent marks an error that retrying cannot fix.
+func Permanent(err error) error { return &permanentError{err} }
+
+type permanentError struct{ err error }
+
+func (p *permanentError) Error() string { return p.err.Error() }
+func (p *permanentError) Unwrap() error { return p.err }`,
   GO`
-err := retry.Retry(ctx, 4, 250*time.Millisecond, func() error {
-    return client.Ping(ctx)
+ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+defer cancel()
+err := retry.Retry(ctx, 4, 250*time.Millisecond, func(ctx context.Context) error {
+    res, err := client.Do(req.WithContext(ctx))
+    if err != nil {
+        return err // network error: try again
+    }
+    defer res.Body.Close()
+    if res.StatusCode >= 400 && res.StatusCode < 500 {
+        return retry.Permanent(fmt.Errorf("status %d", res.StatusCode))
+    }
+    return nil
 })`,
   GO`
 func TestSucceedsOnThirdTry(t *testing.T) {
     n := 0
-    err := Retry(context.Background(), 5, time.Millisecond, func() error {
+    err := Retry(context.Background(), 5, time.Millisecond, func(context.Context) error {
         if n++; n < 3 {
             return errors.New("no")
         }
@@ -523,25 +599,73 @@ func TestSucceedsOnThirdTry(t *testing.T) {
     if err != nil || n != 3 {
         t.Fatalf("err=%v n=%d", err, n)
     }
+}
+
+func TestPermanentStopsAtOnce(t *testing.T) {
+    n := 0
+    bad := errors.New("bad request")
+    err := Retry(context.Background(), 5, time.Millisecond, func(context.Context) error {
+        n++
+        return Permanent(bad)
+    })
+    if !errors.Is(err, bad) || n != 1 {
+        t.Fatalf("err=%v n=%d", err, n)
+    }
+}
+
+func TestNoWaitAfterLastAttempt(t *testing.T) {
+    start := time.Now()
+    _ = Retry(context.Background(), 2, 100*time.Millisecond, func(context.Context) error { return errors.New("no") })
+    if d := time.Since(start); d > 190*time.Millisecond {
+        t.Fatalf("took %v: waited after the last attempt", d)
+    }
+}
+
+func TestStopsWhenContextEnds(t *testing.T) {
+    ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+    defer cancel()
+    err := Retry(ctx, 10, time.Second, func(context.Context) error { return errors.New("no") })
+    if !errors.Is(err, context.DeadlineExceeded) {
+        t.Fatalf("err=%v", err)
+    }
 }`,
 );
 
 const retryPy = V(
   "retry.py",
   C`
-def retry(fn, attempts=5, base=0.2, cap=5.0):
-    last = None
+class Permanent(Exception):
+    """Raise this (or raise ... from err) to stop retrying: bad input, 4xx, auth errors."""
+
+
+def retry(fn, attempts=5, base=0.2, cap=30.0, retry_on=(Exception,)):
+    """Call fn() until it returns, the attempts run out, or it raises Permanent."""
     for i in range(attempts):
         try:
             return fn()
-        except Exception as err:
-            last = err
+        except Permanent:
+            raise
+        except retry_on:
+            if i == attempts - 1:
+                raise  # out of attempts: the last error, unchanged
+            # failed, but worth another try
             delay = min(cap, base * 2 ** i)
-            time.sleep(delay)
-    raise last`,
+            time.sleep(delay)`,
   C`
-user = retry(lambda: api.get_user(user_id), attempts=4, base=0.25)`,
+def get_user():
+    res = session.get(f"{API}/users/{user_id}", timeout=5)
+    if 400 <= res.status_code < 500:
+        raise Permanent(f"status {res.status_code}")
+    res.raise_for_status()
+    return res.json()
+
+user = retry(get_user, attempts=4, base=0.25)`,
   C`
+import time as _time
+
+import pytest
+
+
 def test_succeeds_on_third_try():
     calls = []
 
@@ -552,19 +676,38 @@ def test_succeeds_on_third_try():
         return "ok"
 
     assert retry(flaky, base=0.001) == "ok"
-    assert len(calls) == 3`,
+    assert len(calls) == 3
+
+
+def test_permanent_is_not_retried():
+    calls = []
+
+    def bad():
+        calls.append(1)
+        raise Permanent("bad request")
+
+    with pytest.raises(Permanent):
+        retry(bad, base=0.001)
+    assert len(calls) == 1
+
+
+def test_no_wait_after_last_attempt():
+    start = _time.monotonic()
+    with pytest.raises(RuntimeError):
+        retry(lambda: (_ for _ in ()).throw(RuntimeError("no")), attempts=2, base=0.1)
+    assert _time.monotonic() - start < 0.19`,
 );
 
 const retryOptions = [
   toggle("jitter", "Add jitter", "Spread retries out so many clients don't hit a recovering service together.", {
-    TypeScript: { on: [rep(retryTs.code, "await new Promise((r) => setTimeout(r, delay));", "await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5));")] },
-    Go: { on: [rep(retryGo.code, "case <-time.After(delay):", "case <-time.After(delay + time.Duration(rand.Int63n(int64(delay)/2+1))):")] },
-    Python: { on: [rep(retryPy.code, "time.sleep(delay)", "time.sleep(delay + random.random() * delay * 0.5)")] },
+    TypeScript: { on: [rep(retryTs.code, "await sleep(delay, signal);", "await sleep(delay / 2 + Math.random() * (delay / 2), signal); // equal jitter")] },
+    Go: { on: [rep(retryGo.code, "t := time.NewTimer(delay)", "t := time.NewTimer(delay/2 + rand.N(delay/2+1)) // equal jitter")] },
+    Python: { on: [rep(retryPy.code, "time.sleep(delay)", "time.sleep(delay / 2 + random.uniform(0, delay / 2))  # equal jitter")] },
   }),
-  toggle("log", "Log each failure", "Print a line every time an attempt fails.", {
-    TypeScript: { on: [after(retryTs.code, "lastError = err;", 'console.warn("attempt " + (i + 1) + " failed", err);')] },
-    Go: { on: [{ at: 6, del: 0, ins: ['\t\tlog.Printf("attempt %d failed: %v", i+1, err)'] }] },
-    Python: { on: [after(retryPy.code, "last = err", 'logging.warning("attempt %d failed: %s", i + 1, err)')] },
+  toggle("log", "Log each failure", "Print a line every time an attempt fails and will be retried.", {
+    TypeScript: { on: [after(retryTs.code, "// failed, but worth another try", "console.warn(`attempt ${i + 1} failed, retrying`, err);")] },
+    Go: { on: [after(retryGo.code, "// failed, but worth another try", 'log.Printf("attempt %d failed, retrying: %v", i+1, err)')] },
+    Python: { on: [after(retryPy.code, "# failed, but worth another try", 'logging.warning("attempt %d failed, retrying", i + 1, exc_info=True)')] },
   }),
   select(
     "strategy",
@@ -582,8 +725,8 @@ const retryOptions = [
         fixed: [rep(retryTs.code, "const delay = Math.min(maxMs, baseMs * 2 ** i);", "const delay = baseMs;")],
       },
       Go: {
-        linear: [rep(retryGo.code, "delay := base << i", "delay := base * time.Duration(i+1)")],
-        fixed: [rep(retryGo.code, "delay := base << i", "delay := base")],
+        linear: [rep(retryGo.code, "delay := time.Duration(math.Min(float64(maxDelay), float64(base)*math.Pow(2, float64(i))))", "delay := min(maxDelay, base*time.Duration(i+1))")],
+        fixed: [rep(retryGo.code, "delay := time.Duration(math.Min(float64(maxDelay), float64(base)*math.Pow(2, float64(i))))", "delay := base")],
       },
       Python: {
         linear: [rep(retryPy.code, "delay = min(cap, base * 2 ** i)", "delay = min(cap, base * (i + 1))")],
@@ -592,6 +735,7 @@ const retryOptions = [
     },
   ),
 ];
+
 
 // ---------------------------------------------------------------- 7. token bucket
 
@@ -1710,7 +1854,11 @@ export const SEED = [
     about:
       "Retries a failing call with growing delays so a struggling service gets room to recover. Turn on jitter so a fleet of clients does not retry in lockstep, and pick the backoff curve that fits.",
     notes: [
-      "Jitter spreads retries out so recovering services are not stampeded.",
+      "Only transient failures are retried by default (network, 408, 429, 5xx). A 400 fails fast; mark your own with Permanent / shouldRetry.",
+      "No wait after the final attempt: when it is over, you hear about it at once.",
+      "Cancellable: pass an AbortSignal (TS) or a context (Go) and a stuck retry loop stops when you do.",
+      "Delays are capped (30s by default) so a long outage never turns into hour-long sleeps.",
+      "Jitter spreads retries out so recovering services are not stampeded. The Production preset turns it on.",
       "The last error is rethrown unchanged, so your catch blocks still work.",
     ],
     options: retryOptions,

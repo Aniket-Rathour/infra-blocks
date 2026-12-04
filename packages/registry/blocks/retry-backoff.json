@@ -10,21 +10,21 @@
   "variants": {
     "TypeScript": {
       "filename": "retry.ts",
-      "code": "export async function retry<T>(\n  fn: () => Promise<T>,\n  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},\n): Promise<T> {\n  let lastError: unknown;\n  for (let i = 0; i < attempts; i++) {\n    try {\n      return await fn();\n    } catch (err) {\n      lastError = err;\n      const delay = Math.min(maxMs, baseMs * 2 ** i);\n      await new Promise((r) => setTimeout(r, delay));\n    }\n  }\n  throw lastError;\n}",
-      "usage": "const user = await retry(() => api.getUser(id), {\n  attempts: 4,\n  baseMs: 250,\n});",
-      "tests": "test(\"succeeds on the third try\", async () => {\n  let n = 0;\n  const fn = async () => (++n < 3 ? Promise.reject(\"no\") : \"ok\");\n  await expect(retry(fn, { baseMs: 1 })).resolves.toBe(\"ok\");\n  expect(n).toBe(3);\n});"
+      "code": "export interface RetryOptions {\n  attempts?: number; // total tries, the first one included\n  baseMs?: number;\n  maxMs?: number;\n  signal?: AbortSignal;\n  shouldRetry?: (err: unknown) => boolean;\n}\n\n// Worth retrying: network errors, 408, 429 and 5xx. A 400 or 401 will fail the same way again.\nexport function isTransient(err: unknown): boolean {\n  const e = err as { status?: number; response?: { status?: number } } | null;\n  const status = e?.status ?? e?.response?.status;\n  return status === undefined || status === 408 || status === 429 || status >= 500;\n}\n\nexport async function retry<T>(\n  fn: (attempt: number) => Promise<T>,\n  { attempts = 5, baseMs = 200, maxMs = 30_000, signal, shouldRetry = isTransient }: RetryOptions = {},\n): Promise<T> {\n  for (let i = 0; ; i++) {\n    signal?.throwIfAborted();\n    try {\n      return await fn(i);\n    } catch (err) {\n      // out of attempts, or an error retrying cannot fix: rethrow it unchanged\n      if (i + 1 >= attempts || !shouldRetry(err)) throw err;\n      // failed, but worth another try\n      const delay = Math.min(maxMs, baseMs * 2 ** i);\n      await sleep(delay, signal);\n    }\n  }\n}\n\nfunction sleep(ms: number, signal?: AbortSignal): Promise<void> {\n  return new Promise((resolve, reject) => {\n    const stop = () => {\n      clearTimeout(timer);\n      reject(signal?.reason);\n    };\n    const timer = setTimeout(() => {\n      signal?.removeEventListener(\"abort\", stop);\n      resolve();\n    }, ms);\n    signal?.addEventListener(\"abort\", stop, { once: true });\n  });\n}",
+      "usage": "const user = await retry(() => api.getUser(id), {\n  attempts: 4,\n  baseMs: 250,\n  signal: AbortSignal.timeout(10_000), // give up on the whole thing after 10s\n});",
+      "tests": "const err = (status?: number) => Object.assign(new Error(\"boom\"), { status });\n\ntest(\"succeeds on the third try\", async () => {\n  let n = 0;\n  const fn = async () => (++n < 3 ? Promise.reject(err(503)) : \"ok\");\n  await expect(retry(fn, { baseMs: 1 })).resolves.toBe(\"ok\");\n  expect(n).toBe(3);\n});\n\ntest(\"does not retry a 400\", async () => {\n  let n = 0;\n  await expect(retry(async () => { n++; throw err(400); }, { baseMs: 1 })).rejects.toThrow(\"boom\");\n  expect(n).toBe(1);\n});\n\ntest(\"gives up after the last attempt without waiting again\", async () => {\n  const t = Date.now();\n  await expect(retry(async () => { throw err(503); }, { attempts: 2, baseMs: 200 })).rejects.toThrow();\n  expect(Date.now() - t).toBeLessThan(400); // one wait of 200ms, not two\n});"
     },
     "Go": {
       "filename": "retry.go",
-      "code": "func Retry(ctx context.Context, attempts int, base time.Duration, fn func() error) error {\n\tvar err error\n\tfor i := 0; i < attempts; i++ {\n\t\tif err = fn(); err == nil {\n\t\t\treturn nil\n\t\t}\n\t\tdelay := base << i\n\t\tselect {\n\t\tcase <-ctx.Done():\n\t\t\treturn ctx.Err()\n\t\tcase <-time.After(delay):\n\t\t}\n\t}\n\treturn err\n}",
-      "usage": "err := retry.Retry(ctx, 4, 250*time.Millisecond, func() error {\n\treturn client.Ping(ctx)\n})",
-      "tests": "func TestSucceedsOnThirdTry(t *testing.T) {\n\tn := 0\n\terr := Retry(context.Background(), 5, time.Millisecond, func() error {\n\t\tif n++; n < 3 {\n\t\t\treturn errors.New(\"no\")\n\t\t}\n\t\treturn nil\n\t})\n\tif err != nil || n != 3 {\n\t\tt.Fatalf(\"err=%v n=%d\", err, n)\n\t}\n}"
+      "code": "// Retry calls fn until it succeeds, ctx is done, or the attempts run out.\n// Wrap an error with Permanent to stop at once: bad input, 4xx, auth failures.\nfunc Retry(ctx context.Context, attempts int, base time.Duration, fn func(context.Context) error) error {\n\tconst maxDelay = 30 * time.Second\n\tvar err error\n\tfor i := 0; i < attempts; i++ {\n\t\tif err = fn(ctx); err == nil {\n\t\t\treturn nil\n\t\t}\n\t\tvar p *permanentError\n\t\tif errors.As(err, &p) {\n\t\t\treturn p.err\n\t\t}\n\t\tif i == attempts-1 {\n\t\t\tbreak // out of attempts: no point waiting again\n\t\t}\n\t\t// failed, but worth another try\n\t\tdelay := time.Duration(math.Min(float64(maxDelay), float64(base)*math.Pow(2, float64(i))))\n\t\tt := time.NewTimer(delay)\n\t\tselect {\n\t\tcase <-ctx.Done():\n\t\t\tt.Stop()\n\t\t\treturn errors.Join(ctx.Err(), err)\n\t\tcase <-t.C:\n\t\t}\n\t}\n\treturn err\n}\n\n// Permanent marks an error that retrying cannot fix.\nfunc Permanent(err error) error { return &permanentError{err} }\n\ntype permanentError struct{ err error }\n\nfunc (p *permanentError) Error() string { return p.err.Error() }\nfunc (p *permanentError) Unwrap() error { return p.err }",
+      "usage": "ctx, cancel := context.WithTimeout(ctx, 10*time.Second)\ndefer cancel()\nerr := retry.Retry(ctx, 4, 250*time.Millisecond, func(ctx context.Context) error {\n\tres, err := client.Do(req.WithContext(ctx))\n\tif err != nil {\n\t\treturn err // network error: try again\n\t}\n\tdefer res.Body.Close()\n\tif res.StatusCode >= 400 && res.StatusCode < 500 {\n\t\treturn retry.Permanent(fmt.Errorf(\"status %d\", res.StatusCode))\n\t}\n\treturn nil\n})",
+      "tests": "func TestSucceedsOnThirdTry(t *testing.T) {\n\tn := 0\n\terr := Retry(context.Background(), 5, time.Millisecond, func(context.Context) error {\n\t\tif n++; n < 3 {\n\t\t\treturn errors.New(\"no\")\n\t\t}\n\t\treturn nil\n\t})\n\tif err != nil || n != 3 {\n\t\tt.Fatalf(\"err=%v n=%d\", err, n)\n\t}\n}\n\nfunc TestPermanentStopsAtOnce(t *testing.T) {\n\tn := 0\n\tbad := errors.New(\"bad request\")\n\terr := Retry(context.Background(), 5, time.Millisecond, func(context.Context) error {\n\t\tn++\n\t\treturn Permanent(bad)\n\t})\n\tif !errors.Is(err, bad) || n != 1 {\n\t\tt.Fatalf(\"err=%v n=%d\", err, n)\n\t}\n}\n\nfunc TestNoWaitAfterLastAttempt(t *testing.T) {\n\tstart := time.Now()\n\t_ = Retry(context.Background(), 2, 100*time.Millisecond, func(context.Context) error { return errors.New(\"no\") })\n\tif d := time.Since(start); d > 190*time.Millisecond {\n\t\tt.Fatalf(\"took %v: waited after the last attempt\", d)\n\t}\n}\n\nfunc TestStopsWhenContextEnds(t *testing.T) {\n\tctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)\n\tdefer cancel()\n\terr := Retry(ctx, 10, time.Second, func(context.Context) error { return errors.New(\"no\") })\n\tif !errors.Is(err, context.DeadlineExceeded) {\n\t\tt.Fatalf(\"err=%v\", err)\n\t}\n}"
     },
     "Python": {
       "filename": "retry.py",
-      "code": "def retry(fn, attempts=5, base=0.2, cap=5.0):\n    last = None\n    for i in range(attempts):\n        try:\n            return fn()\n        except Exception as err:\n            last = err\n            delay = min(cap, base * 2 ** i)\n            time.sleep(delay)\n    raise last",
-      "usage": "user = retry(lambda: api.get_user(user_id), attempts=4, base=0.25)",
-      "tests": "def test_succeeds_on_third_try():\n    calls = []\n\n    def flaky():\n        calls.append(1)\n        if len(calls) < 3:\n            raise RuntimeError(\"no\")\n        return \"ok\"\n\n    assert retry(flaky, base=0.001) == \"ok\"\n    assert len(calls) == 3"
+      "code": "class Permanent(Exception):\n    \"\"\"Raise this (or raise ... from err) to stop retrying: bad input, 4xx, auth errors.\"\"\"\n\n\ndef retry(fn, attempts=5, base=0.2, cap=30.0, retry_on=(Exception,)):\n    \"\"\"Call fn() until it returns, the attempts run out, or it raises Permanent.\"\"\"\n    for i in range(attempts):\n        try:\n            return fn()\n        except Permanent:\n            raise\n        except retry_on:\n            if i == attempts - 1:\n                raise  # out of attempts: the last error, unchanged\n            # failed, but worth another try\n            delay = min(cap, base * 2 ** i)\n            time.sleep(delay)",
+      "usage": "def get_user():\n    res = session.get(f\"{API}/users/{user_id}\", timeout=5)\n    if 400 <= res.status_code < 500:\n        raise Permanent(f\"status {res.status_code}\")\n    res.raise_for_status()\n    return res.json()\n\nuser = retry(get_user, attempts=4, base=0.25)",
+      "tests": "import time as _time\n\nimport pytest\n\n\ndef test_succeeds_on_third_try():\n    calls = []\n\n    def flaky():\n        calls.append(1)\n        if len(calls) < 3:\n            raise RuntimeError(\"no\")\n        return \"ok\"\n\n    assert retry(flaky, base=0.001) == \"ok\"\n    assert len(calls) == 3\n\n\ndef test_permanent_is_not_retried():\n    calls = []\n\n    def bad():\n        calls.append(1)\n        raise Permanent(\"bad request\")\n\n    with pytest.raises(Permanent):\n        retry(bad, base=0.001)\n    assert len(calls) == 1\n\n\ndef test_no_wait_after_last_attempt():\n    start = _time.monotonic()\n    with pytest.raises(RuntimeError):\n        retry(lambda: (_ for _ in ()).throw(RuntimeError(\"no\")), attempts=2, base=0.1)\n    assert _time.monotonic() - start < 0.19"
     }
   },
   "deps": "none",
@@ -32,7 +32,11 @@
   "note": "Backoff between attempts, then give up cleanly. Add jitter and logging with a click.",
   "about": "Retries a failing call with growing delays so a struggling service gets room to recover. Turn on jitter so a fleet of clients does not retry in lockstep, and pick the backoff curve that fits.",
   "notes": [
-    "Jitter spreads retries out so recovering services are not stampeded.",
+    "Only transient failures are retried by default (network, 408, 429, 5xx). A 400 fails fast; mark your own with Permanent / shouldRetry.",
+    "No wait after the final attempt: when it is over, you hear about it at once.",
+    "Cancellable: pass an AbortSignal (TS) or a context (Go) and a stuck retry loop stops when you do.",
+    "Delays are capped (30s by default) so a long outage never turns into hour-long sleeps.",
+    "Jitter spreads retries out so recovering services are not stampeded. The Production preset turns it on.",
     "The last error is rethrown unchanged, so your catch blocks still work."
   ],
   "options": [
@@ -56,10 +60,10 @@
         "TypeScript": {
           "on": [
             {
-              "at": 11,
+              "at": 28,
               "del": 1,
               "ins": [
-                "      await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5));"
+                "      await sleep(delay / 2 + Math.random() * (delay / 2), signal); // equal jitter"
               ]
             }
           ]
@@ -67,10 +71,10 @@
         "Go": {
           "on": [
             {
-              "at": 10,
+              "at": 18,
               "del": 1,
               "ins": [
-                "\t\tcase <-time.After(delay + time.Duration(rand.Int63n(int64(delay)/2+1))):"
+                "\t\tt := time.NewTimer(delay/2 + rand.N(delay/2+1)) // equal jitter"
               ]
             }
           ]
@@ -78,10 +82,10 @@
         "Python": {
           "on": [
             {
-              "at": 8,
+              "at": 16,
               "del": 1,
               "ins": [
-                "            time.sleep(delay + random.random() * delay * 0.5)"
+                "            time.sleep(delay / 2 + random.uniform(0, delay / 2))  # equal jitter"
               ]
             }
           ]
@@ -91,7 +95,7 @@
     {
       "id": "log",
       "label": "Log each failure",
-      "help": "Print a line every time an attempt fails.",
+      "help": "Print a line every time an attempt fails and will be retried.",
       "type": "toggle",
       "default": "off",
       "choices": [
@@ -108,10 +112,10 @@
         "TypeScript": {
           "on": [
             {
-              "at": 10,
+              "at": 27,
               "del": 0,
               "ins": [
-                "      console.warn(\"attempt \" + (i + 1) + \" failed\", err);"
+                "      console.warn(`attempt ${i + 1} failed, retrying`, err);"
               ]
             }
           ]
@@ -119,10 +123,10 @@
         "Go": {
           "on": [
             {
-              "at": 6,
+              "at": 17,
               "del": 0,
               "ins": [
-                "\t\tlog.Printf(\"attempt %d failed: %v\", i+1, err)"
+                "\t\tlog.Printf(\"attempt %d failed, retrying: %v\", i+1, err)"
               ]
             }
           ]
@@ -130,10 +134,10 @@
         "Python": {
           "on": [
             {
-              "at": 7,
+              "at": 15,
               "del": 0,
               "ins": [
-                "            logging.warning(\"attempt %d failed: %s\", i + 1, err)"
+                "            logging.warning(\"attempt %d failed, retrying\", i + 1, exc_info=True)"
               ]
             }
           ]
@@ -164,7 +168,7 @@
         "TypeScript": {
           "linear": [
             {
-              "at": 10,
+              "at": 27,
               "del": 1,
               "ins": [
                 "      const delay = Math.min(maxMs, baseMs * (i + 1));"
@@ -173,7 +177,7 @@
           ],
           "fixed": [
             {
-              "at": 10,
+              "at": 27,
               "del": 1,
               "ins": [
                 "      const delay = baseMs;"
@@ -184,16 +188,16 @@
         "Go": {
           "linear": [
             {
-              "at": 6,
+              "at": 17,
               "del": 1,
               "ins": [
-                "\t\tdelay := base * time.Duration(i+1)"
+                "\t\tdelay := min(maxDelay, base*time.Duration(i+1))"
               ]
             }
           ],
           "fixed": [
             {
-              "at": 6,
+              "at": 17,
               "del": 1,
               "ins": [
                 "\t\tdelay := base"
@@ -204,7 +208,7 @@
         "Python": {
           "linear": [
             {
-              "at": 7,
+              "at": 15,
               "del": 1,
               "ins": [
                 "            delay = min(cap, base * (i + 1))"
@@ -213,7 +217,7 @@
           ],
           "fixed": [
             {
-              "at": 7,
+              "at": 15,
               "del": 1,
               "ins": [
                 "            delay = base"

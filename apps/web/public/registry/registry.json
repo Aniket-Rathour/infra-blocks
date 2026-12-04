@@ -2,7 +2,7 @@
   "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
   "version": "0.1.0",
-  "generated": "2026-12-04T04:35:08.270Z",
+  "generated": "2026-12-04T04:54:28.349Z",
   "count": 13,
   "blocks": [
     {
@@ -407,12 +407,16 @@
       ],
       "exports": {
         "TypeScript": [
+          "RetryOptions",
+          "isTransient",
           "retry"
         ],
         "Go": [
-          "Retry"
+          "Retry",
+          "Permanent"
         ],
         "Python": [
+          "Permanent",
           "retry"
         ]
       },
@@ -451,7 +455,7 @@
           "label": "Log each failure",
           "type": "toggle",
           "default": "off",
-          "help": "Print a line every time an attempt fails.",
+          "help": "Print a line every time an attempt fails and will be retried.",
           "choices": [
             {
               "id": "off",
