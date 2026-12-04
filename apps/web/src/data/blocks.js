@@ -380,14 +380,72 @@ def test_unknown_origin_gets_nothing(client):
 const ipGo = V(
   "clientip.go",
   GO`
-trusted, _ := ParseTrustedProxies([]string{"10.0.0.0/8"})
-find := ClientIP(trusted)
+// ParseTrustedProxies turns CIDRs ("10.0.0.0/8") or bare addresses into prefixes.
+func ParseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
+    out := make([]netip.Prefix, 0, len(cidrs))
+    for _, c := range cidrs {
+        if !strings.Contains(c, "/") {
+            a, err := netip.ParseAddr(c)
+            if err != nil {
+                return nil, fmt.Errorf("trusted proxy %q: %w", c, err)
+            }
+            out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+            continue
+        }
+        p, err := netip.ParsePrefix(c)
+        if err != nil {
+            return nil, fmt.Errorf("trusted proxy %q: %w", c, err)
+        }
+        out = append(out, p.Masked())
+    }
+    return out, nil
+}
 
-// X-Forwarded-For is read from the right: your own proxies are skipped,
-// and the first address that is not one of them is the client.
-ip := find(r)`,
+// ClientIP returns a func that finds the real client behind your proxies.
+// X-Forwarded-For is read from the right: your own proxies are skipped, and the
+// first address that is not one of them is the client. If the direct peer is not
+// a trusted proxy the header is ignored, because anyone can send it.
+func ClientIP(trusted []netip.Prefix) func(*http.Request) netip.Addr {
+    isTrusted := func(a netip.Addr) bool {
+        for _, p := range trusted {
+            if p.Contains(a) {
+                return true
+            }
+        }
+        return false
+    }
+    return func(r *http.Request) netip.Addr {
+        peer := parseHost(r.RemoteAddr)
+        if !peer.IsValid() || !isTrusted(peer) {
+            return peer
+        }
+        hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+        for i := len(hops) - 1; i >= 0; i-- {
+            a := parseHost(strings.TrimSpace(hops[i]))
+            if !a.IsValid() {
+                return peer // garbage in the chain: trust nothing left of it
+            }
+            if !isTrusted(a) {
+                return a
+            }
+        }
+        return peer
+    }
+}
+
+// "1.2.3.4", "1.2.3.4:80", "[::1]:80", "fe80::1%eth0", "::ffff:1.2.3.4" -> a plain address
+func parseHost(s string) netip.Addr {
+    if ap, err := netip.ParseAddrPort(s); err == nil {
+        return ap.Addr().WithZone("").Unmap()
+    }
+    a, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(s, "["), "]"))
+    if err != nil {
+        return netip.Addr{}
+    }
+    return a.WithZone("").Unmap()
+}`,
   GO`
-trusted, err := clientip.ParseTrustedProxies(cfg.TrustedCIDRs)
+trusted, err := clientip.ParseTrustedProxies(cfg.TrustedCIDRs) // e.g. ["10.0.0.0/8"]
 if err != nil {
     log.Fatal(err)
 }
@@ -395,10 +453,33 @@ ipOf := clientip.ClientIP(trusted)
 
 limiter.Take(ipOf(r).String())`,
   GO`
-func TestForgedLeftmostIgnored(t *testing.T) {
-    r := req("10.0.0.2:443", "6.6.6.6, 203.0.113.9, 10.0.0.1")
-    if got := find(r).String(); got != "203.0.113.9" {
-        t.Fatalf("got %s", got)
+func req(peer, xff string) *http.Request {
+    r := httptest.NewRequest("GET", "/", nil)
+    r.RemoteAddr = peer
+    if xff != "" {
+        r.Header.Set("X-Forwarded-For", xff)
+    }
+    return r
+}
+
+func TestClientIP(t *testing.T) {
+    trusted, err := ParseTrustedProxies([]string{"10.0.0.0/8", "fd00::/8"})
+    if err != nil {
+        t.Fatal(err)
+    }
+    find := ClientIP(trusted)
+    cases := []struct{ name, peer, xff, want string }{
+        {"forged leftmost is ignored", "10.0.0.2:443", "6.6.6.6, 203.0.113.9, 10.0.0.1", "203.0.113.9"},
+        {"untrusted peer: header ignored", "198.51.100.7:5000", "1.1.1.1", "198.51.100.7"},
+        {"no header", "10.0.0.2:443", "", "10.0.0.2"},
+        {"ipv6 with port and zone", "[fd00::1]:443", "2001:db8::5", "2001:db8::5"},
+        {"mapped ipv4 peer", "[::ffff:10.0.0.3]:80", "203.0.113.4", "203.0.113.4"},
+        {"garbage stops the walk", "10.0.0.2:443", "203.0.113.9, nonsense", "10.0.0.2"},
+    }
+    for _, c := range cases {
+        if got := find(req(c.peer, c.xff)).String(); got != c.want {
+            t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+        }
     }
 }`,
 );
@@ -406,26 +487,73 @@ func TestForgedLeftmostIgnored(t *testing.T) {
 const ipTs = V(
   "client-ip.ts",
   C`
+import { BlockList, isIP } from "node:net";
+
+type Req = { socket: { remoteAddress?: string }; headers: Record<string, string | string[] | undefined> };
+
+// Finds the real client behind your proxies. X-Forwarded-For is read from the
+// right: your own proxies are skipped, and the first address that is not one of
+// them is the client. If the direct peer is not trusted the header is ignored.
 export function clientIp(trusted: string[]) {
-  const nets = trusted.map(parseCidr);
-  const isTrusted = (ip: string) => nets.some((n) => n.contains(ip));
-  return (req: Request): string => {
-    const peer = req.socket.remoteAddress ?? "";
-    if (!isTrusted(peer)) return peer; // headers are ignored for untrusted peers
-    const hops = (req.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim());
+  const list = new BlockList();
+  for (const t of trusted) {
+    const [addr, bits] = t.split("/");
+    const v = isIP(addr);
+    if (!v) throw new Error('trusted proxy "' + t + '" is not an address or CIDR');
+    if (bits === undefined) list.addAddress(addr, v === 6 ? "ipv6" : "ipv4");
+    else list.addSubnet(addr, Number(bits), v === 6 ? "ipv6" : "ipv4");
+  }
+  const isTrusted = (ip: string) => {
+    const v = isIP(ip);
+    return v !== 0 && list.check(ip, v === 6 ? "ipv6" : "ipv4");
+  };
+  return (req: Req): string => {
+    const peer = normalize(req.socket.remoteAddress ?? "");
+    if (!peer || !isTrusted(peer)) return peer; // anyone can send the header
+    const raw = req.headers["x-forwarded-for"];
+    const hops = (Array.isArray(raw) ? raw.join(",") : raw ?? "").split(",");
     for (let i = hops.length - 1; i >= 0; i--) {
-      if (hops[i] && !isTrusted(hops[i])) return hops[i];
+      if (!hops[i].trim()) continue;
+      const hop = normalize(hops[i]);
+      if (!hop) return peer; // garbage in the chain: trust nothing left of it
+      if (!isTrusted(hop)) return hop;
     }
     return peer;
   };
+}
+
+// "1.2.3.4:80", "[::1]:80", "fe80::1%eth0", "::ffff:1.2.3.4" -> a plain address, or "" if it is not one
+export function normalize(raw: string): string {
+  let s = raw.trim();
+  const bracketed = s.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketed) s = bracketed[1];
+  else if (/^[\d.]+:\d+$/.test(s)) s = s.slice(0, s.lastIndexOf(":"));
+  s = s.replace(/%.*$/, "");
+  if (/^::ffff:/i.test(s) && isIP(s.slice(7)) === 4) s = s.slice(7);
+  return isIP(s) ? s : "";
 }`,
   C`
-const ipOf = clientIp(["10.0.0.0/8"]);
-limiter.take(ipOf(req));`,
+const ipOf = clientIp(["10.0.0.0/8"]); // your load balancers
+app.use((req, res, next) => (limiter.take(ipOf(req)) ? next() : res.sendStatus(429)));`,
   C`
+const fakeReq = (peer: string, xff?: string) => ({ socket: { remoteAddress: peer }, headers: { "x-forwarded-for": xff } });
+const find = clientIp(["10.0.0.0/8", "fd00::/8"]);
+
 test("a forged leftmost address is ignored", () => {
-  const req = fakeReq("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1");
-  expect(clientIp(["10.0.0.0/8"])(req)).toBe("203.0.113.9");
+  expect(find(fakeReq("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1"))).toBe("203.0.113.9");
+});
+
+test("an untrusted peer's header is ignored", () => {
+  expect(find(fakeReq("198.51.100.7", "1.1.1.1"))).toBe("198.51.100.7");
+});
+
+test("mapped IPv4, IPv6 zones and ports are normalised", () => {
+  expect(find(fakeReq("::ffff:10.0.0.3", "203.0.113.4:5555"))).toBe("203.0.113.4");
+  expect(normalize("[fe80::1%eth0]:443")).toBe("fe80::1");
+});
+
+test("garbage stops the walk", () => {
+  expect(find(fakeReq("10.0.0.2", "203.0.113.9, nonsense"))).toBe("10.0.0.2");
 });`,
 );
 
@@ -433,25 +561,67 @@ const ipPy = V(
   "client_ip.py",
   C`
 def client_ip(trusted_cidrs):
-    nets = [ipaddress.ip_network(c) for c in trusted_cidrs]
-    is_trusted = lambda ip: any(ipaddress.ip_address(ip) in n for n in nets)
+    """Return find(peer, forwarded) -> the real client behind your proxies.
 
-    def find(peer: str, forwarded: str) -> str:
-        if not is_trusted(peer):
-            return peer  # headers are ignored for untrusted peers
-        for hop in reversed([h.strip() for h in forwarded.split(",")]):
-            if hop and not is_trusted(hop):
-                return hop
-        return peer
+    X-Forwarded-For is read from the right: your own proxies are skipped, and the
+    first address that is not one of them is the client. If the direct peer is
+    not trusted the header is ignored, because anyone can send it.
+    """
+    nets = [ipaddress.ip_network(c, strict=False) for c in trusted_cidrs]
 
-    return find`,
+    def is_trusted(ip):
+        return any(ip.version == n.version and ip in n for n in nets)
+
+    def find(peer: str, forwarded: str = "") -> str:
+        peer_ip = _parse(peer)
+        if peer_ip is None or not is_trusted(peer_ip):
+            return str(peer_ip) if peer_ip else ""
+        for hop in reversed([h for h in forwarded.split(",") if h.strip()]):
+            ip = _parse(hop)
+            if ip is None:
+                return str(peer_ip)  # garbage in the chain: trust nothing left of it
+            if not is_trusted(ip):
+                return str(ip)
+        return str(peer_ip)
+
+    return find
+
+
+def _parse(raw):
+    """'1.2.3.4:80', '[::1]:80', 'fe80::1%eth0', '::ffff:1.2.3.4' -> ip_address, or None."""
+    s = raw.strip()
+    if s.startswith("["):
+        s = s[1 : s.find("]")] if "]" in s else s
+    elif s.count(":") == 1:
+        s = s.split(":")[0]
+    s = s.split("%")[0]
+    try:
+        ip = ipaddress.ip_address(s)
+    except ValueError:
+        return None
+    return ip.ipv4_mapped if ip.version == 6 and ip.ipv4_mapped else ip`,
   C`
-ip_of = client_ip(["10.0.0.0/8"])
+ip_of = client_ip(["10.0.0.0/8"])  # your load balancers
 limiter.take(ip_of(request.remote_addr, request.headers.get("X-Forwarded-For", "")))`,
   C`
+find = client_ip(["10.0.0.0/8", "fd00::/8"])
+
+
 def test_forged_leftmost_is_ignored():
-    find = client_ip(["10.0.0.0/8"])
-    assert find("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1") == "203.0.113.9"`,
+    assert find("10.0.0.2", "6.6.6.6, 203.0.113.9, 10.0.0.1") == "203.0.113.9"
+
+
+def test_untrusted_peer_header_is_ignored():
+    assert find("198.51.100.7", "1.1.1.1") == "198.51.100.7"
+
+
+def test_ports_zones_and_mapped_addresses():
+    assert find("::ffff:10.0.0.3", "203.0.113.4:5555") == "203.0.113.4"
+    assert find("[fd00::1]:443", "2001:db8::5") == "2001:db8::5"
+
+
+def test_garbage_stops_the_walk():
+    assert find("10.0.0.2", "203.0.113.9, nonsense") == "10.0.0.2"`,
 );
 
 // ---------------------------------------------------------------- 6. retry
@@ -890,20 +1060,50 @@ const bucketOptions = [
 const breakerTs = V(
   "breaker.ts",
   C`
+export class CircuitOpenError extends Error {
+  constructor(readonly retryInMs: number) {
+    super("circuit open");
+    this.name = "CircuitOpenError";
+  }
+}
+
+export type CircuitState = "closed" | "open" | "half-open";
+
+// Stops calling a dependency after "limit" failures in a row, then lets exactly
+// one probe through every "coolMs" until a call succeeds.
 export class Breaker {
+  private state: CircuitState = "closed";
   private fails = 0;
   private openedAt = 0;
-  constructor(private limit = 5, private coolMs = 10_000) {}
+
+  constructor(
+    private readonly limit = 5,
+    private readonly coolMs = 10_000,
+  ) {}
+
+  get status(): CircuitState {
+    return this.state === "open" && Date.now() - this.openedAt >= this.coolMs ? "half-open" : this.state;
+  }
+
   async call<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.fails >= this.limit && Date.now() - this.openedAt < this.coolMs) {
-      throw new Error("circuit open");
+    if (this.state === "open") {
+      const left = this.coolMs - (Date.now() - this.openedAt);
+      if (left > 0) throw new CircuitOpenError(left);
+      this.state = "half-open"; // cool-down over: this call is the probe
+    } else if (this.state === "half-open") {
+      throw new CircuitOpenError(0); // a probe is already in flight
     }
+    const probing = this.state === "half-open";
     try {
       const out = await fn();
+      this.state = "closed";
       this.fails = 0;
       return out;
     } catch (err) {
-      if (++this.fails >= this.limit) this.openedAt = Date.now();
+      if (probing || ++this.fails >= this.limit) {
+        this.state = "open";
+        this.openedAt = Date.now();
+      }
       throw err;
     }
   }
@@ -911,59 +1111,145 @@ export class Breaker {
   C`
 const payments = new Breaker(5, 30_000);
 
-const charge = (order) => payments.call(() => stripe.charge(order));`,
+try {
+  await payments.call(() => stripe.charges.create(order));
+} catch (err) {
+  if (err instanceof CircuitOpenError) return showRetryLater(err.retryInMs);
+  throw err;
+}`,
   C`
-test("opens after the limit", async () => {
+const fail = () => Promise.reject(new Error("down"));
+const ok = () => Promise.resolve("ok");
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("opens after the limit and fails fast", async () => {
   const b = new Breaker(2, 1000);
   await b.call(fail).catch(() => {});
   await b.call(fail).catch(() => {});
   await expect(b.call(ok)).rejects.toThrow("circuit open");
+  expect(b.status).toBe("open");
+});
+
+test("lets one probe through after the cool-down, then closes", async () => {
+  const b = new Breaker(1, 20);
+  await b.call(fail).catch(() => {});
+  await wait(30);
+  expect(b.status).toBe("half-open");
+  await expect(b.call(ok)).resolves.toBe("ok");
+  expect(b.status).toBe("closed");
+});
+
+test("a failed probe opens it again", async () => {
+  const b = new Breaker(3, 20);
+  for (let i = 0; i < 3; i++) await b.call(fail).catch(() => {});
+  await wait(30);
+  await b.call(fail).catch(() => {});
+  await expect(b.call(ok)).rejects.toThrow("circuit open");
+});
+
+test("only one probe at a time", async () => {
+  const b = new Breaker(1, 10);
+  await b.call(fail).catch(() => {});
+  await wait(15);
+  const slow = b.call(() => wait(20).then(() => "ok"));
+  await expect(b.call(ok)).rejects.toThrow("circuit open");
+  await expect(slow).resolves.toBe("ok");
 });`,
 );
 
 const breakerGo = V(
   "breaker.go",
   GO`
-type Breaker struct {
-    mu       sync.Mutex
-    fails    int
-    limit    int
-    cooldown time.Duration
-    openedAt time.Time
-}
-
+// ErrOpen is returned while the breaker is open; fn was not called.
 var ErrOpen = errors.New("circuit open")
 
+// Breaker stops calling a dependency after Limit failures in a row, then lets
+// exactly one probe through every Cooldown until a call succeeds.
+// The zero value works: 5 failures, 10s cool-down. Safe for concurrent use.
+type Breaker struct {
+    Limit    int
+    Cooldown time.Duration
+
+    mu       sync.Mutex
+    fails    int
+    openedAt time.Time
+    probing  bool
+}
+
 func (b *Breaker) Call(fn func() error) error {
+    limit, cool := b.Limit, b.Cooldown
+    if limit <= 0 {
+        limit = 5
+    }
+    if cool <= 0 {
+        cool = 10 * time.Second
+    }
+
     b.mu.Lock()
-    if b.fails >= b.limit && time.Since(b.openedAt) < b.cooldown {
+    open := b.fails >= limit
+    if open && (b.probing || time.Since(b.openedAt) < cool) {
         b.mu.Unlock()
         return ErrOpen
     }
+    b.probing = open // cool-down over: this call is the probe
     b.mu.Unlock()
+
     err := fn()
+
     b.mu.Lock()
     defer b.mu.Unlock()
-    if err != nil {
-        if b.fails++; b.fails >= b.limit {
-            b.openedAt = time.Now()
-        }
-        return err
+    b.probing = false
+    if err == nil {
+        b.fails = 0
+        return nil
     }
-    b.fails = 0
-    return nil
+    if b.fails++; b.fails >= limit {
+        b.openedAt = time.Now()
+    }
+    return err
 }`,
   GO`
-payments := &breaker.Breaker{Limit: 5, Cooldown: 30 * time.Second}
+var payments = &breaker.Breaker{Limit: 5, Cooldown: 30 * time.Second}
 
-err := payments.Call(func() error { return stripe.Charge(order) })`,
+err := payments.Call(func() error { return charge(ctx, order) })
+if errors.Is(err, breaker.ErrOpen) {
+    http.Error(w, "payments are down, try again shortly", http.StatusServiceUnavailable)
+    return
+}`,
   GO`
+var errDown = errors.New("down")
+
+func fail() error { return errDown }
+func ok() error   { return nil }
+
 func TestOpensAfterLimit(t *testing.T) {
-    b := &Breaker{limit: 2, cooldown: time.Second}
-    b.Call(fail)
-    b.Call(fail)
+    b := &Breaker{Limit: 2, Cooldown: time.Second}
+    _ = b.Call(fail)
+    _ = b.Call(fail)
     if err := b.Call(ok); !errors.Is(err, ErrOpen) {
-        t.Fatalf("got %v", err)
+        t.Fatalf("got %v, want ErrOpen", err)
+    }
+}
+
+func TestProbeClosesAfterCooldown(t *testing.T) {
+    b := &Breaker{Limit: 1, Cooldown: 20 * time.Millisecond}
+    _ = b.Call(fail)
+    time.Sleep(30 * time.Millisecond)
+    if err := b.Call(ok); err != nil {
+        t.Fatalf("probe: %v", err)
+    }
+    if err := b.Call(ok); err != nil {
+        t.Fatalf("after close: %v", err)
+    }
+}
+
+func TestFailedProbeReopens(t *testing.T) {
+    b := &Breaker{Limit: 1, Cooldown: 20 * time.Millisecond}
+    _ = b.Call(fail)
+    time.Sleep(30 * time.Millisecond)
+    _ = b.Call(fail)
+    if err := b.Call(ok); !errors.Is(err, ErrOpen) {
+        t.Fatalf("got %v, want ErrOpen", err)
     }
 }`,
 );
@@ -971,34 +1257,89 @@ func TestOpensAfterLimit(t *testing.T) {
 const breakerPy = V(
   "breaker.py",
   C`
+class CircuitOpen(Exception):
+    """Raised while the breaker is open; the function was not called."""
+
+    def __init__(self, retry_in: float):
+        super().__init__("circuit open")
+        self.retry_in = retry_in
+
+
 class Breaker:
+    """Stop calling a dependency after limit failures in a row, then let one
+    probe through every cool_down seconds until a call succeeds. Thread-safe."""
+
     def __init__(self, limit: int = 5, cool_down: float = 10.0):
         self.limit, self.cool_down = limit, cool_down
-        self.fails, self.opened_at = 0, 0.0
+        self.fails, self.opened_at, self.probing = 0, 0.0, False
+        self.lock = threading.Lock()
 
     def call(self, fn):
-        if self.fails >= self.limit and time.monotonic() - self.opened_at < self.cool_down:
-            raise RuntimeError("circuit open")
+        with self.lock:
+            is_open = self.fails >= self.limit
+            left = self.cool_down - (time.monotonic() - self.opened_at)
+            if is_open and (self.probing or left > 0):
+                raise CircuitOpen(max(0.0, left))
+            self.probing = is_open  # cool-down over: this call is the probe
         try:
             out = fn()
         except Exception:
-            self.fails += 1
-            if self.fails >= self.limit:
-                self.opened_at = time.monotonic()
+            with self.lock:
+                self.probing = False
+                self.fails += 1
+                if self.fails >= self.limit:
+                    self.opened_at = time.monotonic()
             raise
-        self.fails = 0
+        with self.lock:
+            self.probing, self.fails = False, 0
         return out`,
   C`
 payments = Breaker(limit=5, cool_down=30)
 
-charge = lambda order: payments.call(lambda: stripe.charge(order))`,
+try:
+    payments.call(lambda: stripe.Charge.create(**order))
+except CircuitOpen as err:
+    return retry_later(seconds=err.retry_in)`,
   C`
+import time as _time
+
+import pytest
+
+
+def fail():
+    raise ValueError("down")
+
+
+def ok():
+    return "ok"
+
+
 def test_opens_after_the_limit():
     b = Breaker(limit=2, cool_down=1)
     for _ in range(2):
         with pytest.raises(ValueError):
             b.call(fail)
-    with pytest.raises(RuntimeError, match="circuit open"):
+    with pytest.raises(CircuitOpen):
+        b.call(ok)
+
+
+def test_probe_closes_after_cool_down():
+    b = Breaker(limit=1, cool_down=0.02)
+    with pytest.raises(ValueError):
+        b.call(fail)
+    _time.sleep(0.03)
+    assert b.call(ok) == "ok"
+    assert b.call(ok) == "ok"
+
+
+def test_failed_probe_reopens():
+    b = Breaker(limit=1, cool_down=0.02)
+    with pytest.raises(ValueError):
+        b.call(fail)
+    _time.sleep(0.03)
+    with pytest.raises(ValueError):
+        b.call(fail)
+    with pytest.raises(CircuitOpen):
         b.call(ok)`,
 );
 
@@ -1837,7 +2178,9 @@ export const SEED = [
       "Finds the address of the real client when your service sits behind load balancers. X-Forwarded-For is read from the right, skipping only proxies you trust.",
     notes: [
       "If the direct peer is not a trusted proxy, headers are ignored entirely.",
-      "Handles IPv6, ports and zone identifiers.",
+      "Read right to left: a client can put anything at the left of X-Forwarded-For, but not past your own proxy.",
+      "Handles IPv6, ports, zone identifiers and IPv4-mapped addresses (::ffff:1.2.3.4 from dual-stack sockets).",
+      "A garbage hop stops the walk instead of being skipped, so nothing left of it is believed.",
     ],
     options: [],
   },
@@ -1898,8 +2241,10 @@ export const SEED = [
     about:
       "Wraps a call and trips open after repeated failures. While open it fails fast; after a cool-down it lets one probe through and closes again if it succeeds.",
     notes: [
-      "Fails fast while open, which protects both you and the dependency.",
-      "One success closes the circuit and resets the count.",
+      "Fails fast while open, which protects both you and the dependency. The error tells you how long until the next probe.",
+      "Exactly one probe at a time in half-open, so a recovering service is not flooded the moment the cool-down ends.",
+      "A failed probe re-opens it for another full cool-down; one success closes it and resets the count.",
+      "Counts consecutive failures. Wrap only the calls that hit the dependency, not your own validation errors.",
     ],
     options: [],
   },

@@ -2,7 +2,7 @@
   "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
   "version": "0.1.0",
-  "generated": "2026-12-04T04:54:28.349Z",
+  "generated": "2026-12-04T04:58:36.811Z",
   "count": 13,
   "blocks": [
     {
@@ -364,8 +364,13 @@
         "Python"
       ],
       "exports": {
+        "Go": [
+          "ParseTrustedProxies",
+          "ClientIP"
+        ],
         "TypeScript": [
-          "clientIp"
+          "clientIp",
+          "normalize"
         ],
         "Python": [
           "client_ip"
@@ -593,6 +598,8 @@
       ],
       "exports": {
         "TypeScript": [
+          "CircuitOpenError",
+          "CircuitState",
           "Breaker"
         ],
         "Go": [
@@ -600,6 +607,7 @@
           "ErrOpen"
         ],
         "Python": [
+          "CircuitOpen",
           "Breaker"
         ]
       },

@@ -126,7 +126,7 @@ if (tools.ts)
     // then run the tests on plain node, with a jest-style expect()
     const tests = listTests(r.dir);
     if (!tests.length) continue;
-    const run = sh(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", join(ROOT, "scripts/ts-test/shim.mjs"), "--test", "--test-reporter=dot", ...tests], r.dir);
+    const run = sh(process.execPath, ["--experimental-transform-types", "--no-warnings", "--import", join(ROOT, "scripts/ts-test/shim.mjs"), "--test", "--test-reporter=dot", ...tests], r.dir);
     if (!run.ok) failures.push({ id: r.id, lang: "TypeScript", combo: r.combo, out: run.out.split("\n").slice(0, 30).join("\n") });
   }
 

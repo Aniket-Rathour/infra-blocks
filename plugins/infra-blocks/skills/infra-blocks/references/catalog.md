@@ -51,7 +51,7 @@ Exact-match origins, correct preflights, and a Vary header that caches right.
 The real client behind proxies. Forged headers are never believed.
 
 - Category: Security · tags: http, proxy
-- Languages: Go, TypeScript (`clientIp`), Python (`client_ip`)
+- Languages: Go (`ParseTrustedProxies`, `ClientIP`), TypeScript (`clientIp`, `normalize`), Python (`client_ip`)
 - Needs: standard library
 
 ## retry-backoff — Retry with backoff
@@ -76,7 +76,7 @@ A token bucket that refills over time. Cheap and easy to reason about.
 Stop calling what is broken, then probe gently until it is back.
 
 - Category: Reliability · tags: resilience
-- Languages: TypeScript (`Breaker`), Go (`Breaker`, `ErrOpen`), Python (`Breaker`)
+- Languages: TypeScript (`CircuitOpenError`, `CircuitState`, `Breaker`), Go (`Breaker`, `ErrOpen`), Python (`CircuitOpen`, `Breaker`)
 
 ## idempotency-key — Idempotency keys
 
