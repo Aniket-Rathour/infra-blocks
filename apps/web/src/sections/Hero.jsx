@@ -1,30 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInView, useMedia } from "../lib/dom.js";
 import { goBrowse } from "../lib/route.jsx";
 import { scrollToId } from "../lib/scroll.js";
 import { blocks } from "../data/blocks.js";
 import { Command } from "../components/Page.jsx";
+import { useTheme } from "../lib/theme.js";
+import { surfaceURL } from "../lib/surfaces.js";
 import "./Hero.css";
 
 const HERO_CMD = "npx infra-blocks add retry-backoff";
 const REDUCED = "(prefers-reduced-motion: reduce)";
-const SLOTS = 5;
+const COLS = 3;
 
 // Eight blocks. The first five arrive on their own; all eight wait in the tray
 // on the side, small, and grow when you pick one up.
 const TILES = [
-  { name: "AUTH", sub: "hashing, signing keys", lang: "go", cat: "Auth", kind: "ink", slug: "password-hashing", file: "src/auth/password.go", fly: [-160, -210, -14] },
-  { name: "SECURITY", sub: "CSRF, CORS, client IP", lang: "go", cat: "Security", kind: "glass", slug: "csrf-protection", file: "src/security/csrf.go", fly: [60, -240, 9] },
-  { name: "RATE LIMIT", sub: "token bucket", lang: "ts", q: "rate limit", kind: "paper", slug: "token-bucket", file: "src/limits/bucket.ts", fly: [230, -170, 16] },
-  { name: "LOGS", sub: "redaction, request ids", lang: "go", cat: "Observability", kind: "rule", slug: "log-redaction", file: "src/logs/redact.go", fly: [-220, 120, -11] },
-  { name: "RETRY", sub: "backoff with jitter", lang: "ts", q: "retry", kind: "dots", slug: "retry-backoff", file: "src/retry/backoff.ts", fly: [200, 230, 12] },
-  { name: "JWT", sub: "signing, rejects alg:none", lang: "go", q: "jwt", kind: "paper", slug: "jwt-signing", file: "src/auth/jwt.go", fly: [0, -200, 8] },
-  { name: "BREAKER", sub: "circuit breaker", lang: "ts", q: "breaker", kind: "glass", slug: "circuit-breaker", file: "src/retry/breaker.ts", fly: [0, 200, -8] },
-  { name: "REQUEST ID", sub: "ids that follow a call", lang: "go", q: "request id", kind: "ink", slug: "request-id", file: "src/logs/rid.go", fly: [0, -180, 10] },
+  { name: "AUTH", size: [2, 2], code: ["hash := argon2id(pw)", "ok := verify(hash, pw)", "if needsRehash(hash) {", "  save(rehash(pw))", "}"], sub: "hashing, signing keys", lang: "go", cat: "Auth", kind: "ink", slug: "password-hashing", file: "src/auth/password.go", fly: [-160, -210, -14] },
+  { name: "SECURITY", size: [1, 1], sub: "CSRF, CORS, client IP", lang: "go", cat: "Security", kind: "glass", slug: "csrf-protection", file: "src/security/csrf.go", fly: [60, -240, 9] },
+  { name: "RATE LIMIT", size: [1, 1], sub: "token bucket", lang: "ts", q: "rate limit", kind: "paper", slug: "token-bucket", file: "src/limits/bucket.ts", fly: [230, -170, 16] },
+  { name: "LOGS", size: [1, 2], code: ["INFO  charged card", "  token=[REDACTED]", "  rid=r_81f2", "WARN  retry 2/5"], sub: "redaction, request ids", lang: "go", cat: "Observability", kind: "rule", slug: "log-redaction", file: "src/logs/redact.go", fly: [-220, 120, -11] },
+  { name: "RETRY", size: [1, 1], sub: "backoff with jitter", lang: "ts", q: "retry", kind: "dots", slug: "retry-backoff", file: "src/retry/backoff.ts", fly: [200, 230, 12] },
+  { name: "JWT", size: [2, 1], code: ["jwt.verify(token, key)", "// alg:none is refused"], sub: "signing, rejects alg:none", lang: "go", q: "jwt", kind: "paper", slug: "jwt-signing", file: "src/auth/jwt.go", fly: [0, -200, 8] },
+  { name: "BREAKER", size: [1, 1], sub: "circuit breaker", lang: "ts", q: "breaker", kind: "glass", slug: "circuit-breaker", file: "src/retry/breaker.ts", fly: [0, 200, -8] },
+  { name: "REQUEST ID", size: [1, 1], sub: "ids that follow a call", lang: "go", q: "request id", kind: "ink", slug: "request-id", file: "src/logs/rid.go", fly: [0, -180, 10] },
 ];
 
-const AREAS = ["a", "b", "c", "d", "e"];
-const EMPTY = Array(SLOTS).fill(null);
+const SURFACE = { ink: "stone", glass: "glass", paper: "news", rule: "chart", dots: "crumpled" };
+const AUTO_ORDER = [0, 1, 2, 3, 4];
 
 const ICONS = {
   AUTH: <path d="M9 15.5a4.5 4.5 0 1 1 3.4-1.6L20 21m-3-3 2-2m-4-2 1.8-1.8" />,
@@ -36,6 +38,15 @@ const ICONS = {
   BREAKER: <path d="M3 12h5l2-6 4 12 2-6h5" />,
   "REQUEST ID": <path d="M5 8h14M5 16h14M9 4 7 20M17 4l-2 16" />,
 };
+
+// a little picture of the space a block takes on the board
+const Footprint = ({ size }) => (
+  <i className="foot" style={{ "--w": size[0], "--h": size[1] }} aria-hidden="true">
+    {Array.from({ length: size[0] * size[1] }, (_, n) => (
+      <b key={n} />
+    ))}
+  </i>
+);
 
 const Icon = ({ name, size = 22 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -83,6 +94,7 @@ function Rise({ text, from = 0, className = "" }) {
 // ---- the faces -----------------------------------------------------------
 
 function Face({ t, i }) {
+  const big = t.size[0] * t.size[1] > 1;
   return (
     <>
       <span className="f-top">
@@ -93,6 +105,13 @@ function Face({ t, i }) {
       </span>
       <span className="f-name mono">{t.name}</span>
       <span className="f-sub">{t.sub}</span>
+      {big && t.code && (
+        <span className="f-code mono" aria-hidden="true">
+          {t.code.map((l, n) => (
+            <i key={n}>{l}</i>
+          ))}
+        </span>
+      )}
       <span className="f-ok mono" aria-hidden="true">
         <i /> tests pass
       </span>
@@ -105,49 +124,111 @@ function Face({ t, i }) {
 export default function Hero() {
   const [viewRef, inView] = useInView("0px");
   const reduced = useMedia(REDUCED);
+  const theme = useTheme();
   const count = useCountUp(blocks.length, inView);
 
-  const [slots, setSlots] = useState(EMPTY); // slot -> tile index or null
-  const [origin, setOrigin] = useState({}); // slot -> where its tile flew in from
-  const [last, setLast] = useState(null); // tile placed most recently
-  const [ran, setRan] = useState(false); // tests have run
-  const [auto, setAuto] = useState(true); // the demo loop is playing
-  const [drag, setDrag] = useState(null); // { id, x, y, w, h, grown, from }
-  const [hot, setHot] = useState(-1); // slot under the dragged block
+  // the printed surfaces, as images, for the current theme
+  const surfaces = useMemo(() => {
+    const out = {};
+    Object.entries(SURFACE).forEach(([kind, tex]) => {
+      const on = kind === "ink" ? (theme === "light" ? "dark" : "light") : theme === "light" ? "light" : "dark";
+      out["--tex-" + kind] = "url(" + surfaceURL(tex, on) + ")";
+    });
+    return out;
+  }, [theme]);
+
+  // the project: blocks in the order they were added; it grows as they come
+  const [items, setItems] = useState([]); // { id, in }
+  const [last, setLast] = useState(null);
+  const [ran, setRan] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [drag, setDrag] = useState(null);
+  const [over, setOver] = useState(null); // { index, id, side } while a block is held over the board
+  const [ready, setReady] = useState(false);
 
   const board = useRef(null);
-  const ghost = useRef(null);
+  const grid = useRef(null);
+  const inner = useRef(null);
   const h1 = useRef(null);
-  const [ready, setReady] = useState(false); // the letters have risen; they may now move freely
-  const cells = useRef([]);
-  const shown = useRef([0, 1, 2, 3, 4]);
   const dragRef = useRef(null);
-  const slotsRef = useRef(slots);
-  slotsRef.current = slots;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const pending = useRef(null); // where a dropped block came from, so it can fly in from there
+  const [fitH, setFitH] = useState(null);
 
-  const placed = slots.filter((s) => s !== null).length;
-  const done = placed === SLOTS && ran;
+  const placed = items.filter((i) => i.in).length;
+  const done = placed > 0 && ran;
 
-  // the tile each slot shows; kept after a block leaves so it can animate out
-  slots.forEach((s, k) => {
-    if (s !== null) shown.current[k] = s;
-  });
-
-  // tests run a moment after the board fills up
+  // tests run a moment after the board settles
   useEffect(() => {
-    if (placed < SLOTS) {
+    if (placed === 0) {
       setRan(false);
       return;
     }
-    const t = setTimeout(() => setRan(true), 650);
+    setRan(false);
+    const t = setTimeout(() => setRan(true), 700);
     return () => clearTimeout(t);
   }, [placed]);
 
-  // ---- the demo loop
+  // the glass follows the height of what is inside it, smoothly
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setFitH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // a block was just added: put it where it came from, then let it fly to its place
+  useLayoutEffect(() => {
+    if (!items.some((i) => !i.in)) return;
+    const fresh = items.filter((i) => !i.in);
+    fresh.forEach((it) => {
+      const cell = grid.current?.querySelector('[data-id="' + it.id + '"]');
+      const tile = cell?.querySelector(".tile");
+      if (!cell || !tile) return;
+      const p = pending.current && pending.current.id === it.id ? pending.current : null;
+      if (p) {
+        const r = cell.getBoundingClientRect();
+        tile.style.setProperty("--fx", p.x - (r.left + r.width / 2) + "px");
+        tile.style.setProperty("--fy", p.y - (r.top + r.height / 2) + "px");
+        tile.style.setProperty("--fr", "-3deg");
+        pending.current = null;
+      }
+    });
+    const id = requestAnimationFrame(() =>
+      requestAnimationFrame(() => setItems((cur) => cur.map((i) => (i.in ? i : { ...i, in: true })))),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [items]);
+
+  const add = useCallback((id, index, from) => {
+    if (from) pending.current = { id, ...from };
+    setItems((cur) => {
+      const next = cur.filter((i) => i.id !== id);
+      const at = index === undefined || index > next.length ? next.length : index;
+      next.splice(at, 0, { id, in: false });
+      return next;
+    });
+    setLast(id);
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setItems((cur) => cur.map((i) => ({ ...i, in: false })));
+    setLast(null);
+    setTimeout(() => setItems([]), 600);
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), reduced ? 0 : 2100);
+    return () => clearTimeout(t);
+  }, [reduced]);
+
+  // ---- the demo loop (plays until someone touches the board)
   useEffect(() => {
     if (reduced) {
       setAuto(false);
-      setSlots([0, 1, 2, 3, 4]);
+      setItems(AUTO_ORDER.map((id) => ({ id, in: true })));
       setLast(4);
     }
   }, [reduced]);
@@ -158,27 +239,20 @@ export default function Hero() {
     let s = 0;
     const next = () => {
       if (s === 0) {
-        setSlots(EMPTY);
+        setItems([]);
         setLast(null);
       } else if (s <= 5) {
-        setSlots((cur) => cur.map((v, k) => (k < s ? k : v)));
-        setLast(s - 1);
+        add(AUTO_ORDER[s - 1]);
       } else if (s === 7) {
-        setSlots(EMPTY);
-        setLast(null);
+        clearAll();
       }
-      const wait = s === 0 ? 900 : s <= 5 ? STEP : s === 6 ? HOLD : 1100;
+      const wait = s === 0 ? 900 : s <= 5 ? 700 : s === 6 ? 4200 : 1200;
       s = (s + 1) % 8;
       t = setTimeout(next, wait);
     };
     next();
     return () => clearTimeout(t);
-  }, [inView, auto, reduced]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setReady(true), reduced ? 0 : 2100);
-    return () => clearTimeout(t);
-  }, [reduced]);
+  }, [inView, auto, reduced, add, clearAll]);
 
   // ---- the big letters shy away from the pointer, then spring back
   useEffect(() => {
@@ -230,11 +304,11 @@ export default function Hero() {
       const x = (e.clientX - r.left) / r.width - 0.5;
       const y = (e.clientY - r.top) / r.height - 0.5;
       const cl = (v) => Math.max(-0.9, Math.min(0.9, v));
-      el.style.setProperty("--ry", (cl(x) * 8).toFixed(2) + "deg");
-      el.style.setProperty("--rx", (-cl(y) * 6).toFixed(2) + "deg");
+      el.style.setProperty("--ry", (cl(x) * 6).toFixed(2) + "deg");
+      el.style.setProperty("--rx", (-cl(y) * 4).toFixed(2) + "deg");
       if (wrap.current) {
-        wrap.current.style.setProperty("--px", (cl(x)).toFixed(3));
-        wrap.current.style.setProperty("--py", (cl(y)).toFixed(3));
+        wrap.current.style.setProperty("--px", cl(x).toFixed(3));
+        wrap.current.style.setProperty("--py", cl(y).toFixed(3));
       }
     };
     const scroll = () => {
@@ -248,84 +322,75 @@ export default function Hero() {
     };
   }, []);
 
-  // ---- placing and removing
-  const place = useCallback((id, k, from) => {
-    setSlots((cur) => {
-      const next = cur.slice();
-      next[k] = id;
-      return next;
-    });
-    setOrigin((o) => ({ ...o, [k]: from || null }));
-    setLast(id);
-  }, []);
-
-  const firstFree = () => slotsRef.current.findIndex((s) => s === null);
-
   const takeControl = () => setAuto(false);
 
   const reset = () => {
     setAuto(false);
-    setSlots(EMPTY);
-    setOrigin({});
-    setLast(null);
+    clearAll();
   };
 
   const replay = () => {
-    setOrigin({});
-    setSlots(EMPTY);
+    setItems([]);
     setLast(null);
     setAuto(true);
   };
 
-  // which slot is the pointer over?
-  const slotAt = (x, y) => {
-    let best = -1;
+  // where would a block dropped here go? Nearest block, before or after it.
+  const targetAt = (x, y) => {
+    const el = board.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const pad = 16;
+    if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) return null;
+    const cells = [...(grid.current?.querySelectorAll(".cell[data-id]") || [])];
+    if (!cells.length) return { index: 0, id: null, side: "after" };
+    let best = 0;
     let bestD = Infinity;
-    cells.current.forEach((el, k) => {
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const pad = 10;
-      if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) return;
-      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+    cells.forEach((c, i) => {
+      const b = c.getBoundingClientRect();
+      const d = Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2));
       if (d < bestD) {
         bestD = d;
-        best = k;
+        best = i;
       }
     });
-    return best;
+    const b = cells[best].getBoundingClientRect();
+    const sameRow = y > b.top && y < b.bottom;
+    const before = sameRow ? x < b.left + b.width / 2 : y < b.top + b.height / 2;
+    return { index: best + (before ? 0 : 1), id: Number(cells[best].dataset.id), side: before ? "before" : "after" };
   };
 
-  // ---- dragging: from the tray (slot = -1) or out of a slot
-  const startDrag = (e, id, fromSlot) => {
+  // ---- dragging: from the spare blocks, or out of the board
+  const startDrag = (e, id, fromBoard) => {
     if (e.button !== undefined && e.button !== 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX;
     const sy = e.clientY;
-    const info = { id, fromSlot, sx, sy, active: false, w: rect.width, h: rect.height };
+    const info = { id, fromBoard, active: false, w: rect.width, h: rect.height };
     dragRef.current = info;
-
-    const cell = cells.current.find(Boolean);
-    const cr = cell ? cell.getBoundingClientRect() : { width: 190, height: 118 };
+    const t = TILES[id];
+    const cell1 = grid.current ? grid.current.getBoundingClientRect().width / COLS : 190;
 
     const onMove = (ev) => {
       if (!info.active) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
         info.active = true;
         takeControl();
-        if (fromSlot >= 0) {
-          // lifting a block out of the board
-          setSlots((cur) => cur.map((v, k) => (k === fromSlot ? null : v)));
+        if (fromBoard) {
+          setItems((cur) => cur.filter((i) => i.id !== id));
           setLast((l) => (l === id ? null : l));
         }
         board.current?.style.setProperty("--rx", "0deg");
         board.current?.style.setProperty("--ry", "0deg");
-        setDrag({ id, x: ev.clientX, y: ev.clientY, w: info.w, h: info.h, grown: false, fromSlot });
-        // next frame: grow to the size of a slot
-        requestAnimationFrame(() => setDrag((d) => (d ? { ...d, w: cr.width, h: cr.height, grown: true } : d)));
+        setDrag({ id, x: ev.clientX, y: ev.clientY, w: info.w, h: info.h, grown: false });
+        // next frame: grow to the size the block takes on the board
+        requestAnimationFrame(() =>
+          setDrag((d) => (d ? { ...d, w: cell1 * t.size[0] - 8, h: cell1 * 0.62 * t.size[1], grown: true } : d)),
+        );
       } else {
         setDrag((d) => (d ? { ...d, x: ev.clientX, y: ev.clientY } : d));
       }
-      setHot(slotAt(ev.clientX, ev.clientY));
+      setOver(targetAt(ev.clientX, ev.clientY));
     };
 
     const end = (ev) => {
@@ -334,26 +399,18 @@ export default function Hero() {
       window.removeEventListener("pointercancel", end);
       dragRef.current = null;
       if (!info.active) {
-        // a plain click: a tile opens its page, a tray block drops into the next free slot
-        if (fromSlot >= 0) goBrowse(TILES[id].q || "", TILES[id].cat || "");
+        // a plain click: a block on the board opens its page; a spare block joins the project
+        if (fromBoard) goBrowse(TILES[id].q || "", TILES[id].cat || "");
         else {
-          const k = firstFree();
-          if (k >= 0) {
-            takeControl();
-            place(id, k, null);
-          }
+          takeControl();
+          add(id);
         }
         return;
       }
-      const k = ev.type === "pointercancel" ? -1 : slotAt(ev.clientX, ev.clientY);
-      setHot(-1);
+      const tgt = ev.type === "pointercancel" ? null : targetAt(ev.clientX, ev.clientY);
+      setOver(null);
       setDrag(null);
-      if (k >= 0) {
-        const r = cells.current[k].getBoundingClientRect();
-        const from = [ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2), 0];
-        // an occupied slot sends its block back to the tray
-        place(id, k, from);
-      }
+      if (tgt) add(id, tgt.index, { x: ev.clientX, y: ev.clientY });
     };
 
     window.addEventListener("pointermove", onMove);
@@ -361,8 +418,10 @@ export default function Hero() {
     window.addEventListener("pointercancel", end);
   };
 
-  const inTray = (id) => !slots.includes(id);
+  const onBoard = (id) => items.some((i) => i.id === id);
+  const spare = TILES.map((t, i) => i).filter((i) => !onBoard(i));
   const lastT = last !== null ? TILES[last] : null;
+  const full = items.length >= TILES.length;
 
   return (
     <section className="hero" id="top" ref={viewRef}>
@@ -411,10 +470,9 @@ export default function Hero() {
               </button>
             </div>
           </div>
-
         </div>
 
-        <div className="hero-board" ref={wrap}>
+        <div className="hero-board" ref={wrap} style={surfaces}>
           <svg className="sticker" viewBox="0 0 120 120" aria-hidden="true">
             <defs>
               <path id="stk" d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0" />
@@ -430,93 +488,101 @@ export default function Hero() {
           <span className="float-chip fc-2" aria-hidden="true">
             Go · TS · Python
           </span>
-          <span className="float-chip fc-3" aria-hidden="true">
-            <b>✓</b> tests included
-          </span>
 
           <div className={"hero-play" + (drag ? " dragging" : "")}>
-            {/* spare blocks, minimised on the side */}
+            {/* spare blocks, small, on the side */}
             <aside className="spares" aria-label="Spare blocks">
-              <p className="spares-h mono">
+              <p className="spares-h">
                 spare blocks
-                <small>{auto ? "drag one in" : "drag, or click"}</small>
+                <small>{auto ? "drag one in" : spare.length ? "drag, or click" : "all in"}</small>
               </p>
               <div className="spares-list">
-                {TILES.map((t, i) =>
-                  inTray(i) ? (
+                {spare.map((i) => {
+                  const t = TILES[i];
+                  return (
                     <button
                       key={t.name}
-                      className={"spare face-" + t.kind + (drag && drag.id === i && drag.fromSlot < 0 ? " lifted" : "")}
-                      style={{ "--i": i }}
-                      onPointerDown={(e) => startDrag(e, i, -1)}
+                      className={"spare face-" + t.kind + (drag && drag.id === i && !dragRef.current?.fromBoard ? " lifted" : "")}
+                      style={{ "--i": i, "--tilt": (i % 2 ? 1.4 : -1.6) + (i % 3) * 0.5 + "deg" }}
+                      onPointerDown={(e) => startDrag(e, i, false)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          const k = firstFree();
-                          if (k >= 0) {
-                            takeControl();
-                            place(i, k, null);
-                          }
+                          takeControl();
+                          add(i);
                         }
                       }}
                       aria-label={"Add " + t.name + " to the project"}
                     >
                       <Icon name={t.name} size={16} />
                       <span className="mono">{t.name}</span>
+                      <Footprint size={t.size} />
                     </button>
-                  ) : null,
-                )}
-                {TILES.every((_, i) => !inTray(i)) && <p className="spares-empty mono">all dropped in</p>}
+                  );
+                })}
+                {!spare.length && <p className="spares-empty">everything is in the project</p>}
               </div>
             </aside>
 
-            <div className={"board" + (done ? " done" : "")} ref={board}>
-              <div className="board-bar">
-                <span className="lights" aria-hidden="true">
-                  <i /> <i /> <i />
-                </span>
-                <span className="board-title mono">my-project / src</span>
-                <span className="board-count mono">{placed} / 5 blocks</span>
-              </div>
-
-              <div className="board-grid">
-                {AREAS.map((a, k) => {
-                  const b = shown.current[k];
-                  const t = TILES[b];
-                  const on = slots[k] !== null;
-                  const fly = origin[k] || t.fly;
-                  return (
-                    <div key={a} className={"cell cell-" + a} ref={(el) => (cells.current[k] = el)}>
-                      <span className={"bslot" + (hot === k ? " hot" : "")} aria-hidden="true" />
-                      <div
-                        className={"tile" + (on ? " in" : "") + (on && last === b ? " land" : "") + (!on && drag && drag.fromSlot === k ? " gone" : "")}
-                        style={{ "--fx": fly[0] + "px", "--fy": fly[1] + "px", "--fr": (fly[2] || 0) + "deg", "--i": k }}
-                      >
-                        <button
-                          className={"face face-" + t.kind}
-                          onPointerDown={(e) => on && startDrag(e, b, k)}
-                          aria-label={t.name + ": " + t.sub}
-                        >
-                          <Face t={t} i={b} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div className="cell cell-y">
-                  <div className="yours" aria-hidden="true">
-                    <span className="mono y-file">main.go</span>
-                    <span className="mono y-note">your code, the part that is yours</span>
-                    <span className="y-lines">
-                      <i style={{ "--w": "72%" }} />
-                      <i style={{ "--w": "46%" }} />
-                      <i style={{ "--w": "60%" }} />
-                    </span>
-                  </div>
+            <div className={"board" + (done ? " done" : "") + (over ? " over" : "")} ref={board} style={{ height: fitH ? fitH : undefined }}>
+              <div className="board-in" ref={inner}>
+                <div className="board-bar">
+                  <span className="lights" aria-hidden="true">
+                    <i /> <i /> <i />
+                  </span>
+                  <span className="board-title mono">my-project / src</span>
+                  <span className="board-count mono">
+                    {placed} {placed === 1 ? "block" : "blocks"}
+                  </span>
                 </div>
 
-                <div className="cell cell-t">
+                <div className="board-pad">
+                  <div className="yours" aria-hidden="true">
+                    <span className="mono y-file">main.go</span>
+                    <span className="y-lines">
+                      <i style={{ "--w": "62%" }} />
+                      <i style={{ "--w": "38%" }} />
+                    </span>
+                    <span className="mono y-note">your code</span>
+                  </div>
+
+                  <div className="board-grid" ref={grid}>
+                    {items.map((it, n) => {
+                      const t = TILES[it.id];
+                      const mark = over && over.id === it.id ? " ins-" + over.side : "";
+                      return (
+                        <div
+                          key={it.id}
+                          data-id={it.id}
+                          className={"cell" + mark + (t.size[0] * t.size[1] > 1 ? " big" : "")}
+                          style={{ gridColumn: "span " + t.size[0], gridRow: "span " + t.size[1] }}
+                        >
+                          <div
+                            className={"tile" + (it.in ? " in" : "") + (it.in && last === it.id ? " land" : "")}
+                            style={{ "--fx": t.fly[0] + "px", "--fy": t.fly[1] + "px", "--fr": (t.fly[2] || 0) + "deg", "--i": n }}
+                          >
+                            <button
+                              className={"face face-" + t.kind}
+                              onPointerDown={(e) => startDrag(e, it.id, true)}
+                              aria-label={t.name + ": " + t.sub}
+                            >
+                              <Face t={t} i={it.id} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {!full && (
+                      <div className={"cell cell-drop" + (over && over.id === null ? " ins-after" : "")}>
+                        <span className={"bslot" + (over ? " hot" : "")} aria-hidden="true">
+                          <b>+</b>
+                          <small>{items.length ? "drop here" : "drop a block"}</small>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="term mono" aria-live="polite">
                     {done ? (
                       <>
@@ -524,7 +590,7 @@ export default function Hero() {
                           <b>$</b> go test ./...
                         </span>
                         <span className="term-ok">
-                          <i aria-hidden="true">✓</i> 5 blocks · tests passing
+                          <i aria-hidden="true">✓</i> {placed} {placed === 1 ? "block" : "blocks"} · tests passing
                         </span>
                         <span className="term-bar" aria-hidden="true" />
                       </>
@@ -536,16 +602,13 @@ export default function Hero() {
                         <span className="term-ok term-show">
                           <i aria-hidden="true">✓</i> wrote {lastT.file}
                         </span>
-                        <span className="term-hint">
-                          {placed} of 5 · {5 - placed} to go
-                        </span>
                       </>
                     ) : (
                       <>
                         <span className="term-line">
                           <b>$</b> infra add
                         </span>
-                        <span className="term-hint">drop a block on a dashed slot</span>
+                        <span className="term-hint">drop a block on the board</span>
                       </>
                     )}
                   </div>
@@ -573,9 +636,8 @@ export default function Hero() {
 
       {drag && (
         <div
-          ref={ghost}
           className={"drag-ghost face face-" + TILES[drag.id].kind + (drag.grown ? " grown" : "")}
-          style={{ left: drag.x, top: drag.y, width: drag.w, height: drag.h }}
+          style={{ ...surfaces, left: drag.x, top: drag.y, width: drag.w, height: drag.h }}
           aria-hidden="true"
         >
           <Face t={TILES[drag.id]} i={drag.id} />

@@ -8,7 +8,7 @@
   align-items: center;
   min-height: 100svh;
   padding: clamp(104px, 15vh, 150px) var(--pad) clamp(44px, 7vh, 76px);
-  overflow: hidden;
+  overflow: clip;
   background: var(--bg);
 }
 
@@ -1383,4 +1383,253 @@
   font-size: 0.62em;
   font-style: normal;
   color: var(--text-3);
+}
+
+/* ======================================================================
+   A board that grows: blocks come in different sizes and the glass follows
+   whatever is inside it. Surfaces are printed images (lib/surfaces.js).
+   ====================================================================== */
+
+.hero-play {
+  align-items: flex-start;
+}
+
+.board {
+  flex: 1;
+  align-self: flex-start;
+  transition:
+    height 0.5s var(--ease),
+    transform 0.3s ease-out;
+}
+
+.board-pad {
+  display: grid;
+  gap: 0.75em;
+  padding: 0.9em;
+}
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: none;
+  grid-auto-rows: 7.4em;
+  grid-auto-flow: dense;
+  gap: 0.75em;
+  padding: 0;
+}
+
+.cell {
+  min-height: 0;
+}
+
+/* your own file, always at the top */
+.yours {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1.1em;
+  height: 4.2em;
+}
+
+.y-lines {
+  flex: 1;
+}
+
+.y-note {
+  margin-left: auto;
+}
+
+/* the empty slot at the end of the project */
+.cell-drop .bslot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+  color: var(--text-3);
+}
+
+.cell-drop .bslot b {
+  font-size: 1.8em;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.cell-drop .bslot small {
+  font-size: 0.66em;
+  letter-spacing: 0.06em;
+}
+
+.cell-drop .bslot.hot {
+  color: var(--ink);
+}
+
+/* where a block you hold would land */
+.cell.ins-before::before,
+.cell.ins-after::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+  z-index: 5;
+  animation: slotPulse 0.9s ease-in-out infinite;
+}
+
+.cell.ins-before::before {
+  left: -0.5em;
+}
+
+.cell.ins-after::after {
+  right: -0.5em;
+}
+
+.board.over {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 40px 90px rgb(var(--ink-rgb) / 0.18);
+}
+
+.term {
+  height: auto;
+  min-height: 4.6em;
+}
+
+/* printed surfaces: a transparent image over each block's own colour */
+.face-ink {
+  background: var(--tex-ink, none) 0 0 / 240px 240px, var(--ink);
+}
+
+.face-glass {
+  background:
+    var(--tex-glass, none) 0 0 / 240px 240px,
+    linear-gradient(145deg, rgb(var(--glass-rgb) / 0.78), rgb(var(--glass-rgb) / 0.3));
+}
+
+.face-paper {
+  background: var(--tex-paper, none) 0 0 / 240px 240px, var(--surface);
+}
+
+.face-paper::before {
+  display: none;
+}
+
+.face-rule {
+  background: var(--tex-rule, none) 0 0 / 240px 240px, var(--surface);
+}
+
+.face-dots {
+  background: var(--tex-dots, none) 0 0 / 240px 240px, var(--paper-2);
+}
+
+/* the preview of a big block's code */
+.f-code {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  font-size: 0.64em;
+  line-height: 1.4;
+  opacity: 0.78;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.f-code i {
+  font-style: normal;
+}
+
+.cell.big .f-name {
+  font-size: 1.05em;
+}
+
+/* spare blocks: small physical blocks with a printed face, a little crooked */
+.spares {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 0.2em 0;
+}
+
+.spare {
+  transform: rotate(var(--tilt, 0deg));
+  box-shadow:
+    0 0 0 1px rgb(var(--ink-rgb) / 0.22),
+    0 3px 0 rgb(var(--ink-rgb) / 0.2),
+    0 8px 14px rgb(var(--ink-rgb) / 0.1);
+}
+
+.spare.face-ink {
+  box-shadow:
+    0 3px 0 rgb(var(--ink-rgb) / 0.35),
+    0 8px 14px rgb(var(--ink-rgb) / 0.18);
+}
+
+.spare:hover,
+.spare:focus-visible {
+  transform: rotate(0deg) translateX(-4px) scale(1.05);
+}
+
+.spare.lifted {
+  opacity: 0.2;
+}
+
+.spare .foot {
+  margin-left: auto;
+}
+
+.foot {
+  display: grid;
+  grid-template-columns: repeat(var(--w), 0.46em);
+  gap: 2px;
+  flex: none;
+}
+
+.foot b {
+  width: 0.46em;
+  height: 0.46em;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.spares-empty {
+  margin: 0.4em 0.3em;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.9em;
+  color: var(--text-3);
+}
+
+@media (max-width: 700px) {
+  .board-grid {
+    grid-auto-rows: 6.2em;
+  }
+
+  .f-code {
+    display: none;
+  }
+
+  .spare {
+    font-size: 0.9em;
+  }
+}
+
+.board-grid {
+  grid-auto-rows: 6.3em;
+}
+
+/* each spare block shows a different slice of its printed surface */
+.spare[class*="face-"] {
+  background-size: 170px 170px, auto;
+  background-position: calc(var(--i) * -41px) calc(var(--i) * -27px), 0 0;
+}
+
+@media (max-width: 700px) {
+  .board,
+  .spares {
+    align-self: stretch;
+    width: 100%;
+  }
 }
