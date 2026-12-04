@@ -1659,92 +1659,474 @@ def test_failed_probe_reopens():
 const idemGo = V(
   "idempotency.go",
   GO`
-func (s *Store) Middleware(next http.Handler) http.Handler {
+// Memory runs each POST once per Idempotency-Key and replays the first response
+// to retries. It lives in this process; with many instances, back it with Redis
+// (SET key NX EX) using the same rules.
+type Memory struct {
+    TTL time.Duration // how long a key is remembered; 24h if zero
+
+    mu sync.Mutex
+    m  map[string]*entry
+}
+
+type entry struct {
+    fingerprint string
+    done        bool
+    status      int
+    header      http.Header
+    body        []byte
+    expires     time.Time
+}
+
+// Middleware: a retry while the first call is still running gets 409, the same
+// key with a different body gets 422, and 5xx answers are not remembered, so a
+// failed call can be retried for real. Scope keys per user if they come from clients.
+func (s *Memory) Middleware(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
         key := r.Header.Get("Idempotency-Key")
         if key == "" || r.Method != http.MethodPost {
             next.ServeHTTP(w, r)
             return
         }
-        if saved, ok := s.Get(key); ok {
-            saved.WriteTo(w)
+        body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+        if err != nil {
+            http.Error(w, "could not read body", http.StatusBadRequest)
             return
         }
-        rec := record(w)
+        r.Body = io.NopCloser(bytes.NewReader(body))
+        sum := sha256.Sum256(append([]byte(r.URL.Path+"\n"), body...))
+        fp := hex.EncodeToString(sum[:])
+
+        s.mu.Lock()
+        if s.m == nil {
+            s.m = map[string]*entry{}
+        }
+        now := time.Now()
+        if e, ok := s.m[key]; ok && now.Before(e.expires) {
+            s.mu.Unlock()
+            switch {
+            case e.fingerprint != fp:
+                http.Error(w, "Idempotency-Key was used for a different request", http.StatusUnprocessableEntity)
+            case !e.done:
+                w.Header().Set("Retry-After", "1")
+                http.Error(w, "a request with this Idempotency-Key is still running", http.StatusConflict)
+            default:
+                for k, v := range e.header {
+                    w.Header()[k] = v
+                }
+                w.Header().Set("Idempotent-Replayed", "true")
+                w.WriteHeader(e.status)
+                w.Write(e.body)
+            }
+            return
+        }
+        ttl := s.TTL
+        if ttl <= 0 {
+            ttl = 24 * time.Hour
+        }
+        s.m[key] = &entry{fingerprint: fp, expires: now.Add(ttl)}
+        s.sweep(now)
+        s.mu.Unlock()
+
+        rec := &recorder{ResponseWriter: w, status: http.StatusOK}
+        finished := false
+        defer func() {
+            s.mu.Lock()
+            defer s.mu.Unlock()
+            if !finished || rec.status >= 500 {
+                delete(s.m, key) // panicked or failed: let a retry run it again
+                return
+            }
+            e := s.m[key]
+            e.done, e.status, e.header, e.body = true, rec.status, w.Header().Clone(), rec.body.Bytes()
+        }()
         next.ServeHTTP(rec, r)
-        s.Put(key, rec.Result(), 24*time.Hour)
+        finished = true
     })
+}
+
+// drop expired keys now and then so the map does not grow forever
+func (s *Memory) sweep(now time.Time) {
+    if len(s.m)%1024 != 0 {
+        return
+    }
+    for k, e := range s.m {
+        if now.After(e.expires) {
+            delete(s.m, k)
+        }
+    }
+}
+
+type recorder struct {
+    http.ResponseWriter
+    status int
+    body   bytes.Buffer
+}
+
+func (r *recorder) WriteHeader(code int) {
+    r.status = code
+    r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+    r.body.Write(b)
+    return r.ResponseWriter.Write(b)
 }`,
   GO`
-store := idempotency.NewMemory()
-mux.Handle("/payments", store.Middleware(payHandler))`,
+payments := &idempotency.Memory{TTL: 24 * time.Hour}
+mux.Handle("POST /payments", payments.Middleware(payHandler))`,
   GO`
+func counting(calls *int, status int) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        *calls++
+        w.WriteHeader(status)
+        fmt.Fprintf(w, "charge %d", *calls)
+    })
+}
+
+func do(h http.Handler, key, body string) *httptest.ResponseRecorder {
+    req := httptest.NewRequest("POST", "/pay", strings.NewReader(body))
+    req.Header.Set("Idempotency-Key", key)
+    rec := httptest.NewRecorder()
+    h.ServeHTTP(rec, req)
+    return rec
+}
+
 func TestReplaysSecondCall(t *testing.T) {
     calls := 0
-    h := store.Middleware(counting(&calls))
-    do(h, "key-1")
-    do(h, "key-1")
-    if calls != 1 {
-        t.Fatalf("handler ran %d times", calls)
+    h := (&Memory{}).Middleware(counting(&calls, 201))
+    first := do(h, "key-1", "{}")
+    second := do(h, "key-1", "{}")
+    if calls != 1 || second.Body.String() != first.Body.String() || second.Code != 201 {
+        t.Fatalf("calls=%d first=%q second=%q", calls, first.Body, second.Body)
     }
+    if second.Header().Get("Idempotent-Replayed") != "true" {
+        t.Fatal("replay not marked")
+    }
+}
+
+func TestDifferentBodySameKeyIsRejected(t *testing.T) {
+    calls := 0
+    h := (&Memory{}).Middleware(counting(&calls, 201))
+    do(h, "key-1", "{\"amount\":1}")
+    if got := do(h, "key-1", "{\"amount\":999}").Code; got != 422 {
+        t.Fatalf("got %d, want 422", got)
+    }
+}
+
+func TestFailuresAreNotRemembered(t *testing.T) {
+    calls := 0
+    h := (&Memory{}).Middleware(counting(&calls, 503))
+    do(h, "key-1", "{}")
+    do(h, "key-1", "{}")
+    if calls != 2 {
+        t.Fatalf("calls=%d, want 2", calls)
+    }
+}
+
+func TestConcurrentRetryGets409(t *testing.T) {
+    release := make(chan struct{})
+    started := make(chan struct{})
+    slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        close(started)
+        <-release
+        w.WriteHeader(201)
+    })
+    h := (&Memory{}).Middleware(slow)
+    done := make(chan struct{})
+    go func() { do(h, "key-1", "{}"); close(done) }()
+    <-started
+    if got := do(h, "key-1", "{}").Code; got != 409 {
+        t.Fatalf("got %d, want 409", got)
+    }
+    close(release)
+    <-done
 }`,
 );
 
 const idemTs = V(
   "idempotency.ts",
   C`
-export function idempotent(store: Store, ttlSec = 86400) {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    const key = req.get("idempotency-key");
+import { createHash } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+export interface Saved {
+  fingerprint: string;
+  done: boolean;
+  status?: number;
+  headers?: Record<string, string | number | string[]>;
+  body?: string;
+}
+
+// Where keys live. MemoryStore is for one process; with many, implement this on
+// Redis: claim = SET key value NX EX ttl.
+export interface IdempotencyStore {
+  get(key: string): Promise<Saved | undefined>;
+  claim(key: string, value: Saved, ttlSec: number): Promise<boolean>; // false if taken
+  set(key: string, value: Saved, ttlSec: number): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export class MemoryStore implements IdempotencyStore {
+  private m = new Map<string, { value: Saved; expires: number }>();
+  async get(key: string) {
+    const e = this.m.get(key);
+    if (e && e.expires < Date.now()) this.m.delete(key);
+    return e && e.expires >= Date.now() ? e.value : undefined;
+  }
+  async claim(key: string, value: Saved, ttlSec: number) {
+    if (await this.get(key)) return false;
+    this.m.set(key, { value, expires: Date.now() + ttlSec * 1000 });
+    return true;
+  }
+  async set(key: string, value: Saved, ttlSec: number) {
+    this.m.set(key, { value, expires: Date.now() + ttlSec * 1000 });
+  }
+  async delete(key: string) {
+    this.m.delete(key);
+  }
+}
+
+// Runs each POST once per Idempotency-Key and replays the first response to retries.
+// A retry while the first is still running gets 409, the same key with a different
+// body gets 422, and 5xx answers are not remembered so they can be retried.
+// Put it after your body parser (the fingerprint uses req.body).
+export function idempotent(store: IdempotencyStore = new MemoryStore(), ttlSec = 86_400) {
+  return async (req: IncomingMessage & { body?: unknown }, res: ServerResponse, next: (err?: unknown) => void) => {
+    const header = req.headers["idempotency-key"];
+    const key = Array.isArray(header) ? header[0] : header;
     if (!key || req.method !== "POST") return next();
+    const fingerprint = createHash("sha256").update((req.url ?? "") + "\n" + JSON.stringify(req.body ?? null)).digest("hex");
+
     const saved = await store.get(key);
-    if (saved) return res.status(saved.status).set(saved.headers).send(saved.body);
-    const send = res.send.bind(res);
-    res.send = (body) => {
-      store.set(key, { status: res.statusCode, headers: res.getHeaders(), body }, ttlSec);
-      return send(body);
-    };
+    if (saved || !(await store.claim(key, { fingerprint, done: false }, ttlSec))) {
+      const s = saved ?? (await store.get(key));
+      if (s && s.fingerprint !== fingerprint) return reply(res, 422, "Idempotency-Key was used for a different request");
+      if (!s?.done) {
+        res.setHeader("Retry-After", "1");
+        return reply(res, 409, "a request with this Idempotency-Key is still running");
+      }
+      for (const [k, v] of Object.entries(s.headers ?? {})) res.setHeader(k, v);
+      res.setHeader("Idempotent-Replayed", "true");
+      res.statusCode = s.status ?? 200;
+      return res.end(s.body);
+    }
+
+    // record what the handler sends
+    const chunks: Buffer[] = [];
+    const write = res.write.bind(res) as (...a: unknown[]) => boolean;
+    const end = res.end.bind(res) as (...a: unknown[]) => ServerResponse;
+    res.write = ((chunk: unknown, ...rest: unknown[]) => {
+      if (chunk) chunks.push(Buffer.from(chunk as string));
+      return write(chunk, ...rest);
+    }) as typeof res.write;
+    res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+      if (chunk && typeof chunk !== "function") chunks.push(Buffer.from(chunk as string));
+      const body = Buffer.concat(chunks).toString();
+      if (res.statusCode >= 500) void store.delete(key);
+      else void store.set(key, { fingerprint, done: true, status: res.statusCode, headers: res.getHeaders() as Saved["headers"], body }, ttlSec);
+      return end(chunk, ...rest);
+    }) as typeof res.end;
+    res.on("close", () => {
+      if (!res.writableFinished) void store.delete(key); // client or handler gave up: allow a retry
+    });
     next();
   };
+}
+
+function reply(res: ServerResponse, status: number, message: string) {
+  res.statusCode = status;
+  res.end(message);
 }`,
   C`
+app.use(express.json());
 app.post("/payments", idempotent(redisStore), payHandler);`,
   C`
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+
+async function post(mw: ReturnType<typeof idempotent>, key: string, body: unknown, handler: (res: ServerResponse) => void) {
+  const req = Object.assign(new IncomingMessage(new Socket()), { body });
+  req.method = "POST";
+  req.url = "/pay";
+  req.headers = { "idempotency-key": key };
+  const res = new ServerResponse(req);
+  let out = "";
+  const realEnd = res.end.bind(res);
+  res.end = ((chunk?: unknown) => {
+    if (chunk) out += String(chunk);
+    return realEnd();
+  }) as typeof res.end;
+  await mw(req, res, () => handler(res));
+  await new Promise((r) => setTimeout(r, 5));
+  return { status: res.statusCode, body: out, replayed: res.getHeader("idempotent-replayed") };
+}
+
 test("the handler runs once for the same key", async () => {
-  await request(app).post("/pay").set("Idempotency-Key", "k1");
-  await request(app).post("/pay").set("Idempotency-Key", "k1");
+  const mw = idempotent();
+  let calls = 0;
+  const handler = (res: ServerResponse) => {
+    calls++;
+    res.statusCode = 201;
+    res.end("charge " + calls);
+  };
+  const a = await post(mw, "k1", { amount: 5 }, handler);
+  const b = await post(mw, "k1", { amount: 5 }, handler);
   expect(calls).toBe(1);
+  expect(b.body).toBe(a.body);
+  expect(b.replayed).toBe("true");
+});
+
+test("the same key with a different body is refused", async () => {
+  const mw = idempotent();
+  await post(mw, "k1", { amount: 5 }, (res) => res.end("ok"));
+  expect((await post(mw, "k1", { amount: 999 }, (res) => res.end("ok"))).status).toBe(422);
+});
+
+test("5xx answers are not remembered", async () => {
+  const mw = idempotent();
+  let calls = 0;
+  const fail = (res: ServerResponse) => {
+    calls++;
+    res.statusCode = 503;
+    res.end("down");
+  };
+  await post(mw, "k1", {}, fail);
+  await post(mw, "k1", {}, fail);
+  expect(calls).toBe(2);
+});
+
+test("a retry while the first is running gets 409", async () => {
+  const mw = idempotent();
+  await post(mw, "k1", {}, () => {}); // never finishes
+  expect((await post(mw, "k1", {}, (res) => res.end("ok"))).status).toBe(409);
 });`,
 );
 
 const idemPy = V(
   "idempotency.py",
   C`
-def idempotent(store, ttl=86400):
-    def before():
-        key = request.headers.get("Idempotency-Key")
-        if key and request.method == "POST":
-            saved = store.get(key)
-            if saved:
-                return saved  # replay the first response
-            g.idem_key = key
+class InProgress(Exception):
+    """A request with this key is still running: answer 409 and ask to retry."""
 
-    def after(resp):
-        key = g.pop("idem_key", None)
-        if key:
-            store.set(key, resp, ttl)
-        return resp
 
-    return before, after`,
+class KeyReused(Exception):
+    """The key was used for a different request: answer 422."""
+
+
+class Idempotency:
+    """Run each request once per Idempotency-Key and replay the first result.
+
+    In-memory and thread-safe, for one process. With many processes keep the same
+    rules on Redis (SET key NX EX ttl). Results with status >= 500 are not kept, so
+    a failed call can be retried for real.
+    """
+
+    def __init__(self, ttl: float = 86400):
+        self.ttl = ttl
+        self.lock = threading.Lock()
+        self.entries = {}  # key -> [fingerprint, done, result, expires]
+
+    def run(self, key: str, fingerprint: str, fn):
+        """Return (result, replayed). fn() must return an object with .status_code."""
+        now = time.monotonic()
+        with self.lock:
+            e = self.entries.get(key)
+            if e and e[3] > now:
+                if e[0] != fingerprint:
+                    raise KeyReused(key)
+                if not e[1]:
+                    raise InProgress(key)
+                return e[2], True
+            self.entries[key] = [fingerprint, False, None, now + self.ttl]
+        try:
+            result = fn()
+        except BaseException:
+            with self.lock:
+                self.entries.pop(key, None)  # failed: let a retry run it again
+            raise
+        with self.lock:
+            if getattr(result, "status_code", 200) >= 500:
+                self.entries.pop(key, None)
+            else:
+                self.entries[key] = [fingerprint, True, result, now + self.ttl]
+        return result, False
+
+
+def fingerprint(path: str, body: bytes) -> str:
+    return hashlib.sha256(path.encode() + b"\n" + body).hexdigest()`,
   C`
-before, after = idempotent(store)
-app.before_request(before)
-app.after_request(after)`,
+idem = Idempotency()
+
+@app.post("/payments")
+def pay():
+    key = request.headers.get("Idempotency-Key")
+    if not key:
+        return charge()
+    try:
+        resp, _ = idem.run(f"{current_user.id}:{key}", fingerprint(request.path, request.get_data()), charge)
+    except InProgress:
+        return "still running, retry shortly", 409, {"Retry-After": "1"}
+    except KeyReused:
+        return "Idempotency-Key was used for a different request", 422
+    return resp`,
   C`
-def test_handler_runs_once(client):
-    client.post("/pay", headers={"Idempotency-Key": "k1"})
-    client.post("/pay", headers={"Idempotency-Key": "k1"})
-    assert CALLS == 1`,
+import threading as _threading
+
+
+class Resp:
+    def __init__(self, status_code, body):
+        self.status_code, self.body = status_code, body
+
+
+def test_handler_runs_once():
+    idem, calls = Idempotency(), []
+
+    def charge():
+        calls.append(1)
+        return Resp(201, f"charge {len(calls)}")
+
+    first, replayed1 = idem.run("k1", "fp", charge)
+    second, replayed2 = idem.run("k1", "fp", charge)
+    assert len(calls) == 1 and second.body == first.body
+    assert (replayed1, replayed2) == (False, True)
+
+
+def test_key_reused_for_another_request():
+    idem = Idempotency()
+    idem.run("k1", "fp-a", lambda: Resp(201, "ok"))
+    with pytest.raises(KeyReused):
+        idem.run("k1", "fp-b", lambda: Resp(201, "ok"))
+
+
+def test_failures_are_not_remembered():
+    idem, calls = Idempotency(), []
+
+    def down():
+        calls.append(1)
+        return Resp(503, "down")
+
+    idem.run("k1", "fp", down)
+    idem.run("k1", "fp", down)
+    assert len(calls) == 2
+
+
+def test_concurrent_retry_is_in_progress():
+    idem = Idempotency()
+    started, release = _threading.Event(), _threading.Event()
+
+    def slow():
+        started.set()
+        release.wait(2)
+        return Resp(201, "ok")
+
+    t = _threading.Thread(target=lambda: idem.run("k1", "fp", slow))
+    t.start()
+    started.wait(2)
+    with pytest.raises(InProgress):
+        idem.run("k1", "fp", slow)
+    release.set()
+    t.join()`,
 );
 
 // ---------------------------------------------------------------- 10. log redaction
@@ -2575,8 +2957,11 @@ export const SEED = [
     about:
       "Middleware that remembers the response to each Idempotency-Key header and replays it for retries, so a double-clicked 'Pay' button only charges once.",
     notes: [
-      "Only POST requests with a key are recorded.",
-      "The memory store is for one instance; plug in Redis for many.",
+      "A retry that arrives while the first call is still running gets 409, so two clicks can never both charge.",
+      "The same key with a different body gets 422: a reused key is a client bug, not a replay.",
+      "5xx answers and crashes are not remembered, so a call that failed can be retried for real.",
+      "Replays carry Idempotent-Replayed: true. Scope client-sent keys per user (user id + key).",
+      "The memory store is for one instance; plug in Redis (SET NX EX) for many.",
     ],
     options: [],
   },

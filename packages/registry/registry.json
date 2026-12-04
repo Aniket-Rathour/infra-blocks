@@ -2,7 +2,7 @@
   "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
   "version": "0.1.0",
-  "generated": "2026-12-04T05:00:47.857Z",
+  "generated": "2026-12-04T05:02:11.816Z",
   "count": 13,
   "blocks": [
     {
@@ -652,11 +652,20 @@
         "Python"
       ],
       "exports": {
+        "Go": [
+          "Memory"
+        ],
         "TypeScript": [
+          "Saved",
+          "IdempotencyStore",
+          "MemoryStore",
           "idempotent"
         ],
         "Python": [
-          "idempotent"
+          "InProgress",
+          "KeyReused",
+          "Idempotency",
+          "fingerprint"
         ]
       },
       "files": {

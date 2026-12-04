@@ -83,7 +83,7 @@ Stop calling what is broken, then probe gently until it is back.
 Run a POST once, however many times the client retries it.
 
 - Category: Reliability · tags: http, payments
-- Languages: Go, TypeScript (`idempotent`), Python (`idempotent`)
+- Languages: Go (`Memory`), TypeScript (`Saved`, `IdempotencyStore`, `MemoryStore`, `idempotent`), Python (`InProgress`, `KeyReused`, `Idempotency`, `fingerprint`)
 - Needs: standard library
 
 ## log-redaction — Log redaction
