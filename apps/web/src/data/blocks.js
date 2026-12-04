@@ -141,50 +141,229 @@ def test_verifies_the_right_password_only():
 const jwtTs = V(
   "jwt.ts",
   C`
-export async function sign(payload: object, key: CryptoKey, ttlSec = 900) {
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+export class JwtError extends Error {
+  name = "JwtError";
+}
+
+// A 32+ byte secret, from your secret store. Runs on Node 20+, Deno, Bun and edge runtimes.
+export async function importKey(secret: string | Uint8Array): Promise<CryptoKey> {
+  const raw = typeof secret === "string" ? enc.encode(secret) : secret;
+  if (raw.byteLength < 32) throw new JwtError("key must be at least 32 bytes");
+  return crypto.subtle.importKey("raw", raw as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+export async function sign(claims: Record<string, unknown>, key: CryptoKey, ttlSec = 900): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const body = { ...payload, iat: now, exp: now + ttlSec };
-  const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const data = head + "." + b64url(JSON.stringify(body));
+  const head = b64url(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const data = head + "." + b64url(enc.encode(JSON.stringify({ ...claims, iat: now, exp: now + ttlSec })));
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
-  return data + "." + b64url(sig);
+  return data + "." + b64url(new Uint8Array(sig));
+}
+
+// Throws JwtError unless the token is HS256, signed with this key, and in date.
+export async function verify<T extends Record<string, unknown>>(token: string, key: CryptoKey, { skewSec = 30 } = {}): Promise<T & { iat: number; exp: number }> {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new JwtError("malformed token");
+  const [h, p, s] = parts;
+  let header: { alg?: unknown };
+  let claims: { exp?: unknown; nbf?: unknown };
+  try {
+    header = JSON.parse(dec.decode(unb64url(h)));
+    claims = JSON.parse(dec.decode(unb64url(p)));
+  } catch {
+    throw new JwtError("malformed token");
+  }
+  // checked before the signature: closes "alg: none" and algorithm-confusion tricks
+  if (header?.alg !== "HS256") throw new JwtError("bad algorithm");
+  const ok = await crypto.subtle.verify("HMAC", key, unb64url(s) as BufferSource, enc.encode(h + "." + p));
+  if (!ok) throw new JwtError("bad signature");
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof claims?.exp !== "number" || now > claims.exp + skewSec) throw new JwtError("expired");
+  if (typeof claims.nbf === "number" && now + skewSec < claims.nbf) throw new JwtError("not yet valid");
+  return claims as T & { iat: number; exp: number };
+}
+
+function b64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function unb64url(s: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new JwtError("malformed token");
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }`,
   C`
 const key = await importKey(process.env.JWT_SECRET!);
 
 const token = await sign({ sub: user.id }, key, 15 * 60);
-const claims = await verify(token, key); // throws if expired or forged`,
+const claims = await verify<{ sub: string }>(token, key); // throws JwtError if expired or forged`,
   C`
+const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const SECRET = "0123456789abcdef0123456789abcdef";
+
+test("round trip", async () => {
+  const key = await importKey(SECRET);
+  const claims = await verify(await sign({ sub: "u1" }, key), key);
+  expect(claims.sub).toBe("u1");
+});
+
 test("rejects alg none", async () => {
-  const forged = unsignedToken({ sub: "admin" });
+  const key = await importKey(SECRET);
+  const forged = b64({ alg: "none", typ: "JWT" }) + "." + b64({ sub: "admin", exp: 9e9 }) + ".";
   await expect(verify(forged, key)).rejects.toThrow("bad algorithm");
+});
+
+test("rejects a changed payload", async () => {
+  const key = await importKey(SECRET);
+  const [h, , s] = (await sign({ role: "member" }, key)).split(".");
+  await expect(verify(h + "." + b64({ role: "admin", exp: 9e9 }) + "." + s, key)).rejects.toThrow("bad signature");
+});
+
+test("rejects expired tokens and other keys", async () => {
+  const key = await importKey(SECRET);
+  await expect(verify(await sign({}, key, -120), key)).rejects.toThrow("expired");
+  const other = await importKey("another-secret-that-is-32-bytes!!");
+  await expect(verify(await sign({}, key), other)).rejects.toThrow("bad signature");
+});
+
+test("refuses short keys", async () => {
+  await expect(importKey("short")).rejects.toThrow("32 bytes");
 });`,
 );
 
 const jwtGo = V(
   "jwt.go",
   GO`
+var (
+    ErrMalformed   = errors.New("jwt: malformed token")
+    ErrAlgorithm   = errors.New("jwt: bad algorithm")
+    ErrSignature   = errors.New("jwt: bad signature")
+    ErrExpired     = errors.New("jwt: expired")
+    ErrNotYetValid = errors.New("jwt: not yet valid")
+)
+
+const skew = 30 * time.Second
+
+var b64 = base64.RawURLEncoding
+var header = b64.EncodeToString([]byte("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"))
+
+// Sign returns an HS256 token with iat and exp set. claims is not modified.
 func Sign(claims map[string]any, key []byte, ttl time.Duration) (string, error) {
+    if len(key) < 32 {
+        return "", errors.New("jwt: key must be at least 32 bytes")
+    }
     now := time.Now().Unix()
-    claims["iat"], claims["exp"] = now, now+int64(ttl.Seconds())
-    body, err := json.Marshal(claims)
+    body := make(map[string]any, len(claims)+2)
+    for k, v := range claims {
+        body[k] = v
+    }
+    body["iat"], body["exp"] = now, now+int64(ttl/time.Second)
+    payload, err := json.Marshal(body)
     if err != nil {
         return "", err
     }
-    head := b64([]byte("{\"alg\":\"HS256\",\"typ\":\"JWT\"}"))
-    data := head + "." + b64(body)
-    mac := hmac.New(sha256.New, key)
-    mac.Write([]byte(data))
-    return data + "." + b64(mac.Sum(nil)), nil
+    data := header + "." + b64.EncodeToString(payload)
+    return data + "." + b64.EncodeToString(mac(key, data)), nil
+}
+
+// Verify returns the claims if the token is HS256, signed with key, and in date.
+func Verify(token string, key []byte) (map[string]any, error) {
+    parts := strings.Split(token, ".")
+    if len(parts) != 3 {
+        return nil, ErrMalformed
+    }
+    rawH, err1 := b64.DecodeString(parts[0])
+    rawP, err2 := b64.DecodeString(parts[1])
+    sig, err3 := b64.DecodeString(parts[2])
+    if errors.Join(err1, err2, err3) != nil {
+        return nil, ErrMalformed
+    }
+    var h map[string]any
+    if json.Unmarshal(rawH, &h) != nil {
+        return nil, ErrMalformed
+    }
+    // checked before the signature: closes "alg: none" and algorithm-confusion tricks
+    if h["alg"] != "HS256" {
+        return nil, ErrAlgorithm
+    }
+    if !hmac.Equal(sig, mac(key, parts[0]+"."+parts[1])) {
+        return nil, ErrSignature
+    }
+    var claims map[string]any
+    if json.Unmarshal(rawP, &claims) != nil {
+        return nil, ErrMalformed
+    }
+    now := time.Now()
+    exp, ok := claims["exp"].(float64)
+    if !ok || now.After(time.Unix(int64(exp), 0).Add(skew)) {
+        return nil, ErrExpired
+    }
+    if nbf, ok := claims["nbf"].(float64); ok && now.Add(skew).Before(time.Unix(int64(nbf), 0)) {
+        return nil, ErrNotYetValid
+    }
+    return claims, nil
+}
+
+func mac(key []byte, data string) []byte {
+    m := hmac.New(sha256.New, key)
+    m.Write([]byte(data))
+    return m.Sum(nil)
 }`,
   GO`
-token, _ := jwt.Sign(map[string]any{"sub": user.ID}, key, 15*time.Minute)
-claims, err := jwt.Verify(token, key) // error if expired or forged`,
+token, err := jwt.Sign(map[string]any{"sub": user.ID}, key, 15*time.Minute)
+claims, err := jwt.Verify(token, key) // jwt.ErrExpired, jwt.ErrSignature, ...`,
   GO`
+var key = []byte("0123456789abcdef0123456789abcdef")
+
+func enc(v any) string {
+    b, _ := json.Marshal(v)
+    return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func TestRoundTrip(t *testing.T) {
+    tok, err := Sign(map[string]any{"sub": "u1"}, key, time.Minute)
+    if err != nil {
+        t.Fatal(err)
+    }
+    claims, err := Verify(tok, key)
+    if err != nil || claims["sub"] != "u1" {
+        t.Fatalf("claims=%v err=%v", claims, err)
+    }
+}
+
 func TestRejectsAlgNone(t *testing.T) {
-    forged := unsignedToken(map[string]any{"sub": "admin"})
-    if _, err := Verify(forged, key); err == nil {
-        t.Fatal("accepted alg none")
+    forged := enc(map[string]any{"alg": "none"}) + "." + enc(map[string]any{"sub": "admin", "exp": 9e9}) + "."
+    if _, err := Verify(forged, key); !errors.Is(err, ErrAlgorithm) {
+        t.Fatalf("got %v", err)
+    }
+}
+
+func TestRejectsChangedPayload(t *testing.T) {
+    tok, _ := Sign(map[string]any{"role": "member"}, key, time.Minute)
+    p := strings.Split(tok, ".")
+    forged := p[0] + "." + enc(map[string]any{"role": "admin", "exp": 9e9}) + "." + p[2]
+    if _, err := Verify(forged, key); !errors.Is(err, ErrSignature) {
+        t.Fatalf("got %v", err)
+    }
+}
+
+func TestRejectsExpired(t *testing.T) {
+    tok, _ := Sign(map[string]any{}, key, -2*time.Minute)
+    if _, err := Verify(tok, key); !errors.Is(err, ErrExpired) {
+        t.Fatalf("got %v", err)
+    }
+}
+
+func TestDoesNotModifyClaims(t *testing.T) {
+    in := map[string]any{"sub": "u1"}
+    _, _ = Sign(in, key, time.Minute)
+    if len(in) != 1 {
+        t.Fatalf("Sign changed the caller's map: %v", in)
     }
 }`,
 );
@@ -192,21 +371,93 @@ func TestRejectsAlgNone(t *testing.T) {
 const jwtPy = V(
   "jwt_tokens.py",
   C`
-def sign(payload: dict, key: bytes, ttl: int = 900) -> str:
+class JWTError(ValueError):
+    pass
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _unb64(s: str) -> bytes:
+    if not re.fullmatch(r"[A-Za-z0-9_-]*", s):
+        raise JWTError("malformed token")
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def _mac(key: bytes, data: str) -> bytes:
+    return hmac.new(key, data.encode(), hashlib.sha256).digest()
+
+
+_HEADER = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+
+
+def sign(claims: dict, key: bytes, ttl: int = 900) -> str:
+    """An HS256 token with iat and exp set. key: 32+ random bytes."""
+    if len(key) < 32:
+        raise ValueError("JWT key must be at least 32 bytes")
     now = int(time.time())
-    body = {**payload, "iat": now, "exp": now + ttl}
-    head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    data = head + "." + b64(json.dumps(body).encode())
-    sig = hmac.new(key, data.encode(), hashlib.sha256).digest()
-    return data + "." + b64(sig)`,
+    body = {**claims, "iat": now, "exp": now + ttl}
+    data = _HEADER + "." + _b64(json.dumps(body, separators=(",", ":")).encode())
+    return data + "." + _b64(_mac(key, data))
+
+
+def verify(token: str, key: bytes, skew: int = 30) -> dict:
+    """The claims, or JWTError unless the token is HS256, signed with key, and in date."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise JWTError("malformed token")
+    try:
+        header = json.loads(_unb64(parts[0]))
+        claims = json.loads(_unb64(parts[1]))
+        sig = _unb64(parts[2])
+    except ValueError:
+        raise JWTError("malformed token") from None
+    # checked before the signature: closes "alg: none" and algorithm-confusion tricks
+    if not isinstance(header, dict) or header.get("alg") != "HS256":
+        raise JWTError("bad algorithm")
+    if not hmac.compare_digest(sig, _mac(key, parts[0] + "." + parts[1])):
+        raise JWTError("bad signature")
+    exp = claims.get("exp") if isinstance(claims, dict) else None
+    now = time.time()
+    if not isinstance(exp, (int, float)) or now > exp + skew:
+        raise JWTError("expired")
+    nbf = claims.get("nbf")
+    if isinstance(nbf, (int, float)) and now + skew < nbf:
+        raise JWTError("not yet valid")
+    return claims`,
   C`
 token = sign({"sub": user.id}, KEY, ttl=15 * 60)
-claims = verify(token, KEY)  # raises if expired or forged`,
+claims = verify(token, KEY)  # raises JWTError if expired or forged`,
   C`
+KEY = b"0123456789abcdef0123456789abcdef"
+
+
+def enc(obj):
+    return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+
+def test_round_trip():
+    assert verify(sign({"sub": "u1"}, KEY), KEY)["sub"] == "u1"
+
+
 def test_rejects_alg_none():
-    forged = unsigned_token({"sub": "admin"})
-    with pytest.raises(ValueError):
-        verify(forged, KEY)`,
+    forged = enc({"alg": "none"}) + "." + enc({"sub": "admin", "exp": 9e9}) + "."
+    with pytest.raises(JWTError, match="bad algorithm"):
+        verify(forged, KEY)
+
+
+def test_rejects_changed_payload():
+    h, _, s = sign({"role": "member"}, KEY).split(".")
+    with pytest.raises(JWTError, match="bad signature"):
+        verify(h + "." + enc({"role": "admin", "exp": 9e9}) + "." + s, KEY)
+
+
+def test_rejects_expired_and_other_keys():
+    with pytest.raises(JWTError, match="expired"):
+        verify(sign({}, KEY, ttl=-120), KEY)
+    with pytest.raises(JWTError, match="bad signature"):
+        verify(sign({}, KEY), b"x" * 32)`,
 );
 
 // ---------------------------------------------------------------- 3. csrf
@@ -2789,8 +3040,10 @@ export const SEED = [
     about:
       "Signs and verifies compact JWTs with HS256 using only the standard library. It refuses any token whose header names a different algorithm, which closes the classic 'alg: none' hole.",
     notes: [
-      "Only HS256 is accepted. The header is checked before the signature.",
-      "Expiry is enforced with a small, configurable clock skew.",
+      "Only HS256 is accepted. The header is checked before the signature, which closes alg:none and algorithm confusion.",
+      "Signatures are compared in constant time (crypto.subtle.verify, hmac.Equal, compare_digest).",
+      "exp is required and enforced with 30s of clock skew; nbf is honoured when present.",
+      "Keys shorter than 32 bytes are refused, so an empty env var fails at startup instead of signing with nothing.",
       "No dependencies: it runs on Node 20+, Deno, Bun and edge runtimes.",
     ],
     options: [],

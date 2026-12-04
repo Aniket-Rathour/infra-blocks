@@ -2,7 +2,7 @@
   "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
   "version": "0.1.0",
-  "generated": "2026-12-04T05:02:11.816Z",
+  "generated": "2026-12-04T05:04:43.292Z",
   "count": 13,
   "blocks": [
     {
@@ -115,13 +115,19 @@
       ],
       "exports": {
         "TypeScript": [
-          "sign"
+          "JwtError",
+          "importKey",
+          "sign",
+          "verify"
         ],
         "Go": [
-          "Sign"
+          "Sign",
+          "Verify"
         ],
         "Python": [
-          "sign"
+          "JWTError",
+          "sign",
+          "verify"
         ]
       },
       "files": {

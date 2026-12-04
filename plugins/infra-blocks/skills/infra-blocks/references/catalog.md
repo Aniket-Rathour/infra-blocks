@@ -17,7 +17,7 @@ Slow, salted hashes, one self-describing string, rehash when you raise the cost.
 HMAC-signed tokens with expiry and a strict algorithm check.
 
 - Category: Auth · tags: tokens, crypto
-- Languages: TypeScript (`sign`), Go (`Sign`), Python (`sign`)
+- Languages: TypeScript (`JwtError`, `importKey`, `sign`, `verify`), Go (`Sign`, `Verify`), Python (`JWTError`, `sign`, `verify`)
 - Needs: none (Web Crypto · standard library)
 
 ## csrf-protection — CSRF protection
