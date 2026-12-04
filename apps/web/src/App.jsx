@@ -31,6 +31,7 @@ import Editor from "./pages/admin/Editor.jsx";
 import Gate from "./pages/admin/Gate.jsx";
 import { Activity, Profile, Team } from "./pages/admin/Team.jsx";
 import Mail from "./pages/admin/Mail.jsx";
+import Content from "./pages/admin/Content.jsx";
 import Analytics from "./pages/admin/Analytics.jsx";
 import Review from "./pages/admin/Review.jsx";
 import { findBlock as blockById } from "./lib/store.js";
@@ -63,6 +64,8 @@ function workshop(parts) {
       return gated(<Team />, "Team");
     case "activity":
       return gated(<Activity />, "Activity", "audit.view");
+    case "content":
+      return gated(<Content kind={bid} />, "Content", "content.edit");
     case "mail":
       return gated(<Mail />, "Mail", "mail.send");
     case "review":

@@ -10,6 +10,7 @@ const TABS = [
   ["inbox", "Inbox", "inbox.review"],
   ["review", "Review", "review.view"],
   ["analytics", "Analytics", "analytics.view"],
+  ["content", "Content", "content.edit"],
   ["team", "Team", "team.view"],
   ["mail", "Mail", "mail.send"],
   ["activity", "Activity", "audit.view"],
