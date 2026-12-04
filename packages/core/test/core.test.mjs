@@ -113,3 +113,14 @@ test("unknown ids suggest the right one", async () => {
   await assert.rejects(reg.get("circut-breaker"), /circuit-breaker/);
   assert.equal(reg.search("retry")[0].id, "retry-backoff");
 });
+
+test("stacks expand to their blocks with presets", async () => {
+  const d = await proj({ "package.json": "{}" });
+  const reg = await openNodeRegistry(REG);
+  const ws = await openWorkspace(nodeFs, d);
+  const r = await add(ws, reg, ["stack:resilient-calls"], {});
+  assert.deepEqual(r.stacks, ["resilient-calls"]);
+  assert.deepEqual(r.added.map((a) => a.id).sort(), ["circuit-breaker", "idempotency-key", "retry-backoff"]);
+  assert.equal(r.added.find((a) => a.id === "retry-backoff").values.jitter, "on");
+  await assert.rejects(add(ws, reg, ["stack:nope"], {}), /No stack called "nope"/);
+});

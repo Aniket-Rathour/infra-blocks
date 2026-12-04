@@ -63,8 +63,24 @@ async function saveLockAndBarrels(ws) {
  * `values` may be keyed by block id ({ "retry-backoff": { jitter: "on" } }) or flat for a single block.
  */
 export async function add(ws, registry, ids, opts = {}) {
-  const report = { added: [], skipped: [], problems: [], barrels: [] };
-  const want = [...new Set([].concat(ids))];
+  const report = { added: [], skipped: [], problems: [], barrels: [], stacks: [] };
+  // "stack:auth-starter" expands to its blocks, each with the stack's preset for it
+  const stackPresets = {};
+  const expanded = [];
+  for (const id of [].concat(ids)) {
+    if (!String(id).startsWith("stack:")) {
+      expanded.push(id);
+      continue;
+    }
+    const st = registry.stack && registry.stack(id);
+    if (!st) throw new Error('No stack called "' + id.slice(6) + '". Stacks: ' + ((registry.stacks && registry.stacks().map((s) => s.id).join(", ")) || "none") + ".");
+    report.stacks.push(st.id);
+    st.blocks.forEach((b) => {
+      expanded.push(b);
+      if (st.presets && st.presets[b]) stackPresets[b] = st.presets[b];
+    });
+  }
+  const want = [...new Set(expanded)];
   // blocks can need other blocks; pull them in first
   const queue = [];
   const seen = new Set();
@@ -91,7 +107,7 @@ export async function add(ws, registry, ids, opts = {}) {
       plan = planBlock(block, {
         lang: opts.lang || (already && already.lang),
         fallbackLang: ws.project.lang,
-        preset: want.length === 1 && !why ? opts.preset : undefined,
+        preset: want.length === 1 && !why && opts.preset ? opts.preset : stackPresets[id],
         values: vals,
         dir: ws.dir,
         goModule: ws.project.goModule,

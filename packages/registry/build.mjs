@@ -16,13 +16,14 @@ const root = resolve(here, "../..");
 const args = process.argv.slice(2);
 const from = args.includes("--from") ? args[args.indexOf("--from") + 1] : null;
 
+const { STACKS } = await import(pathToFileURL(join(root, "apps/web/src/data/stacks.js")).href);
 let catalog;
 if (from) catalog = JSON.parse(await readFile(resolve(from), "utf8"));
 else catalog = (await import(pathToFileURL(join(root, "apps/web/src/data/blocks.js")).href)).SEED;
 if (!Array.isArray(catalog)) catalog = catalog.blocks || catalog.catalog;
 
 const pkg = JSON.parse(await readFile(join(here, "package.json"), "utf8"));
-const { index, blocks, warnings } = buildRegistry(catalog, { version: pkg.version });
+const { index, blocks, warnings } = buildRegistry(catalog, { version: pkg.version, stacks: STACKS });
 
 for (const out of [here, join(root, "apps/web/public/registry")]) {
   await rm(join(out, "blocks"), { recursive: true, force: true });

@@ -18,6 +18,8 @@ import Roadmap from "./pages/Roadmap.jsx";
 import Changelog from "./pages/Changelog.jsx";
 import Submit from "./pages/Submit.jsx";
 import Saved from "./pages/Saved.jsx";
+import Stacks from "./pages/Stacks.jsx";
+import { stackById } from "./data/stacks.js";
 import About from "./pages/About.jsx";
 import Auth from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
@@ -84,6 +86,8 @@ function resolve({ page, parts, query, n }) {
       return [<Browse key={n} query={query} />, query.cat ? query.cat + " blocks" : "Browse blocks"];
     case "blocks":
       return a ? [<BlockPage key={a} id={a} query={query} />, blockById(a)?.title] : [<Browse key={n} query={query} />, "Browse blocks"];
+    case "stacks":
+      return [<Stacks key={a || "all"} id={a} />, a ? (stackById(a)?.title || "Stack") + " · Stacks" : "Stacks"];
     case "docs":
       return [<Docs section={a} />, (docById(a || "introduction")?.title || "Docs") + " · Docs"];
     case "tools":

@@ -62,6 +62,7 @@ ${c.bold("Usage")}
 ${c.bold("Find")}
   search [words]          find blocks          ${c.dim("--category Auth --lang go --tag http")}
   list                    every block
+  stacks                  bundles of blocks    ${c.dim("add stack:auth-starter")}
   info <id>               options, presets, languages, exports
 
 ${c.bold("Use")}
@@ -110,6 +111,18 @@ export async function main(argv) {
             out("  " + c.bold(b.id.padEnd(w)) + "  " + c.dim(b.category.padEnd(13)) + b.languages.map((l) => ({ TypeScript: "ts", Go: "go", Python: "py" })[l] || l).join(" ").padEnd(10) + " " + c.dim(b.note.slice(0, 70))),
           );
           out(c.dim("\n  " + list.length + " block" + (list.length === 1 ? "" : "s") + " · infra-blocks info <id> · infra-blocks add <id>"));
+        }),
+        0
+      );
+    }
+
+    case "stacks": {
+      const r = await reg();
+      const st = r.stacks();
+      return (
+        emit(st, () => {
+          st.forEach((s) => out("  " + c.bold(("stack:" + s.id).padEnd(26)) + c.dim(s.tagline) + "\n  " + " ".repeat(26) + c.cyan(s.blocks.join(" + "))));
+          out(c.dim("\n  infra-blocks add stack:<id>"));
         }),
         0
       );
@@ -169,6 +182,7 @@ export async function main(argv) {
         rep.problems.forEach((p) => out(c.yellow("! ") + p));
         if (rep.added.length) {
           const main = rep.added.filter((a) => !a.requiredBy);
+          if (rep.stacks && rep.stacks.length) out("\n  " + c.gold("Stack ") + rep.stacks.join(", ") + c.dim(" · " + rep.added.length + " blocks"));
           out("\n  " + c.bold("Use it:"));
           // one line per language: every new name from the same barrel
           const byLang = {};

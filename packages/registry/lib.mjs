@@ -22,7 +22,7 @@ const fileMap = (b) =>
     b.languages.filter((l) => b.variants[l]).map((l) => [l, [b.variants[l].filename, ...(b.variants[l].files || []).map((f) => f.path)]]),
   );
 
-export function buildRegistry(catalog, { version = "0.0.0", name = "infra-blocks", includeDrafts = false } = {}) {
+export function buildRegistry(catalog, { version = "0.0.0", name = "infra-blocks", includeDrafts = false, stacks = [] } = {}) {
   const warnings = [];
   const live = catalog.filter((b) => includeDrafts || b.published !== false);
   const ids = new Set(live.map((b) => b.id));
@@ -58,6 +58,14 @@ export function buildRegistry(catalog, { version = "0.0.0", name = "infra-blocks
       presets: (b.presets || []).map((p) => ({ id: p.id, label: p.label, values: p.values })),
       url: "blocks/" + b.id + ".json",
     })),
+    // a stack only ships if every block in it is published
+    stacks: stacks
+      .filter((s) => {
+        const missing = s.blocks.filter((id) => !ids.has(id));
+        if (missing.length) warnings.push("stack " + s.id + " skipped: " + missing.join(", ") + " not published.");
+        return !missing.length;
+      })
+      .map(({ tone, ...s }) => ({ ...s, presets: s.presets || {} })), // eslint-disable-line no-unused-vars
   };
   return { index, blocks, warnings };
 }

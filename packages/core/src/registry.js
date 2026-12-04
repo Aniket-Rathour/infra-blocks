@@ -32,6 +32,8 @@ export async function openRegistry(source = DEFAULT_REGISTRY, io = {}) {
     source,
     index,
     list: () => index.blocks,
+    stacks: () => index.stacks || [],
+    stack: (id) => (index.stacks || []).find((s) => s.id === String(id).replace(/^stack:/, "")),
     find: (id) => index.blocks.find((b) => b.id === id),
     async get(id) {
       if (cache.has(id)) return cache.get(id);
