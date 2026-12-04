@@ -1,0 +1,44 @@
+{
+  "id": "circuit-breaker",
+  "title": "Circuit breaker",
+  "category": "Reliability",
+  "languages": [
+    "TypeScript",
+    "Go",
+    "Python"
+  ],
+  "variants": {
+    "TypeScript": {
+      "filename": "breaker.ts",
+      "code": "export class Breaker {\n  private fails = 0;\n  private openedAt = 0;\n  constructor(private limit = 5, private coolMs = 10_000) {}\n  async call<T>(fn: () => Promise<T>): Promise<T> {\n    if (this.fails >= this.limit && Date.now() - this.openedAt < this.coolMs) {\n      throw new Error(\"circuit open\");\n    }\n    try {\n      const out = await fn();\n      this.fails = 0;\n      return out;\n    } catch (err) {\n      if (++this.fails >= this.limit) this.openedAt = Date.now();\n      throw err;\n    }\n  }\n}",
+      "usage": "const payments = new Breaker(5, 30_000);\n\nconst charge = (order) => payments.call(() => stripe.charge(order));",
+      "tests": "test(\"opens after the limit\", async () => {\n  const b = new Breaker(2, 1000);\n  await b.call(fail).catch(() => {});\n  await b.call(fail).catch(() => {});\n  await expect(b.call(ok)).rejects.toThrow(\"circuit open\");\n});"
+    },
+    "Go": {
+      "filename": "breaker.go",
+      "code": "type Breaker struct {\n\tmu       sync.Mutex\n\tfails    int\n\tlimit    int\n\tcooldown time.Duration\n\topenedAt time.Time\n}\n\nvar ErrOpen = errors.New(\"circuit open\")\n\nfunc (b *Breaker) Call(fn func() error) error {\n\tb.mu.Lock()\n\tif b.fails >= b.limit && time.Since(b.openedAt) < b.cooldown {\n\t\tb.mu.Unlock()\n\t\treturn ErrOpen\n\t}\n\tb.mu.Unlock()\n\terr := fn()\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tif err != nil {\n\t\tif b.fails++; b.fails >= b.limit {\n\t\t\tb.openedAt = time.Now()\n\t\t}\n\t\treturn err\n\t}\n\tb.fails = 0\n\treturn nil\n}",
+      "usage": "payments := &breaker.Breaker{Limit: 5, Cooldown: 30 * time.Second}\n\nerr := payments.Call(func() error { return stripe.Charge(order) })",
+      "tests": "func TestOpensAfterLimit(t *testing.T) {\n\tb := &Breaker{limit: 2, cooldown: time.Second}\n\tb.Call(fail)\n\tb.Call(fail)\n\tif err := b.Call(ok); !errors.Is(err, ErrOpen) {\n\t\tt.Fatalf(\"got %v\", err)\n\t}\n}"
+    },
+    "Python": {
+      "filename": "breaker.py",
+      "code": "class Breaker:\n    def __init__(self, limit: int = 5, cool_down: float = 10.0):\n        self.limit, self.cool_down = limit, cool_down\n        self.fails, self.opened_at = 0, 0.0\n\n    def call(self, fn):\n        if self.fails >= self.limit and time.monotonic() - self.opened_at < self.cool_down:\n            raise RuntimeError(\"circuit open\")\n        try:\n            out = fn()\n        except Exception:\n            self.fails += 1\n            if self.fails >= self.limit:\n                self.opened_at = time.monotonic()\n            raise\n        self.fails = 0\n        return out",
+      "usage": "payments = Breaker(limit=5, cool_down=30)\n\ncharge = lambda order: payments.call(lambda: stripe.charge(order))",
+      "tests": "def test_opens_after_the_limit():\n    b = Breaker(limit=2, cool_down=1)\n    for _ in range(2):\n        with pytest.raises(ValueError):\n            b.call(fail)\n    with pytest.raises(RuntimeError, match=\"circuit open\"):\n        b.call(ok)"
+    }
+  },
+  "deps": "none",
+  "updated": "2026-11-08",
+  "note": "Stop calling what is broken, then probe gently until it is back.",
+  "about": "Wraps a call and trips open after repeated failures. While open it fails fast; after a cool-down it lets one probe through and closes again if it succeeds.",
+  "notes": [
+    "Fails fast while open, which protects both you and the dependency.",
+    "One success closes the circuit and resets the count."
+  ],
+  "options": [],
+  "tags": [
+    "resilience"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

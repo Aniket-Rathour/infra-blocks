@@ -1,0 +1,111 @@
+{
+  "id": "token-bucket",
+  "title": "Rate limiter",
+  "category": "Reliability",
+  "languages": [
+    "TypeScript",
+    "Go",
+    "Python"
+  ],
+  "variants": {
+    "TypeScript": {
+      "filename": "token-bucket.ts",
+      "code": "export class TokenBucket {\n  private tokens: number;\n  private last = Date.now();\n  constructor(private capacity: number, private refillPerSec: number) {\n    this.tokens = capacity;\n  }\n  take(cost = 1): boolean {\n    const now = Date.now();\n    this.tokens = Math.min(\n      this.capacity,\n      this.tokens + ((now - this.last) / 1000) * this.refillPerSec,\n    );\n    this.last = now;\n    if (this.tokens < cost) return false;\n    this.tokens -= cost;\n    return true;\n  }\n}",
+      "usage": "const limiter = new TokenBucket(5, 5 / 60); // 5 per minute\n\napp.post(\"/login\", (req, res, next) => {\n  if (!limiter.take()) return res.status(429).end();\n  next();\n});",
+      "tests": "test(\"allows a burst, then refuses\", () => {\n  const b = new TokenBucket(3, 1);\n  expect([b.take(), b.take(), b.take(), b.take()])\n    .toEqual([true, true, true, false]);\n});"
+    },
+    "Go": {
+      "filename": "bucket.go",
+      "code": "type Bucket struct {\n\tmu       sync.Mutex\n\ttokens   float64\n\tcapacity float64\n\trate     float64 // tokens per second\n\tlast     time.Time\n}\n\nfunc (b *Bucket) Take(cost float64) bool {\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tnow := time.Now()\n\tb.tokens = math.Min(b.capacity, b.tokens+now.Sub(b.last).Seconds()*b.rate)\n\tb.last = now\n\tif b.tokens < cost {\n\t\treturn false\n\t}\n\tb.tokens -= cost\n\treturn true\n}",
+      "usage": "limiter := ratelimit.New(5, 5.0/60) // 5 per minute\n\nif !limiter.Take(1) {\n\thttp.Error(w, \"slow down\", http.StatusTooManyRequests)\n\treturn\n}",
+      "tests": "func TestBurstThenRefuse(t *testing.T) {\n\tb := New(3, 1)\n\tfor i := 0; i < 3; i++ {\n\t\tif !b.Take(1) {\n\t\t\tt.Fatal(\"burst refused\")\n\t\t}\n\t}\n\tif b.Take(1) {\n\t\tt.Fatal(\"expected refusal\")\n\t}\n}"
+    },
+    "Python": {
+      "filename": "token_bucket.py",
+      "code": "class TokenBucket:\n    def __init__(self, capacity: float, refill_per_sec: float):\n        self.capacity, self.rate = capacity, refill_per_sec\n        self.tokens, self.last = capacity, time.monotonic()\n        self.lock = threading.Lock()\n\n    def take(self, cost: float = 1) -> bool:\n        with self.lock:\n            now = time.monotonic()\n            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)\n            self.last = now\n            if self.tokens < cost:\n                return False\n            self.tokens -= cost\n            return True",
+      "usage": "limiter = TokenBucket(5, 5 / 60)  # 5 per minute\n\nif not limiter.take():\n    abort(429)",
+      "tests": "def test_burst_then_refuse():\n    b = TokenBucket(3, 1)\n    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]"
+    }
+  },
+  "deps": "none",
+  "updated": "2026-11-30",
+  "note": "A token bucket that refills over time. Cheap and easy to reason about.",
+  "about": "A small in-memory token bucket. Each request takes a token; tokens refill at a steady rate up to a cap, which allows short bursts but holds a long-term average.",
+  "notes": [
+    "In-memory: use one bucket per key, or swap the store for Redis.",
+    "Time is read once per call, so it is safe under load."
+  ],
+  "options": [
+    {
+      "id": "retry-after",
+      "label": "Add retryAfter()",
+      "help": "Tell callers how long to wait before the next request will succeed.",
+      "type": "toggle",
+      "default": "off",
+      "choices": [
+        {
+          "id": "off",
+          "label": "Off"
+        },
+        {
+          "id": "on",
+          "label": "On"
+        }
+      ],
+      "patches": {
+        "TypeScript": {
+          "on": [
+            {
+              "at": 17,
+              "del": 0,
+              "ins": [
+                "",
+                "  retryAfter(cost = 1): number {",
+                "    const missing = Math.max(0, cost - this.tokens);",
+                "    return Math.ceil((missing / this.refillPerSec) * 1000); // ms",
+                "  }"
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "on": [
+            {
+              "at": 20,
+              "del": 0,
+              "ins": [
+                "",
+                "func (b *Bucket) RetryAfter(cost float64) time.Duration {",
+                "\tb.mu.Lock()",
+                "\tdefer b.mu.Unlock()",
+                "\tmissing := math.Max(0, cost-b.tokens)",
+                "\treturn time.Duration(missing / b.rate * float64(time.Second))",
+                "}"
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "on": [
+            {
+              "at": 15,
+              "del": 0,
+              "ins": [
+                "",
+                "    def retry_after(self, cost: float = 1) -> float:",
+                "        with self.lock:",
+                "            return max(0.0, cost - self.tokens) / self.rate"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "tags": [
+    "rate-limit",
+    "resilience"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

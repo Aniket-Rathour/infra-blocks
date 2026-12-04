@@ -1,0 +1,46 @@
+{
+  "id": "jwt-signing",
+  "title": "JWT signing",
+  "category": "Auth",
+  "languages": [
+    "TypeScript",
+    "Go",
+    "Python"
+  ],
+  "variants": {
+    "TypeScript": {
+      "filename": "jwt.ts",
+      "code": "export async function sign(payload: object, key: CryptoKey, ttlSec = 900) {\n  const now = Math.floor(Date.now() / 1000);\n  const body = { ...payload, iat: now, exp: now + ttlSec };\n  const head = b64url(JSON.stringify({ alg: \"HS256\", typ: \"JWT\" }));\n  const data = head + \".\" + b64url(JSON.stringify(body));\n  const sig = await crypto.subtle.sign(\"HMAC\", key, enc.encode(data));\n  return data + \".\" + b64url(sig);\n}",
+      "usage": "const key = await importKey(process.env.JWT_SECRET!);\n\nconst token = await sign({ sub: user.id }, key, 15 * 60);\nconst claims = await verify(token, key); // throws if expired or forged",
+      "tests": "test(\"rejects alg none\", async () => {\n  const forged = unsignedToken({ sub: \"admin\" });\n  await expect(verify(forged, key)).rejects.toThrow(\"bad algorithm\");\n});"
+    },
+    "Go": {
+      "filename": "jwt.go",
+      "code": "func Sign(claims map[string]any, key []byte, ttl time.Duration) (string, error) {\n\tnow := time.Now().Unix()\n\tclaims[\"iat\"], claims[\"exp\"] = now, now+int64(ttl.Seconds())\n\tbody, err := json.Marshal(claims)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\thead := b64([]byte(\"{\\\"alg\\\":\\\"HS256\\\",\\\"typ\\\":\\\"JWT\\\"}\"))\n\tdata := head + \".\" + b64(body)\n\tmac := hmac.New(sha256.New, key)\n\tmac.Write([]byte(data))\n\treturn data + \".\" + b64(mac.Sum(nil)), nil\n}",
+      "usage": "token, _ := jwt.Sign(map[string]any{\"sub\": user.ID}, key, 15*time.Minute)\nclaims, err := jwt.Verify(token, key) // error if expired or forged",
+      "tests": "func TestRejectsAlgNone(t *testing.T) {\n\tforged := unsignedToken(map[string]any{\"sub\": \"admin\"})\n\tif _, err := Verify(forged, key); err == nil {\n\t\tt.Fatal(\"accepted alg none\")\n\t}\n}"
+    },
+    "Python": {
+      "filename": "jwt_tokens.py",
+      "code": "def sign(payload: dict, key: bytes, ttl: int = 900) -> str:\n    now = int(time.time())\n    body = {**payload, \"iat\": now, \"exp\": now + ttl}\n    head = b64(json.dumps({\"alg\": \"HS256\", \"typ\": \"JWT\"}).encode())\n    data = head + \".\" + b64(json.dumps(body).encode())\n    sig = hmac.new(key, data.encode(), hashlib.sha256).digest()\n    return data + \".\" + b64(sig)",
+      "usage": "token = sign({\"sub\": user.id}, KEY, ttl=15 * 60)\nclaims = verify(token, KEY)  # raises if expired or forged",
+      "tests": "def test_rejects_alg_none():\n    forged = unsigned_token({\"sub\": \"admin\"})\n    with pytest.raises(ValueError):\n        verify(forged, KEY)"
+    }
+  },
+  "deps": "none (Web Crypto · standard library)",
+  "updated": "2026-11-19",
+  "note": "HMAC-signed tokens with expiry and a strict algorithm check.",
+  "about": "Signs and verifies compact JWTs with HS256 using only the standard library. It refuses any token whose header names a different algorithm, which closes the classic 'alg: none' hole.",
+  "notes": [
+    "Only HS256 is accepted. The header is checked before the signature.",
+    "Expiry is enforced with a small, configurable clock skew.",
+    "No dependencies: it runs on Node 20+, Deno, Bun and edge runtimes."
+  ],
+  "options": [],
+  "tags": [
+    "tokens",
+    "crypto"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

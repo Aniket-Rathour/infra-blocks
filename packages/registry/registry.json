@@ -1,5 +1,796 @@
 {
+  "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
-  "homepage": "https://github.com/Aniket-Rathour/infra-blocks",
-  "items": []
+  "version": "0.1.0",
+  "generated": "2026-12-04T04:18:36.806Z",
+  "count": 13,
+  "blocks": [
+    {
+      "id": "password-hashing",
+      "title": "Password hashing",
+      "category": "Auth",
+      "note": "Slow, salted hashes, one self-describing string, rehash when you raise the cost.",
+      "tags": [
+        "crypto",
+        "login"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-24",
+      "deps": "golang.org/x/crypto (Go) · standard library (TS, Python)",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "Go": [
+          "Hash"
+        ],
+        "TypeScript": [
+          "hash"
+        ],
+        "Python": [
+          "hash_password",
+          "b64"
+        ]
+      },
+      "files": {
+        "Go": [
+          "password.go"
+        ],
+        "TypeScript": [
+          "password.ts"
+        ],
+        "Python": [
+          "password.py"
+        ]
+      },
+      "requires": [],
+      "options": [
+        {
+          "id": "cost",
+          "label": "Cost profile",
+          "type": "select",
+          "default": "interactive",
+          "help": "How expensive each hash is to compute. Higher is safer and slower.",
+          "choices": [
+            {
+              "id": "interactive",
+              "label": "Interactive"
+            },
+            {
+              "id": "strong",
+              "label": "Strong"
+            }
+          ]
+        },
+        {
+          "id": "pepper",
+          "label": "Add a pepper",
+          "type": "toggle",
+          "default": "off",
+          "help": "Mix a server-side secret into every hash, so a stolen database alone is not enough.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        }
+      ],
+      "presets": [
+        {
+          "id": "hardened",
+          "label": "Hardened",
+          "values": {
+            "cost": "strong",
+            "pepper": "on"
+          }
+        }
+      ],
+      "url": "blocks/password-hashing.json"
+    },
+    {
+      "id": "jwt-signing",
+      "title": "JWT signing",
+      "category": "Auth",
+      "note": "HMAC-signed tokens with expiry and a strict algorithm check.",
+      "tags": [
+        "tokens",
+        "crypto"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-19",
+      "deps": "none (Web Crypto · standard library)",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "sign"
+        ],
+        "Go": [
+          "Sign"
+        ],
+        "Python": [
+          "sign"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "jwt.ts"
+        ],
+        "Go": [
+          "jwt.go"
+        ],
+        "Python": [
+          "jwt_tokens.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/jwt-signing.json"
+    },
+    {
+      "id": "csrf-protection",
+      "title": "CSRF protection",
+      "category": "Security",
+      "note": "Signed tokens bound to the session. Bearer requests are skipped.",
+      "tags": [
+        "http",
+        "middleware"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-28",
+      "deps": "standard library (Go) · Express (TS) · Flask (Python)",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "csrf"
+        ],
+        "Python": [
+          "csrf_protect"
+        ]
+      },
+      "files": {
+        "Go": [
+          "csrf.go"
+        ],
+        "TypeScript": [
+          "csrf.ts"
+        ],
+        "Python": [
+          "csrf_guard.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/csrf-protection.json"
+    },
+    {
+      "id": "webhook-signatures",
+      "title": "Webhook receiver",
+      "category": "Security",
+      "note": "A whole folder: verify signatures, refuse old requests, accept each one once.",
+      "tags": [
+        "http",
+        "crypto",
+        "webhooks"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-12-02",
+      "deps": "standard library (+ Express for the TypeScript version)",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "webhooks"
+        ],
+        "Go": [
+          "Handler"
+        ],
+        "Python": [
+          "webhooks"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "src/index.ts",
+          "src/verify.ts",
+          "src/replay.ts",
+          "src/types.ts",
+          "test/helpers/sign.ts",
+          "package.json",
+          "README.md"
+        ],
+        "Go": [
+          "webhook.go",
+          "verify.go",
+          "replay.go",
+          "internal/sign/sign.go",
+          "go.mod",
+          "README.md"
+        ],
+        "Python": [
+          "webhook.py",
+          "verify.py",
+          "replay.py",
+          "tests/conftest.py",
+          "README.md"
+        ]
+      },
+      "requires": [],
+      "options": [
+        {
+          "id": "window",
+          "label": "Time window",
+          "type": "select",
+          "default": "five",
+          "help": "How old a request may be before it is refused.",
+          "choices": [
+            {
+              "id": "five",
+              "label": "5 minutes"
+            },
+            {
+              "id": "one",
+              "label": "1 minute"
+            },
+            {
+              "id": "fifteen",
+              "label": "15 minutes"
+            }
+          ]
+        },
+        {
+          "id": "log",
+          "label": "Log rejected requests",
+          "type": "toggle",
+          "default": "off",
+          "help": "Print a line when a signature is wrong, so attacks show up in your logs.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "url": "blocks/webhook-signatures.json"
+    },
+    {
+      "id": "cors-allowlist",
+      "title": "CORS allowlist",
+      "category": "Security",
+      "note": "Exact-match origins, correct preflights, and a Vary header that caches right.",
+      "tags": [
+        "http",
+        "middleware"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-12",
+      "deps": "standard library (Go) · Express (TS) · Flask (Python)",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "Go": [
+          "Allow"
+        ],
+        "TypeScript": [
+          "cors"
+        ],
+        "Python": [
+          "allow_origins"
+        ]
+      },
+      "files": {
+        "Go": [
+          "cors.go"
+        ],
+        "TypeScript": [
+          "cors.ts"
+        ],
+        "Python": [
+          "cors_allow.py"
+        ]
+      },
+      "requires": [],
+      "options": [
+        {
+          "id": "credentials",
+          "label": "Allow credentials",
+          "type": "toggle",
+          "default": "off",
+          "help": "Let browsers send cookies and auth headers with cross-origin requests.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "url": "blocks/cors-allowlist.json"
+    },
+    {
+      "id": "client-ip",
+      "title": "Client IP",
+      "category": "Security",
+      "note": "The real client behind proxies. Forged headers are never believed.",
+      "tags": [
+        "http",
+        "proxy"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-02",
+      "deps": "standard library",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "clientIp"
+        ],
+        "Python": [
+          "client_ip"
+        ]
+      },
+      "files": {
+        "Go": [
+          "clientip.go"
+        ],
+        "TypeScript": [
+          "client-ip.ts"
+        ],
+        "Python": [
+          "client_ip.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/client-ip.json"
+    },
+    {
+      "id": "retry-backoff",
+      "title": "Retry with backoff",
+      "category": "Reliability",
+      "note": "Backoff between attempts, then give up cleanly. Add jitter and logging with a click.",
+      "tags": [
+        "resilience",
+        "http"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-21",
+      "deps": "none",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "retry"
+        ],
+        "Go": [
+          "Retry"
+        ],
+        "Python": [
+          "retry"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "retry.ts"
+        ],
+        "Go": [
+          "retry.go"
+        ],
+        "Python": [
+          "retry.py"
+        ]
+      },
+      "requires": [],
+      "options": [
+        {
+          "id": "jitter",
+          "label": "Add jitter",
+          "type": "toggle",
+          "default": "off",
+          "help": "Spread retries out so many clients don't hit a recovering service together.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        },
+        {
+          "id": "log",
+          "label": "Log each failure",
+          "type": "toggle",
+          "default": "off",
+          "help": "Print a line every time an attempt fails.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        },
+        {
+          "id": "strategy",
+          "label": "Backoff",
+          "type": "select",
+          "default": "exponential",
+          "help": "How long to wait between attempts.",
+          "choices": [
+            {
+              "id": "exponential",
+              "label": "Exponential"
+            },
+            {
+              "id": "linear",
+              "label": "Linear"
+            },
+            {
+              "id": "fixed",
+              "label": "Fixed"
+            }
+          ]
+        }
+      ],
+      "presets": [
+        {
+          "id": "production",
+          "label": "Production",
+          "values": {
+            "jitter": "on",
+            "log": "on",
+            "strategy": "exponential"
+          }
+        },
+        {
+          "id": "quiet",
+          "label": "Quiet and simple",
+          "values": {
+            "jitter": "off",
+            "log": "off",
+            "strategy": "fixed"
+          }
+        }
+      ],
+      "url": "blocks/retry-backoff.json"
+    },
+    {
+      "id": "token-bucket",
+      "title": "Rate limiter",
+      "category": "Reliability",
+      "note": "A token bucket that refills over time. Cheap and easy to reason about.",
+      "tags": [
+        "rate-limit",
+        "resilience"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-30",
+      "deps": "none",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "TokenBucket"
+        ],
+        "Go": [
+          "Bucket"
+        ],
+        "Python": [
+          "TokenBucket"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "token-bucket.ts"
+        ],
+        "Go": [
+          "bucket.go"
+        ],
+        "Python": [
+          "token_bucket.py"
+        ]
+      },
+      "requires": [],
+      "options": [
+        {
+          "id": "retry-after",
+          "label": "Add retryAfter()",
+          "type": "toggle",
+          "default": "off",
+          "help": "Tell callers how long to wait before the next request will succeed.",
+          "choices": [
+            {
+              "id": "off",
+              "label": "Off"
+            },
+            {
+              "id": "on",
+              "label": "On"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "url": "blocks/token-bucket.json"
+    },
+    {
+      "id": "circuit-breaker",
+      "title": "Circuit breaker",
+      "category": "Reliability",
+      "note": "Stop calling what is broken, then probe gently until it is back.",
+      "tags": [
+        "resilience"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-08",
+      "deps": "none",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "Breaker"
+        ],
+        "Go": [
+          "Breaker",
+          "ErrOpen"
+        ],
+        "Python": [
+          "Breaker"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "breaker.ts"
+        ],
+        "Go": [
+          "breaker.go"
+        ],
+        "Python": [
+          "breaker.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/circuit-breaker.json"
+    },
+    {
+      "id": "idempotency-key",
+      "title": "Idempotency keys",
+      "category": "Reliability",
+      "note": "Run a POST once, however many times the client retries it.",
+      "tags": [
+        "http",
+        "payments"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-10-27",
+      "deps": "standard library",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "idempotent"
+        ],
+        "Python": [
+          "idempotent"
+        ]
+      },
+      "files": {
+        "Go": [
+          "idempotency.go"
+        ],
+        "TypeScript": [
+          "idempotency.ts"
+        ],
+        "Python": [
+          "idempotency.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/idempotency-key.json"
+    },
+    {
+      "id": "log-redaction",
+      "title": "Log redaction",
+      "category": "Observability",
+      "note": "Mask secrets before they reach your logs, by name and by shape.",
+      "tags": [
+        "logging",
+        "privacy"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-11-16",
+      "deps": "standard library (slog)",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "redact"
+        ],
+        "Python": [
+          "redact"
+        ]
+      },
+      "files": {
+        "Go": [
+          "redact.go"
+        ],
+        "TypeScript": [
+          "redact.ts"
+        ],
+        "Python": [
+          "redact.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/log-redaction.json"
+    },
+    {
+      "id": "request-id",
+      "title": "Request ID",
+      "category": "Observability",
+      "note": "One ID per request, passed along and printed in every log line.",
+      "tags": [
+        "http",
+        "logging"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-10-30",
+      "deps": "none",
+      "languages": [
+        "TypeScript",
+        "Go",
+        "Python"
+      ],
+      "exports": {
+        "TypeScript": [
+          "requestId",
+          "currentRequestId"
+        ],
+        "Go": [
+          "RequestID",
+          "FromContext"
+        ],
+        "Python": [
+          "assign_request_id",
+          "add_request_id_header"
+        ]
+      },
+      "files": {
+        "TypeScript": [
+          "request-id.ts"
+        ],
+        "Go": [
+          "requestid.go"
+        ],
+        "Python": [
+          "request_id.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/request-id.json"
+    },
+    {
+      "id": "structured-logger",
+      "title": "Structured logger",
+      "category": "Observability",
+      "note": "JSON in production, readable text locally, one switch between them.",
+      "tags": [
+        "logging"
+      ],
+      "version": "1.0.0",
+      "license": "MIT",
+      "updated": "2026-10-18",
+      "deps": "standard library (slog, logging) · pino (TS)",
+      "languages": [
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "exports": {
+        "Go": [
+          "New"
+        ],
+        "TypeScript": [
+          "createLogger"
+        ],
+        "Python": [
+          "JsonFormatter",
+          "setup_logging"
+        ]
+      },
+      "files": {
+        "Go": [
+          "logger.go"
+        ],
+        "TypeScript": [
+          "logger.ts"
+        ],
+        "Python": [
+          "logging_setup.py"
+        ]
+      },
+      "requires": [],
+      "options": [],
+      "presets": [],
+      "url": "blocks/structured-logger.json"
+    }
+  ]
 }

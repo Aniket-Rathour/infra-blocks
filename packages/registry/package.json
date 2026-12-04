@@ -1,10 +1,15 @@
 {
   "name": "@infra-blocks/registry",
-  "version": "0.0.0",
-  "private": true,
-  "description": "The block source code and the registry manifest that indexes it",
+  "version": "0.1.0",
+  "description": "The block registry: an index (registry.json) and one JSON file per block. Built from the website catalogue.",
+  "license": "MIT",
+  "type": "module",
   "files": [
     "blocks",
-    "registry.json"
-  ]
+    "registry.json",
+    "lib.mjs"
+  ],
+  "scripts": {
+    "build": "node build.mjs"
+  }
 }

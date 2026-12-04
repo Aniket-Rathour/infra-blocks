@@ -1,0 +1,45 @@
+{
+  "id": "request-id",
+  "title": "Request ID",
+  "category": "Observability",
+  "languages": [
+    "TypeScript",
+    "Go",
+    "Python"
+  ],
+  "variants": {
+    "TypeScript": {
+      "filename": "request-id.ts",
+      "code": "const store = new AsyncLocalStorage<string>();\n\nexport function requestId(req, res, next) {\n  const incoming = req.get(\"x-request-id\");\n  const id = incoming && /^[\\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();\n  res.set(\"x-request-id\", id);\n  store.run(id, next);\n}\n\nexport const currentRequestId = () => store.getStore();",
+      "usage": "app.use(requestId);\n\nlog.info({ rid: currentRequestId() }, \"charged card\");",
+      "tests": "test(\"rejects a hostile incoming id\", async () => {\n  const res = await request(app).get(\"/\").set(\"x-request-id\", \"<script>\");\n  expect(res.headers[\"x-request-id\"]).toMatch(/^[0-9a-f-]{36}$/);\n});"
+    },
+    "Go": {
+      "filename": "requestid.go",
+      "code": "type ctxKey struct{}\n\nfunc RequestID(next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tid := r.Header.Get(\"X-Request-ID\")\n\t\tif !validID.MatchString(id) {\n\t\t\tid = uuid.NewString()\n\t\t}\n\t\tw.Header().Set(\"X-Request-ID\", id)\n\t\tnext.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))\n\t})\n}\n\nfunc FromContext(ctx context.Context) string {\n\tid, _ := ctx.Value(ctxKey{}).(string)\n\treturn id\n}",
+      "usage": "mux := requestid.RequestID(router)\n\nslog.Info(\"charged card\", \"rid\", requestid.FromContext(ctx))",
+      "tests": "func TestHostileIDIsReplaced(t *testing.T) {\n\trec := serve(RequestID(ok), \"X-Request-ID\", \"<script>\")\n\tif rec.Header().Get(\"X-Request-ID\") == \"<script>\" {\n\t\tt.Fatal(\"kept a hostile id\")\n\t}\n}"
+    },
+    "Python": {
+      "filename": "request_id.py",
+      "code": "request_id: ContextVar[str] = ContextVar(\"request_id\", default=\"\")\nVALID = re.compile(r\"^[\\w-]{8,64}$\")\n\n\ndef assign_request_id():\n    incoming = request.headers.get(\"X-Request-ID\", \"\")\n    request_id.set(incoming if VALID.match(incoming) else str(uuid.uuid4()))\n\n\ndef add_request_id_header(resp):\n    resp.headers[\"X-Request-ID\"] = request_id.get()\n    return resp",
+      "usage": "app.before_request(assign_request_id)\napp.after_request(add_request_id_header)\n\nlog.info(\"charged card\", extra={\"rid\": request_id.get()})",
+      "tests": "def test_hostile_id_is_replaced(client):\n    resp = client.get(\"/\", headers={\"X-Request-ID\": \"<script>\"})\n    assert resp.headers[\"X-Request-ID\"] != \"<script>\""
+    }
+  },
+  "deps": "none",
+  "updated": "2026-10-30",
+  "note": "One ID per request, passed along and printed in every log line.",
+  "about": "Middleware that reuses a sane incoming X-Request-ID or makes a new one, puts it on the response, and keeps it in the request context so your logger can read it anywhere.",
+  "notes": [
+    "Incoming IDs are validated, so logs cannot be injected through them.",
+    "The ID stays available across awaits, goroutines and async calls."
+  ],
+  "options": [],
+  "tags": [
+    "http",
+    "logging"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

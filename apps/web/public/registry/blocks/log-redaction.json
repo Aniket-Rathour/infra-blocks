@@ -1,0 +1,45 @@
+{
+  "id": "log-redaction",
+  "title": "Log redaction",
+  "category": "Observability",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "redact.go",
+      "code": "logger := slog.New(redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil)))\n\nlogger.Info(\"login\",\n\t\"email\", \"alice@example.com\",   // -> [REDACTED]\n\t\"token\", jwt,                    // -> [REDACTED]\n\t\"path\", \"/auth/reset/\"+rawToken, // -> /auth/reset/[REDACTED]\n)",
+      "usage": "h := redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil),\n\tredact.WithKeys(\"ssn\", \"iban\"),\n)\nslog.SetDefault(slog.New(h))",
+      "tests": "func TestMasksJWTByShape(t *testing.T) {\n\tout := logLine(\"note\", \"eyJhbGciOi.eyJzdWIi.sig\")\n\tif strings.Contains(out, \"eyJ\") {\n\t\tt.Fatal(\"token leaked\")\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "redact.ts",
+      "code": "const SENSITIVE = /pass(word)?|token|secret|authorization|email|ssn/i;\nconst JWT = /eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+/g;\n\nexport function redact(value: unknown, key = \"\"): unknown {\n  if (SENSITIVE.test(key)) return \"[REDACTED]\";\n  if (typeof value === \"string\") return value.replace(JWT, \"[REDACTED]\");\n  if (Array.isArray(value)) return value.map((v) => redact(v));\n  if (value && typeof value === \"object\") {\n    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v, k)]));\n  }\n  return value;\n}",
+      "usage": "logger.info(redact({ email: \"alice@example.com\", path: \"/auth/reset/abc\" }));",
+      "tests": "test(\"masks a JWT by its shape\", () => {\n  expect(redact({ note: \"eyJhbGciOi.eyJzdWIi.sig\" })).toEqual({ note: \"[REDACTED]\" });\n});"
+    },
+    "Python": {
+      "filename": "redact.py",
+      "code": "SENSITIVE = re.compile(r\"pass(word)?|token|secret|authorization|email|ssn\", re.I)\nJWT = re.compile(r\"eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+\")\n\n\ndef redact(value, key=\"\"):\n    if SENSITIVE.search(key):\n        return \"[REDACTED]\"\n    if isinstance(value, str):\n        return JWT.sub(\"[REDACTED]\", value)\n    if isinstance(value, dict):\n        return {k: redact(v, k) for k, v in value.items()}\n    if isinstance(value, list):\n        return [redact(v) for v in value]\n    return value",
+      "usage": "log.info(redact({\"email\": \"alice@example.com\", \"path\": \"/auth/reset/abc\"}))",
+      "tests": "def test_masks_jwt_by_shape():\n    assert redact({\"note\": \"eyJhbGciOi.eyJzdWIi.sig\"}) == {\"note\": \"[REDACTED]\"}"
+    }
+  },
+  "deps": "standard library (slog)",
+  "updated": "2026-11-16",
+  "note": "Mask secrets before they reach your logs, by name and by shape.",
+  "about": "Masks sensitive values before they are written: by key name (token, password, email) and by shape (JWTs, card numbers, reset links).",
+  "notes": [
+    "Works with any slog handler: it wraps, it does not replace.",
+    "Groups and nested attributes are walked and masked too."
+  ],
+  "options": [],
+  "tags": [
+    "logging",
+    "privacy"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

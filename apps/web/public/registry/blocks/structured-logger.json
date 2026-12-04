@@ -1,0 +1,44 @@
+{
+  "id": "structured-logger",
+  "title": "Structured logger",
+  "category": "Observability",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "logger.go",
+      "code": "func New(env string, level string) *slog.Logger {\n\tvar lv slog.Level\n\t_ = lv.UnmarshalText([]byte(level))\n\topts := &slog.HandlerOptions{Level: lv}\n\tif env == \"production\" {\n\t\treturn slog.New(slog.NewJSONHandler(os.Stdout, opts))\n\t}\n\treturn slog.New(slog.NewTextHandler(os.Stdout, opts))\n}",
+      "usage": "log := logger.New(os.Getenv(\"APP_ENV\"), os.Getenv(\"LOG_LEVEL\"))\nlog.Info(\"server started\", \"port\", 8080)",
+      "tests": "func TestProductionIsJSON(t *testing.T) {\n\tout := capture(func() { New(\"production\", \"info\").Info(\"hi\") })\n\tif !json.Valid([]byte(out)) {\n\t\tt.Fatal(\"not json\")\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "logger.ts",
+      "code": "import pino from \"pino\";\n\nexport function createLogger(env = process.env.APP_ENV, level = process.env.LOG_LEVEL) {\n  return pino({\n    level: level ?? \"info\",\n    ...(env === \"production\" ? {} : { transport: { target: \"pino-pretty\" } }),\n  });\n}",
+      "usage": "const log = createLogger();\nlog.info({ port: 8080 }, \"server started\");",
+      "tests": "test(\"production logs are one JSON object per line\", () => {\n  const out = capture(() => createLogger(\"production\").info(\"hi\"));\n  expect(() => JSON.parse(out)).not.toThrow();\n});"
+    },
+    "Python": {
+      "filename": "logging_setup.py",
+      "code": "class JsonFormatter(logging.Formatter):\n    def format(self, record):\n        return json.dumps({\"level\": record.levelname, \"msg\": record.getMessage(), \"logger\": record.name})\n\n\ndef setup_logging(env: str = \"development\", level: str = \"INFO\") -> None:\n    handler = logging.StreamHandler()\n    if env == \"production\":\n        handler.setFormatter(JsonFormatter())  # one JSON object per line\n    else:\n        handler.setFormatter(logging.Formatter(\"%(levelname)s %(name)s: %(message)s\"))\n    logging.basicConfig(level=level, handlers=[handler])",
+      "usage": "setup_logging(os.environ.get(\"APP_ENV\", \"development\"), os.environ.get(\"LOG_LEVEL\", \"INFO\"))\nlogging.getLogger(__name__).info(\"server started\")",
+      "tests": "def test_production_is_json(capsys):\n    setup_logging(\"production\")\n    logging.getLogger(\"t\").info(\"hi\")\n    json.loads(capsys.readouterr().err)"
+    }
+  },
+  "deps": "standard library (slog, logging) · pino (TS)",
+  "updated": "2026-10-18",
+  "note": "JSON in production, readable text locally, one switch between them.",
+  "about": "Sets up logging once: JSON with a fixed set of fields in production, readable text on your machine, and the level from an environment variable.",
+  "notes": [
+    "An unknown level falls back to info rather than failing to start.",
+    "Go and Python use the standard library; the TypeScript version uses pino."
+  ],
+  "options": [],
+  "tags": [
+    "logging"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

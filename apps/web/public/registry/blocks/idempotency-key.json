@@ -1,0 +1,45 @@
+{
+  "id": "idempotency-key",
+  "title": "Idempotency keys",
+  "category": "Reliability",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "idempotency.go",
+      "code": "func (s *Store) Middleware(next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tkey := r.Header.Get(\"Idempotency-Key\")\n\t\tif key == \"\" || r.Method != http.MethodPost {\n\t\t\tnext.ServeHTTP(w, r)\n\t\t\treturn\n\t\t}\n\t\tif saved, ok := s.Get(key); ok {\n\t\t\tsaved.WriteTo(w)\n\t\t\treturn\n\t\t}\n\t\trec := record(w)\n\t\tnext.ServeHTTP(rec, r)\n\t\ts.Put(key, rec.Result(), 24*time.Hour)\n\t})\n}",
+      "usage": "store := idempotency.NewMemory()\nmux.Handle(\"/payments\", store.Middleware(payHandler))",
+      "tests": "func TestReplaysSecondCall(t *testing.T) {\n\tcalls := 0\n\th := store.Middleware(counting(&calls))\n\tdo(h, \"key-1\")\n\tdo(h, \"key-1\")\n\tif calls != 1 {\n\t\tt.Fatalf(\"handler ran %d times\", calls)\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "idempotency.ts",
+      "code": "export function idempotent(store: Store, ttlSec = 86400) {\n  return async (req: Request, res: Response, next: NextFunction) => {\n    const key = req.get(\"idempotency-key\");\n    if (!key || req.method !== \"POST\") return next();\n    const saved = await store.get(key);\n    if (saved) return res.status(saved.status).set(saved.headers).send(saved.body);\n    const send = res.send.bind(res);\n    res.send = (body) => {\n      store.set(key, { status: res.statusCode, headers: res.getHeaders(), body }, ttlSec);\n      return send(body);\n    };\n    next();\n  };\n}",
+      "usage": "app.post(\"/payments\", idempotent(redisStore), payHandler);",
+      "tests": "test(\"the handler runs once for the same key\", async () => {\n  await request(app).post(\"/pay\").set(\"Idempotency-Key\", \"k1\");\n  await request(app).post(\"/pay\").set(\"Idempotency-Key\", \"k1\");\n  expect(calls).toBe(1);\n});"
+    },
+    "Python": {
+      "filename": "idempotency.py",
+      "code": "def idempotent(store, ttl=86400):\n    def before():\n        key = request.headers.get(\"Idempotency-Key\")\n        if key and request.method == \"POST\":\n            saved = store.get(key)\n            if saved:\n                return saved  # replay the first response\n            g.idem_key = key\n\n    def after(resp):\n        key = g.pop(\"idem_key\", None)\n        if key:\n            store.set(key, resp, ttl)\n        return resp\n\n    return before, after",
+      "usage": "before, after = idempotent(store)\napp.before_request(before)\napp.after_request(after)",
+      "tests": "def test_handler_runs_once(client):\n    client.post(\"/pay\", headers={\"Idempotency-Key\": \"k1\"})\n    client.post(\"/pay\", headers={\"Idempotency-Key\": \"k1\"})\n    assert CALLS == 1"
+    }
+  },
+  "deps": "standard library",
+  "updated": "2026-10-27",
+  "note": "Run a POST once, however many times the client retries it.",
+  "about": "Middleware that remembers the response to each Idempotency-Key header and replays it for retries, so a double-clicked 'Pay' button only charges once.",
+  "notes": [
+    "Only POST requests with a key are recorded.",
+    "The memory store is for one instance; plug in Redis for many."
+  ],
+  "options": [],
+  "tags": [
+    "http",
+    "payments"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

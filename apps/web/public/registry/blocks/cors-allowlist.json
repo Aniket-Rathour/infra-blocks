@@ -1,0 +1,98 @@
+{
+  "id": "cors-allowlist",
+  "title": "CORS allowlist",
+  "category": "Security",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "cors.go",
+      "code": "func Allow(origins ...string) func(http.Handler) http.Handler {\n\tok := make(map[string]bool, len(origins))\n\tfor _, o := range origins {\n\t\tok[o] = true\n\t}\n\treturn func(next http.Handler) http.Handler {\n\t\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\t\tw.Header().Add(\"Vary\", \"Origin\")\n\t\t\tif o := r.Header.Get(\"Origin\"); ok[o] {\n\t\t\t\tw.Header().Set(\"Access-Control-Allow-Origin\", o)\n\t\t\t}\n\t\t\tnext.ServeHTTP(w, r)\n\t\t})\n\t}\n}",
+      "usage": "handler := cors.Allow(\n\t\"https://app.example.com\",\n\t\"https://admin.example.com\",\n)(mux)",
+      "tests": "func TestUnknownOriginGetsNothing(t *testing.T) {\n\treq := httptest.NewRequest(\"GET\", \"/\", nil)\n\treq.Header.Set(\"Origin\", \"https://evil.test\")\n\trec := httptest.NewRecorder()\n\tAllow(\"https://app.test\")(ok).ServeHTTP(rec, req)\n\tif rec.Header().Get(\"Access-Control-Allow-Origin\") != \"\" {\n\t\tt.Fatal(\"leaked allow header\")\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "cors.ts",
+      "code": "export function cors(...allowed: string[]) {\n  const ok = new Set(allowed);\n  return (req: Request, res: Response, next: NextFunction) => {\n    res.vary(\"Origin\");\n    const origin = req.get(\"origin\");\n    if (origin && ok.has(origin)) {\n      res.set(\"Access-Control-Allow-Origin\", origin);\n    }\n    if (req.method === \"OPTIONS\") return res.status(204).end();\n    next();\n  };\n}",
+      "usage": "app.use(cors(\"https://app.example.com\", \"https://admin.example.com\"));",
+      "tests": "test(\"unknown origin gets no allow header\", async () => {\n  const res = await request(app).get(\"/\").set(\"Origin\", \"https://evil.test\");\n  expect(res.headers[\"access-control-allow-origin\"]).toBeUndefined();\n});"
+    },
+    "Python": {
+      "filename": "cors_allow.py",
+      "code": "def allow_origins(app, *allowed):\n    ok = set(allowed)\n\n    @app.after_request\n    def add_headers(resp):\n        resp.vary.add(\"Origin\")\n        origin = request.headers.get(\"Origin\")\n        if origin in ok:\n            resp.headers[\"Access-Control-Allow-Origin\"] = origin\n        return resp",
+      "usage": "allow_origins(app, \"https://app.example.com\", \"https://admin.example.com\")",
+      "tests": "def test_unknown_origin_gets_nothing(client):\n    resp = client.get(\"/\", headers={\"Origin\": \"https://evil.test\"})\n    assert \"Access-Control-Allow-Origin\" not in resp.headers"
+    }
+  },
+  "deps": "standard library (Go) · Express (TS) · Flask (Python)",
+  "updated": "2026-11-12",
+  "note": "Exact-match origins, correct preflights, and a Vary header that caches right.",
+  "about": "A CORS middleware that only reflects origins you list, answers preflight requests properly and always sets Vary: Origin so shared caches do not serve one origin's answer to another.",
+  "notes": [
+    "No wildcards and no regex: exact origins only, on purpose.",
+    "Vary: Origin is always set, even when the origin is refused."
+  ],
+  "options": [
+    {
+      "id": "credentials",
+      "label": "Allow credentials",
+      "help": "Let browsers send cookies and auth headers with cross-origin requests.",
+      "type": "toggle",
+      "default": "off",
+      "choices": [
+        {
+          "id": "off",
+          "label": "Off"
+        },
+        {
+          "id": "on",
+          "label": "On"
+        }
+      ],
+      "patches": {
+        "Go": {
+          "on": [
+            {
+              "at": 10,
+              "del": 0,
+              "ins": [
+                "\t\t\t\tw.Header().Set(\"Access-Control-Allow-Credentials\", \"true\")"
+              ]
+            }
+          ]
+        },
+        "TypeScript": {
+          "on": [
+            {
+              "at": 7,
+              "del": 0,
+              "ins": [
+                "      res.set(\"Access-Control-Allow-Credentials\", \"true\");"
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "on": [
+            {
+              "at": 9,
+              "del": 0,
+              "ins": [
+                "            resp.headers[\"Access-Control-Allow-Credentials\"] = \"true\""
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "tags": [
+    "http",
+    "middleware"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

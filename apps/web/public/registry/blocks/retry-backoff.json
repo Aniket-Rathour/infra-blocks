@@ -1,0 +1,253 @@
+{
+  "id": "retry-backoff",
+  "title": "Retry with backoff",
+  "category": "Reliability",
+  "languages": [
+    "TypeScript",
+    "Go",
+    "Python"
+  ],
+  "variants": {
+    "TypeScript": {
+      "filename": "retry.ts",
+      "code": "export async function retry<T>(\n  fn: () => Promise<T>,\n  { attempts = 5, baseMs = 200, maxMs = 5000 } = {},\n): Promise<T> {\n  let lastError: unknown;\n  for (let i = 0; i < attempts; i++) {\n    try {\n      return await fn();\n    } catch (err) {\n      lastError = err;\n      const delay = Math.min(maxMs, baseMs * 2 ** i);\n      await new Promise((r) => setTimeout(r, delay));\n    }\n  }\n  throw lastError;\n}",
+      "usage": "const user = await retry(() => api.getUser(id), {\n  attempts: 4,\n  baseMs: 250,\n});",
+      "tests": "test(\"succeeds on the third try\", async () => {\n  let n = 0;\n  const fn = async () => (++n < 3 ? Promise.reject(\"no\") : \"ok\");\n  await expect(retry(fn, { baseMs: 1 })).resolves.toBe(\"ok\");\n  expect(n).toBe(3);\n});"
+    },
+    "Go": {
+      "filename": "retry.go",
+      "code": "func Retry(ctx context.Context, attempts int, base time.Duration, fn func() error) error {\n\tvar err error\n\tfor i := 0; i < attempts; i++ {\n\t\tif err = fn(); err == nil {\n\t\t\treturn nil\n\t\t}\n\t\tdelay := base << i\n\t\tselect {\n\t\tcase <-ctx.Done():\n\t\t\treturn ctx.Err()\n\t\tcase <-time.After(delay):\n\t\t}\n\t}\n\treturn err\n}",
+      "usage": "err := retry.Retry(ctx, 4, 250*time.Millisecond, func() error {\n\treturn client.Ping(ctx)\n})",
+      "tests": "func TestSucceedsOnThirdTry(t *testing.T) {\n\tn := 0\n\terr := Retry(context.Background(), 5, time.Millisecond, func() error {\n\t\tif n++; n < 3 {\n\t\t\treturn errors.New(\"no\")\n\t\t}\n\t\treturn nil\n\t})\n\tif err != nil || n != 3 {\n\t\tt.Fatalf(\"err=%v n=%d\", err, n)\n\t}\n}"
+    },
+    "Python": {
+      "filename": "retry.py",
+      "code": "def retry(fn, attempts=5, base=0.2, cap=5.0):\n    last = None\n    for i in range(attempts):\n        try:\n            return fn()\n        except Exception as err:\n            last = err\n            delay = min(cap, base * 2 ** i)\n            time.sleep(delay)\n    raise last",
+      "usage": "user = retry(lambda: api.get_user(user_id), attempts=4, base=0.25)",
+      "tests": "def test_succeeds_on_third_try():\n    calls = []\n\n    def flaky():\n        calls.append(1)\n        if len(calls) < 3:\n            raise RuntimeError(\"no\")\n        return \"ok\"\n\n    assert retry(flaky, base=0.001) == \"ok\"\n    assert len(calls) == 3"
+    }
+  },
+  "deps": "none",
+  "updated": "2026-11-21",
+  "note": "Backoff between attempts, then give up cleanly. Add jitter and logging with a click.",
+  "about": "Retries a failing call with growing delays so a struggling service gets room to recover. Turn on jitter so a fleet of clients does not retry in lockstep, and pick the backoff curve that fits.",
+  "notes": [
+    "Jitter spreads retries out so recovering services are not stampeded.",
+    "The last error is rethrown unchanged, so your catch blocks still work."
+  ],
+  "options": [
+    {
+      "id": "jitter",
+      "label": "Add jitter",
+      "help": "Spread retries out so many clients don't hit a recovering service together.",
+      "type": "toggle",
+      "default": "off",
+      "choices": [
+        {
+          "id": "off",
+          "label": "Off"
+        },
+        {
+          "id": "on",
+          "label": "On"
+        }
+      ],
+      "patches": {
+        "TypeScript": {
+          "on": [
+            {
+              "at": 11,
+              "del": 1,
+              "ins": [
+                "      await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5));"
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "on": [
+            {
+              "at": 10,
+              "del": 1,
+              "ins": [
+                "\t\tcase <-time.After(delay + time.Duration(rand.Int63n(int64(delay)/2+1))):"
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "on": [
+            {
+              "at": 8,
+              "del": 1,
+              "ins": [
+                "            time.sleep(delay + random.random() * delay * 0.5)"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "log",
+      "label": "Log each failure",
+      "help": "Print a line every time an attempt fails.",
+      "type": "toggle",
+      "default": "off",
+      "choices": [
+        {
+          "id": "off",
+          "label": "Off"
+        },
+        {
+          "id": "on",
+          "label": "On"
+        }
+      ],
+      "patches": {
+        "TypeScript": {
+          "on": [
+            {
+              "at": 10,
+              "del": 0,
+              "ins": [
+                "      console.warn(\"attempt \" + (i + 1) + \" failed\", err);"
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "on": [
+            {
+              "at": 6,
+              "del": 0,
+              "ins": [
+                "\t\tlog.Printf(\"attempt %d failed: %v\", i+1, err)"
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "on": [
+            {
+              "at": 7,
+              "del": 0,
+              "ins": [
+                "            logging.warning(\"attempt %d failed: %s\", i + 1, err)"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "strategy",
+      "label": "Backoff",
+      "help": "How long to wait between attempts.",
+      "type": "select",
+      "default": "exponential",
+      "choices": [
+        {
+          "id": "exponential",
+          "label": "Exponential"
+        },
+        {
+          "id": "linear",
+          "label": "Linear"
+        },
+        {
+          "id": "fixed",
+          "label": "Fixed"
+        }
+      ],
+      "patches": {
+        "TypeScript": {
+          "linear": [
+            {
+              "at": 10,
+              "del": 1,
+              "ins": [
+                "      const delay = Math.min(maxMs, baseMs * (i + 1));"
+              ]
+            }
+          ],
+          "fixed": [
+            {
+              "at": 10,
+              "del": 1,
+              "ins": [
+                "      const delay = baseMs;"
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "linear": [
+            {
+              "at": 6,
+              "del": 1,
+              "ins": [
+                "\t\tdelay := base * time.Duration(i+1)"
+              ]
+            }
+          ],
+          "fixed": [
+            {
+              "at": 6,
+              "del": 1,
+              "ins": [
+                "\t\tdelay := base"
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "linear": [
+            {
+              "at": 7,
+              "del": 1,
+              "ins": [
+                "            delay = min(cap, base * (i + 1))"
+              ]
+            }
+          ],
+          "fixed": [
+            {
+              "at": 7,
+              "del": 1,
+              "ins": [
+                "            delay = base"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "production",
+      "label": "Production",
+      "values": {
+        "jitter": "on",
+        "log": "on",
+        "strategy": "exponential"
+      }
+    },
+    {
+      "id": "quiet",
+      "label": "Quiet and simple",
+      "values": {
+        "jitter": "off",
+        "log": "off",
+        "strategy": "fixed"
+      }
+    }
+  ],
+  "tags": [
+    "resilience",
+    "http"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

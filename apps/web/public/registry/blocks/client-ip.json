@@ -1,0 +1,45 @@
+{
+  "id": "client-ip",
+  "title": "Client IP",
+  "category": "Security",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "clientip.go",
+      "code": "trusted, _ := ParseTrustedProxies([]string{\"10.0.0.0/8\"})\nfind := ClientIP(trusted)\n\n// X-Forwarded-For is read from the right: your own proxies are skipped,\n// and the first address that is not one of them is the client.\nip := find(r)",
+      "usage": "trusted, err := clientip.ParseTrustedProxies(cfg.TrustedCIDRs)\nif err != nil {\n\tlog.Fatal(err)\n}\nipOf := clientip.ClientIP(trusted)\n\nlimiter.Take(ipOf(r).String())",
+      "tests": "func TestForgedLeftmostIgnored(t *testing.T) {\n\tr := req(\"10.0.0.2:443\", \"6.6.6.6, 203.0.113.9, 10.0.0.1\")\n\tif got := find(r).String(); got != \"203.0.113.9\" {\n\t\tt.Fatalf(\"got %s\", got)\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "client-ip.ts",
+      "code": "export function clientIp(trusted: string[]) {\n  const nets = trusted.map(parseCidr);\n  const isTrusted = (ip: string) => nets.some((n) => n.contains(ip));\n  return (req: Request): string => {\n    const peer = req.socket.remoteAddress ?? \"\";\n    if (!isTrusted(peer)) return peer; // headers are ignored for untrusted peers\n    const hops = (req.get(\"x-forwarded-for\") ?? \"\").split(\",\").map((s) => s.trim());\n    for (let i = hops.length - 1; i >= 0; i--) {\n      if (hops[i] && !isTrusted(hops[i])) return hops[i];\n    }\n    return peer;\n  };\n}",
+      "usage": "const ipOf = clientIp([\"10.0.0.0/8\"]);\nlimiter.take(ipOf(req));",
+      "tests": "test(\"a forged leftmost address is ignored\", () => {\n  const req = fakeReq(\"10.0.0.2\", \"6.6.6.6, 203.0.113.9, 10.0.0.1\");\n  expect(clientIp([\"10.0.0.0/8\"])(req)).toBe(\"203.0.113.9\");\n});"
+    },
+    "Python": {
+      "filename": "client_ip.py",
+      "code": "def client_ip(trusted_cidrs):\n    nets = [ipaddress.ip_network(c) for c in trusted_cidrs]\n    is_trusted = lambda ip: any(ipaddress.ip_address(ip) in n for n in nets)\n\n    def find(peer: str, forwarded: str) -> str:\n        if not is_trusted(peer):\n            return peer  # headers are ignored for untrusted peers\n        for hop in reversed([h.strip() for h in forwarded.split(\",\")]):\n            if hop and not is_trusted(hop):\n                return hop\n        return peer\n\n    return find",
+      "usage": "ip_of = client_ip([\"10.0.0.0/8\"])\nlimiter.take(ip_of(request.remote_addr, request.headers.get(\"X-Forwarded-For\", \"\")))",
+      "tests": "def test_forged_leftmost_is_ignored():\n    find = client_ip([\"10.0.0.0/8\"])\n    assert find(\"10.0.0.2\", \"6.6.6.6, 203.0.113.9, 10.0.0.1\") == \"203.0.113.9\""
+    }
+  },
+  "deps": "standard library",
+  "updated": "2026-11-02",
+  "note": "The real client behind proxies. Forged headers are never believed.",
+  "about": "Finds the address of the real client when your service sits behind load balancers. X-Forwarded-For is read from the right, skipping only proxies you trust.",
+  "notes": [
+    "If the direct peer is not a trusted proxy, headers are ignored entirely.",
+    "Handles IPv6, ports and zone identifiers."
+  ],
+  "options": [],
+  "tags": [
+    "http",
+    "proxy"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}

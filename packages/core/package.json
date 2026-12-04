@@ -1,0 +1,21 @@
+{
+  "name": "@infra-blocks/core",
+  "version": "0.1.0",
+  "description": "The install engine behind the infra-blocks CLI, editor extension and AI skills: read the registry, plan, write and track blocks in a project.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./node": "./src/node.js",
+    "./patch": "./src/patch.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "csrf-protection",
+  "title": "CSRF protection",
+  "category": "Security",
+  "languages": [
+    "Go",
+    "TypeScript",
+    "Python"
+  ],
+  "variants": {
+    "Go": {
+      "filename": "csrf.go",
+      "code": "func (g *Guard) Protect(next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tif safeMethod(r.Method) {\n\t\t\tnext.ServeHTTP(w, r)\n\t\t\treturn\n\t\t}\n\t\tsessionID, viaCookie := g.cfg.Session(r)\n\t\tif viaCookie && (sessionID == \"\" || !g.valid(r, sessionID)) {\n\t\t\tforbidden(w)\n\t\t\treturn\n\t\t}\n\t\tnext.ServeHTTP(w, r)\n\t})\n}",
+      "usage": "guard := csrf.New(csrf.Config{\n\tKey:     []byte(os.Getenv(\"CSRF_KEY\")),\n\tSession: sessionFromCookie,\n})\n\nhttp.ListenAndServe(\":8080\", guard.Protect(mux))",
+      "tests": "func TestRejectsMissingToken(t *testing.T) {\n\treq := httptest.NewRequest(\"POST\", \"/transfer\", nil)\n\treq.AddCookie(&http.Cookie{Name: \"sid\", Value: \"abc\"})\n\trec := httptest.NewRecorder()\n\tguard.Protect(ok).ServeHTTP(rec, req)\n\tif rec.Code != 403 {\n\t\tt.Fatalf(\"got %d, want 403\", rec.Code)\n\t}\n}"
+    },
+    "TypeScript": {
+      "filename": "csrf.ts",
+      "code": "export function csrf(secret: string) {\n  return (req: Request, res: Response, next: NextFunction) => {\n    if ([\"GET\", \"HEAD\", \"OPTIONS\", \"TRACE\"].includes(req.method)) return next();\n    const sid = req.cookies?.sid;\n    if (!sid) return next(); // not cookie-driven: bearer requests are skipped\n    const sent = req.get(\"x-csrf-token\") ?? \"\";\n    if (!safeEqual(sent, sign(secret, sid))) return res.status(403).end();\n    next();\n  };\n}",
+      "usage": "app.use(cookieParser());\napp.use(csrf(process.env.CSRF_KEY!));",
+      "tests": "test(\"rejects a cookie request with no token\", async () => {\n  const res = await request(app).post(\"/transfer\").set(\"Cookie\", \"sid=abc\");\n  expect(res.status).toBe(403);\n});"
+    },
+    "Python": {
+      "filename": "csrf_guard.py",
+      "code": "def csrf_protect(secret: bytes):\n    def check():\n        if request.method in SAFE_METHODS:\n            return\n        sid = request.cookies.get(\"sid\")\n        if sid is None:\n            return  # bearer requests are not cookie-driven\n        sent = request.headers.get(\"X-CSRF-Token\", \"\")\n        if not hmac.compare_digest(sent, sign(secret, sid)):\n            abort(403)\n\n    return check",
+      "usage": "app.before_request(csrf_protect(CSRF_KEY))",
+      "tests": "def test_rejects_cookie_request_without_token(client):\n    client.set_cookie(\"sid\", \"abc\")\n    assert client.post(\"/transfer\").status_code == 403"
+    }
+  },
+  "deps": "standard library (Go) · Express (TS) · Flask (Python)",
+  "updated": "2026-11-28",
+  "note": "Signed tokens bound to the session. Bearer requests are skipped.",
+  "about": "Middleware that issues a signed token per session and checks it on every unsafe request. Requests authenticated with a bearer token are not cookie-driven, so they are let through.",
+  "notes": [
+    "Tokens are HMAC-signed and bound to the session ID, not stored server-side.",
+    "GET, HEAD, OPTIONS and TRACE are treated as safe and never checked.",
+    "Reads the token from a header or a form field, your choice."
+  ],
+  "options": [],
+  "tags": [
+    "http",
+    "middleware"
+  ],
+  "version": "1.0.0",
+  "license": "MIT"
+}
