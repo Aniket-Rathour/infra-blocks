@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CodeLines } from "../lib/highlight.jsx";
 import { copyText, downloadBlob, downloadText, useFlash } from "../lib/dom.js";
+import { track } from "../lib/analytics.js";
 import { baseName, countFiles, flatFiles, linesOf, styleOf, treeOf } from "../lib/files.js";
 import { zipFiles } from "../lib/zip.js";
 import { actions } from "../lib/store.js";
@@ -124,6 +125,7 @@ export default function FileExplorer({ id, entries, main, added, customized, onE
     }
   };
   const zip = () => {
+    track("download");
     downloadBlob(id + ".zip", zipFiles(entries.map((e) => ({ path: id + "/" + e.path, text: e.code.endsWith("\n") ? e.code : e.code + "\n" }))));
     toast("Downloaded " + id + ".zip", { sub: entries.length + " files" + (dirty.length ? " · with your edits" : ""), icon: "↓" });
   };
@@ -293,6 +295,7 @@ export default function FileExplorer({ id, entries, main, added, customized, onE
               <button
                 onClick={() => {
                   downloadText(baseName(cur.path), cur.code + "\n");
+                  track("download");
                   toast("Downloaded", { sub: baseName(cur.path) + (cur.edited ? " · your version" : ""), icon: "↓" });
                 }}
               >

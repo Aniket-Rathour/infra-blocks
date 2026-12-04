@@ -9,6 +9,7 @@ import { fileCountOf, isFolder } from "../../lib/files.js";
 import { go, Link } from "../../lib/route.jsx";
 import { can, useMe } from "../../lib/auth.js";
 import Bar from "./Bar.jsx";
+import { health, gradeColor } from "../../lib/health.js";
 import "./admin.css";
 
 const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -240,7 +241,17 @@ function Blocks() {
                 {b.options.length ? "⚙ " + b.options.length : "–"}
                 {(b.presets || []).length > 0 && " · " + b.presets.length + (b.presets.length === 1 ? " preset" : " presets")}
               </span>
-              <span className="ad-date mono">{day(b.updated)}</span>
+              <span className="ad-date mono">
+                {(() => {
+                  const h = health(b);
+                  return (
+                    <i className="an-grade" style={{ "--g": gradeColor(h.grade) }} title={h.todo.length ? "To raise it: " + h.todo.slice(0, 3).map((t) => t.label + " (+" + t.gain + ")").join(", ") : "Complete"}>
+                      {h.grade} · {h.score}
+                    </i>
+                  );
+                })()}{" "}
+                {day(b.updated)}
+              </span>
               <span className="ad-row-acts">
                 <button
                   className={"ad-pub" + (b.published !== false ? " on" : "")}

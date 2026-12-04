@@ -148,6 +148,8 @@ export async function main(argv) {
       if (!rest.length) throw new Error("Which block? infra-blocks add retry-backoff");
       const [r, w] = await Promise.all([reg(), ws()]);
       const lang = langOf(flags.lang);
+      // the website's copy button writes --with jitter,strategy=linear: same as --set
+      if (flags.with) String(flags.with).split(",").filter(Boolean).forEach((w) => flags.set.push(w.includes("=") ? w : w + "=on"));
       if (flags["dry-run"] && !json) {
         for (const id of rest) {
           const p = planBlock(await r.get(id), { lang, fallbackLang: w.project.lang, preset: flags.preset, values: valuesFrom(flags.set, [id]), dir: w.dir, goModule: w.project.goModule, tests: !flags["no-tests"] });

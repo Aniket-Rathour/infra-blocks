@@ -28,6 +28,7 @@ import Editor from "./pages/admin/Editor.jsx";
 import Gate from "./pages/admin/Gate.jsx";
 import { Activity, Profile, Team } from "./pages/admin/Team.jsx";
 import Mail from "./pages/admin/Mail.jsx";
+import Analytics from "./pages/admin/Analytics.jsx";
 import { findBlock as blockById } from "./lib/store.js";
 import { docById } from "./data/docs.jsx";
 
@@ -61,6 +62,8 @@ function workshop(parts) {
       return gated(<Activity />, "Activity", "audit.view");
     case "mail":
       return gated(<Mail />, "Mail", "mail.send");
+    case "analytics":
+      return gated(<Analytics />, "Analytics", "analytics.view");
     case "me":
       return gated(<Profile />, "Profile");
     default:

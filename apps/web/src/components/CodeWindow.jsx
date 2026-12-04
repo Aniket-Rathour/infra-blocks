@@ -1,6 +1,7 @@
 import { CodeLines } from "../lib/highlight.jsx";
 import { copyText, downloadText, useFlash } from "../lib/dom.js";
 import { actions } from "../lib/store.js";
+import { track } from "../lib/analytics.js";
 import { goBlock } from "../lib/route.jsx";
 import MacWindow from "./MacWindow.jsx";
 import { SaveButton } from "./Page.jsx";
@@ -32,6 +33,7 @@ function DownloadBtn({ name, text }) {
       className="cw-btn"
       onClick={() => {
         downloadText(name, text);
+        track("download");
         flash();
         toast("Downloaded", { sub: name, icon: "↓" });
       }}

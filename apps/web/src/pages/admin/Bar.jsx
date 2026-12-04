@@ -8,6 +8,7 @@ import { toast } from "../../components/Toast.jsx";
 const TABS = [
   ["", "Blocks", null],
   ["inbox", "Inbox", "inbox.review"],
+  ["analytics", "Analytics", "analytics.view"],
   ["team", "Team", "team.view"],
   ["mail", "Mail", "mail.send"],
   ["activity", "Activity", "audit.view"],

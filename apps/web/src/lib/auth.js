@@ -41,6 +41,7 @@ export const PERMS = {
   "team.manage": ["admin"],
   "mail.send": ["admin"],
   "audit.view": ["admin"],
+  "analytics.view": ["admin", "editor"],
 };
 
 export const can = (who, action) => !!who && who.status === "active" && (PERMS[action] || []).includes(who.role);

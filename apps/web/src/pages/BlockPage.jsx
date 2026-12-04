@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { setContext, track } from "../lib/analytics.js";
 import { createPortal } from "react-dom";
 import { codeFor, variantOf } from "../data/blocks.js";
 import Customizer from "../components/Customizer.jsx";
@@ -63,6 +64,14 @@ export default function BlockPage({ id, query = {} }) {
     return () => io.disconnect();
   }, [b?.id]);
   const curLang = b?.languages.includes(lang) ? lang : first;
+  // analytics: one view per block visit; copies and downloads below inherit the context
+  useEffect(() => {
+    if (b) track("view", { id: b.id, lang: curLang });
+  }, [b?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setContext(b?.id || null, curLang);
+    return () => setContext(null, null);
+  }, [b?.id, curLang]);
 
   // keep the address bar shareable without a history entry per click
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { track } from "../lib/analytics.js";
 import { createPortal } from "react-dom";
 import { categoriesOf, categoryNotes, lineCount, languagesOf, tagsOf, variantOf } from "../data/blocks.js";
 import { fileCountOf, isFolder } from "../lib/files.js";
@@ -179,6 +180,12 @@ export default function Browse({ query }) {
     (!f.saved || saved.includes(b.id));
 
   const list = useMemo(() => blocks.filter((b) => matches(b)).sort(SORTS[f.sort].fn), [blocks, f, saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  // what people look for, and whether they found it (zero-result searches = block ideas)
+  useEffect(() => {
+    if (needle.length < 2) return;
+    const t = setTimeout(() => track("search", { id: null, q: needle, n: list.length }), 900);
+    return () => clearTimeout(t);
+  }, [needle]); // eslint-disable-line react-hooks/exhaustive-deps
   const catCount = (c) => blocks.filter((b) => matches(b, "cat") && (c === "All" || b.category === c)).length;
   const langCount = (l) => blocks.filter((b) => matches(b, "lang") && b.languages.includes(l)).length;
   const tagCount = (t) => blocks.filter((b) => matches(b, "tag") && b.tags.includes(t)).length;

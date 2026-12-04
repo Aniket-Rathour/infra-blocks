@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { SEED, normalize } from "../data/blocks.js";
 import { auth, currentMember, need } from "./auth.js";
+import { track } from "./analytics.js";
 
 // Everything the site remembers lives here, in localStorage. No backend yet:
 // sign-in, saved blocks, waitlists, votes and submissions are all local, so
@@ -86,6 +87,7 @@ export const actions = {
   toggleSaved(id) {
     const on = state.saved.includes(id);
     set((s) => ({ saved: on ? s.saved.filter((x) => x !== id) : [...s.saved, id] }));
+    track(on ? "unsave" : "save", { id });
     return !on;
   },
   clearSaved() {
@@ -121,6 +123,7 @@ export const actions = {
   submit(entry) {
     const item = { id: "sub-" + Date.now().toString(36), at: new Date().toISOString(), status: "In review", ...entry };
     set((s) => ({ submissions: [item, ...s.submissions] }));
+    track("submit", { id: null, q: entry.title });
     return item;
   },
   setSubmissionStatus(id, status) {
@@ -132,9 +135,11 @@ export const actions = {
   },
   subscribe(email) {
     set({ newsletter: email });
+    track("subscribe", { id: null });
   },
   countCopy() {
     set((s) => ({ copies: s.copies + 1 }));
+    track("copy");
   },
   // ---- workshop writes: every one checks the signed-in member's role ----
   saveBlock(raw) {

@@ -7,6 +7,7 @@ import { actions, useStore } from "../lib/store.js";
 import { FooterLinks } from "../sections/SiteFooter.jsx";
 import { goBrowse } from "../lib/route.jsx";
 import { toast } from "./Toast.jsx";
+import { track } from "../lib/analytics.js";
 import "../sections/SiteFooter.css";
 import "./Page.css";
 import Plate from "./Plate.jsx";
@@ -111,6 +112,7 @@ export function Command({ text, dark }) {
         onClick={async () => {
           if (await copyText(text)) {
             flash();
+            if (/infra-blocks add/.test(text)) track("install");
             toast("Command copied", { sub: text });
           }
         }}
