@@ -2385,23 +2385,179 @@ def test_concurrent_retry_is_in_progress():
 const redactGo = V(
   "redact.go",
   GO`
-logger := slog.New(redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil)))
+const mask = "[REDACTED]"
 
-logger.Info("login",
-    "email", "alice@example.com",   // -> [REDACTED]
-    "token", jwt,                    // -> [REDACTED]
-    "path", "/auth/reset/"+rawToken, // -> /auth/reset/[REDACTED]
-)`,
-  GO`
-h := redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil),
-    redact.WithKeys("ssn", "iban"),
+// Keys are matched as substrings, case-insensitively: "X-Auth-Token" and "user_email" count.
+var defaultKeys = []string{"password", "passwd", "secret", "token", "authorization", "cookie", "api_key", "apikey", "email", "ssn"}
+
+var (
+    jwtRe   = regexp.MustCompile("eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+")
+    linkRe  = regexp.MustCompile("(?i)(/(?:reset|verify|magic|invite|confirm)[\\w-]*/)[\\w-]{16,}")
+    queryRe = regexp.MustCompile("(?i)([?&](?:token|code|key|sig|signature)=)[^&\\s#]+")
+    emailRe = regexp.MustCompile("[\\w.+-]+@[\\w-]+\\.[\\w.-]+")
+    cardRe  = regexp.MustCompile("\\b\\d(?:[ -]?\\d){12,18}\\b")
 )
-slog.SetDefault(slog.New(h))`,
+
+// Handler wraps any slog.Handler and masks values before they reach it.
+type Handler struct {
+    next slog.Handler
+    keys []string
+}
+
+type Option func(*Handler)
+
+// WithKeys adds attribute names to mask, on top of the defaults.
+func WithKeys(keys ...string) Option {
+    return func(h *Handler) {
+        for _, k := range keys {
+            h.keys = append(h.keys, strings.ToLower(k))
+        }
+    }
+}
+
+func NewHandler(next slog.Handler, opts ...Option) *Handler {
+    h := &Handler{next: next, keys: append([]string(nil), defaultKeys...)}
+    for _, o := range opts {
+        o(h)
+    }
+    return h
+}
+
+func (h *Handler) Enabled(ctx context.Context, l slog.Level) bool { return h.next.Enabled(ctx, l) }
+
+func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
+    out := slog.NewRecord(r.Time, r.Level, String(r.Message), r.PC)
+    r.Attrs(func(a slog.Attr) bool {
+        out.AddAttrs(h.clean(a))
+        return true
+    })
+    return h.next.Handle(ctx, out)
+}
+
+func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
+    clean := make([]slog.Attr, len(attrs))
+    for i, a := range attrs {
+        clean[i] = h.clean(a)
+    }
+    return &Handler{next: h.next.WithAttrs(clean), keys: h.keys}
+}
+
+func (h *Handler) WithGroup(name string) slog.Handler {
+    return &Handler{next: h.next.WithGroup(name), keys: h.keys}
+}
+
+func (h *Handler) clean(a slog.Attr) slog.Attr {
+    v := a.Value.Resolve()
+    if h.sensitive(a.Key) {
+        return slog.String(a.Key, mask)
+    }
+    switch v.Kind() {
+    case slog.KindGroup:
+        g := v.Group()
+        out := make([]slog.Attr, len(g))
+        for i, x := range g {
+            out[i] = h.clean(x)
+        }
+        return slog.Attr{Key: a.Key, Value: slog.GroupValue(out...)}
+    case slog.KindString:
+        return slog.String(a.Key, String(v.String()))
+    case slog.KindAny:
+        if err, ok := v.Any().(error); ok {
+            return slog.String(a.Key, String(err.Error()))
+        }
+    }
+    return slog.Attr{Key: a.Key, Value: v}
+}
+
+func (h *Handler) sensitive(key string) bool {
+    k := strings.ToLower(key)
+    for _, s := range h.keys {
+        if strings.Contains(k, s) {
+            return true
+        }
+    }
+    return false
+}
+
+// String masks secrets by shape: JWTs, reset links, token query params, emails, card numbers.
+func String(s string) string {
+    s = jwtRe.ReplaceAllString(s, mask)
+    s = linkRe.ReplaceAllString(s, "$1"+mask)
+    s = queryRe.ReplaceAllString(s, "$1"+mask)
+    s = emailRe.ReplaceAllString(s, mask)
+    return cardRe.ReplaceAllStringFunc(s, func(m string) string {
+        if luhn(m) {
+            return mask
+        }
+        return m // an order id, not a card
+    })
+}
+
+func luhn(s string) bool {
+    sum, double := 0, false
+    for i := len(s) - 1; i >= 0; i-- {
+        if s[i] == ' ' || s[i] == '-' {
+            continue
+        }
+        d := int(s[i] - '0')
+        if double {
+            if d *= 2; d > 9 {
+                d -= 9
+            }
+        }
+        sum += d
+        double = !double
+    }
+    return sum%10 == 0
+}`,
   GO`
-func TestMasksJWTByShape(t *testing.T) {
-    out := logLine("note", "eyJhbGciOi.eyJzdWIi.sig")
-    if strings.Contains(out, "eyJ") {
-        t.Fatal("token leaked")
+h := redact.NewHandler(slog.NewJSONHandler(os.Stdout, nil), redact.WithKeys("iban"))
+slog.SetDefault(slog.New(h))
+
+slog.Info("login", "email", "alice@example.com", "path", "/auth/reset/"+rawToken)
+// {"msg":"login","email":"[REDACTED]","path":"/auth/reset/[REDACTED]"}`,
+  GO`
+func logLine(args ...any) string {
+    var buf bytes.Buffer
+    slog.New(NewHandler(slog.NewJSONHandler(&buf, nil), WithKeys("iban"))).Info("msg", args...)
+    return buf.String()
+}
+
+func TestMasksByKey(t *testing.T) {
+    out := logLine("password", "hunter2", "X-Auth-Token", "abc", "iban", "DE89", "user", "alice")
+    if strings.Contains(out, "hunter2") || strings.Contains(out, "abc") || strings.Contains(out, "DE89") {
+        t.Fatal(out)
+    }
+    if !strings.Contains(out, "alice") {
+        t.Fatal("masked too much: " + out)
+    }
+}
+
+func TestMasksByShape(t *testing.T) {
+    out := logLine("note", "eyJhbGciOi.eyJzdWIi.sig", "path", "/auth/reset/abcdefghijklmnop1234", "card", "4242 4242 4242 4242")
+    for _, leak := range []string{"eyJ", "abcdefghijklmnop", "4242"} {
+        if strings.Contains(out, leak) {
+            t.Fatal("leaked " + leak + ": " + out)
+        }
+    }
+    if !strings.Contains(out, "/auth/reset/") {
+        t.Fatal("path lost: " + out)
+    }
+}
+
+func TestKeepsOrderIDs(t *testing.T) {
+    if out := logLine("order", "1234567890123"); !strings.Contains(out, "1234567890123") {
+        t.Fatal(out)
+    }
+}
+
+func TestGroupsAndWith(t *testing.T) {
+    var buf bytes.Buffer
+    l := slog.New(NewHandler(slog.NewJSONHandler(&buf, nil))).With("api_key", "k1")
+    l.Info("hi", slog.Group("user", "email", "a@b.co", "id", 7), "err", errors.New("bad token eyJa.eyJb.c"))
+    out := buf.String()
+    if strings.Contains(out, "k1") || strings.Contains(out, "a@b.co") || strings.Contains(out, "eyJa") {
+        t.Fatal(out)
     }
 }`,
 );
@@ -2409,48 +2565,164 @@ func TestMasksJWTByShape(t *testing.T) {
 const redactTs = V(
   "redact.ts",
   C`
-const SENSITIVE = /pass(word)?|token|secret|authorization|email|ssn/i;
-const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+const MASK = "[REDACTED]";
 
-export function redact(value: unknown, key = ""): unknown {
-  if (SENSITIVE.test(key)) return "[REDACTED]";
-  if (typeof value === "string") return value.replace(JWT, "[REDACTED]");
-  if (Array.isArray(value)) return value.map((v) => redact(v));
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v, k)]));
+// Keys are matched anywhere in the name, case-insensitively: "x-auth-token" and "userEmail" count.
+const KEYS = /pass(word|wd)?|secret|token|authorization|cookie|api[-_]?key|email|ssn/i;
+
+const SHAPES: [RegExp, string][] = [
+  [/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, MASK],
+  [/(\/(?:reset|verify|magic|invite|confirm)[\w-]*\/)[\w-]{16,}/gi, "$1" + MASK],
+  [/([?&](?:token|code|key|sig|signature)=)[^&\s#]+/gi, "$1" + MASK],
+  [/[\w.+-]+@[\w-]+\.[\w.-]+/g, MASK],
+];
+const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
+
+/** Masks secrets by shape: JWTs, reset links, token query params, emails, card numbers. */
+export function redactString(s: string): string {
+  for (const [re, to] of SHAPES) s = s.replace(re, to);
+  return s.replace(CARD, (m) => (luhn(m) ? MASK : m));
+}
+
+/** A masked deep copy. Pass extra keys to mask, e.g. redact(obj, /iban|dob/i). */
+export function redact<T>(value: T, extraKeys?: RegExp): T {
+  const seen = new WeakSet<object>();
+  const sensitive = (k: string) => KEYS.test(k) || (extraKeys ? extraKeys.test(k) : false);
+  const walk = (v: unknown, key: string): unknown => {
+    if (key && sensitive(key)) return MASK;
+    if (typeof v === "string") return redactString(v);
+    if (v instanceof Error) return { name: v.name, message: redactString(v.message) };
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    if (seen.has(v)) return "[Circular]";
+    seen.add(v);
+    if (Array.isArray(v)) return v.map((x) => walk(x, ""));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+  };
+  return walk(value, "") as T;
+}
+
+function luhn(s: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let i = s.length - 1; i >= 0; i--) {
+    if (s[i] === " " || s[i] === "-") continue;
+    let d = s.charCodeAt(i) - 48;
+    if (double && (d *= 2) > 9) d -= 9;
+    sum += d;
+    double = !double;
   }
-  return value;
+  return sum % 10 === 0;
 }`,
   C`
-logger.info(redact({ email: "alice@example.com", path: "/auth/reset/abc" }));`,
+logger.info(redact({ email: "alice@example.com", path: "/auth/reset/" + token }));
+// { email: "[REDACTED]", path: "/auth/reset/[REDACTED]" }`,
   C`
-test("masks a JWT by its shape", () => {
+test("masks by key, including nested and extra keys", () => {
+  const out = redact({ password: "hunter2", headers: { "X-Auth-Token": "abc" }, iban: "DE89", user: "alice" }, /iban/i);
+  expect(out).toEqual({ password: "[REDACTED]", headers: { "X-Auth-Token": "[REDACTED]" }, iban: "[REDACTED]", user: "alice" });
+});
+
+test("masks by shape", () => {
   expect(redact({ note: "eyJhbGciOi.eyJzdWIi.sig" })).toEqual({ note: "[REDACTED]" });
+  expect(redactString("/auth/reset/abcdefghijklmnop1234")).toBe("/auth/reset/[REDACTED]");
+  expect(redactString("card 4242 4242 4242 4242")).toBe("card [REDACTED]");
+  expect(redactString("order 1234567890123")).toBe("order 1234567890123");
+});
+
+test("survives cycles and errors", () => {
+  const a: Record<string, unknown> = { msg: "hi" };
+  a.self = a;
+  expect(redact(a)).toEqual({ msg: "hi", self: "[Circular]" });
+  expect(redact({ e: new Error("for a@b.co") })).toEqual({ e: { name: "Error", message: "for [REDACTED]" } });
 });`,
 );
 
 const redactPy = V(
   "redact.py",
   C`
-SENSITIVE = re.compile(r"pass(word)?|token|secret|authorization|email|ssn", re.I)
-JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
+MASK = "[REDACTED]"
+
+# Keys are matched anywhere in the name, case-insensitively: "X-Auth-Token" and "user_email" count.
+KEYS = re.compile(r"pass(word|wd)?|secret|token|authorization|cookie|api[-_]?key|email|ssn", re.I)
+
+SHAPES = [
+    (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"), MASK),
+    (re.compile(r"(/(?:reset|verify|magic|invite|confirm)[\w-]*/)[\w-]{16,}", re.I), r"\1" + MASK),
+    (re.compile(r"([?&](?:token|code|key|sig|signature)=)[^&\s#]+", re.I), r"\1" + MASK),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), MASK),
+]
+CARD = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 
 
-def redact(value, key=""):
-    if SENSITIVE.search(key):
-        return "[REDACTED]"
+def redact_string(s: str) -> str:
+    """Masks secrets by shape: JWTs, reset links, token query params, emails, card numbers."""
+    for pattern, to in SHAPES:
+        s = pattern.sub(to, s)
+    return CARD.sub(lambda m: MASK if _luhn(m.group()) else m.group(), s)
+
+
+def redact(value, extra_keys=None, _key="", _seen=None):
+    """A masked deep copy. extra_keys: a regex of more names to mask, e.g. re.compile("iban")."""
+    seen = _seen if _seen is not None else set()
+    if _key and (KEYS.search(_key) or (extra_keys and extra_keys.search(_key))):
+        return MASK
     if isinstance(value, str):
-        return JWT.sub("[REDACTED]", value)
-    if isinstance(value, dict):
-        return {k: redact(v, k) for k, v in value.items()}
-    if isinstance(value, list):
-        return [redact(v) for v in value]
-    return value`,
+        return redact_string(value)
+    if isinstance(value, BaseException):
+        return {"type": type(value).__name__, "message": redact_string(str(value))}
+    if isinstance(value, (dict, list, tuple)):
+        if id(value) in seen:
+            return "[Circular]"
+        seen.add(id(value))
+        if isinstance(value, dict):
+            return {k: redact(v, extra_keys, str(k), seen) for k, v in value.items()}
+        return [redact(v, extra_keys, "", seen) for v in value]
+    return value
+
+
+class RedactFilter(logging.Filter):
+    """Add to a handler: every message and dict argument is masked before it is written."""
+
+    def filter(self, record):
+        record.msg = redact_string(record.getMessage())
+        record.args = None
+        return True
+
+
+def _luhn(s: str) -> bool:
+    digits = [int(c) for c in s if c.isdigit()][::-1]
+    total = sum(d if i % 2 == 0 else (d * 2 - 9 if d * 2 > 9 else d * 2) for i, d in enumerate(digits))
+    return total % 10 == 0`,
   C`
-log.info(redact({"email": "alice@example.com", "path": "/auth/reset/abc"}))`,
+handler.addFilter(RedactFilter())           # masks every message by shape
+log.info("login %s", redact({"email": "alice@example.com", "path": "/auth/reset/" + token}))`,
   C`
-def test_masks_jwt_by_shape():
-    assert redact({"note": "eyJhbGciOi.eyJzdWIi.sig"}) == {"note": "[REDACTED]"}`,
+def test_masks_by_key():
+    out = redact({"password": "hunter2", "headers": {"X-Auth-Token": "abc"}, "iban": "DE89", "user": "alice"}, re.compile("iban"))
+    assert out == {"password": MASK, "headers": {"X-Auth-Token": MASK}, "iban": MASK, "user": "alice"}
+
+
+def test_masks_by_shape():
+    assert redact({"note": "eyJhbGciOi.eyJzdWIi.sig"}) == {"note": MASK}
+    assert redact_string("/auth/reset/abcdefghijklmnop1234") == "/auth/reset/" + MASK
+    assert redact_string("card 4242 4242 4242 4242") == "card " + MASK
+    assert redact_string("order 1234567890123") == "order 1234567890123"
+
+
+def test_cycles():
+    a = {"msg": "hi"}
+    a["self"] = a
+    assert redact(a) == {"msg": "hi", "self": "[Circular]"}
+
+
+def test_filter_masks_log_records():
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(RedactFilter())
+    log = logging.getLogger("redact-test")
+    log.addHandler(handler)
+    log.warning("reset for %s", "bob@example.com")
+    assert "bob@" not in stream.getvalue() and MASK in stream.getvalue()`,
 );
 
 // ---------------------------------------------------------------- 11. request id
@@ -2458,56 +2730,135 @@ def test_masks_jwt_by_shape():
 const ridTs = V(
   "request-id.ts",
   C`
+import type { IncomingMessage, ServerResponse } from "node:http";
+
 const store = new AsyncLocalStorage<string>();
 
-export function requestId(req, res, next) {
-  const incoming = req.get("x-request-id");
-  const id = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
-  res.set("x-request-id", id);
+// Letters, digits, dot, dash, underscore; 8 to 64 long. Anything else is replaced, so ids can't inject into logs.
+const VALID = /^[\w.-]{8,64}$/;
+
+/** Express / Connect / node:http middleware. */
+export function requestId(req: IncomingMessage, res: ServerResponse, next: () => void): void {
+  const incoming = req.headers["x-request-id"];
+  const id = typeof incoming === "string" && VALID.test(incoming) ? incoming : randomUUID();
+  res.setHeader("x-request-id", id);
   store.run(id, next);
 }
 
-export const currentRequestId = () => store.getStore();`,
+/** The id of the request being handled, from anywhere below the middleware (across awaits). */
+export const currentRequestId = (): string | undefined => store.getStore();
+
+/** Run work (a job, a queue message) under an id of your own. */
+export const withRequestId = <T>(id: string, fn: () => T): T => store.run(id, fn);`,
   C`
 app.use(requestId);
 
 log.info({ rid: currentRequestId() }, "charged card");`,
   C`
-test("rejects a hostile incoming id", async () => {
-  const res = await request(app).get("/").set("x-request-id", "<script>");
-  expect(res.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+function run(header?: string) {
+  const headers: Record<string, string> = {};
+  const req = { headers: header ? { "x-request-id": header } : {} } as any;
+  const res = { setHeader: (k: string, v: string) => (headers[k] = v) } as any;
+  let seen: string | undefined;
+  requestId(req, res, () => {
+    seen = currentRequestId();
+  });
+  return { sent: headers["x-request-id"], seen };
+}
+
+test("keeps a sane incoming id", () => {
+  expect(run("abc-12345678")).toEqual({ sent: "abc-12345678", seen: "abc-12345678" });
+});
+
+test("replaces a hostile incoming id", () => {
+  const { sent, seen } = run("<script>\\nfake log line");
+  expect(sent).toMatch(/^[0-9a-f-]{36}$/);
+  expect(seen).toBe(sent);
+});
+
+test("survives awaits", async () => {
+  const got = await withRequestId("job-00000001", async () => {
+    await new Promise((r) => setTimeout(r, 1));
+    return currentRequestId();
+  });
+  expect(got).toBe("job-00000001");
 });`,
 );
 
 const ridGo = V(
   "requestid.go",
   GO`
+const Header = "X-Request-ID"
+
 type ctxKey struct{}
 
-func RequestID(next http.Handler) http.Handler {
+// Letters, digits, dot, dash, underscore; 8 to 64 long. Anything else is replaced, so ids can't inject into logs.
+var validID = regexp.MustCompile("^[A-Za-z0-9._-]{8,64}$")
+
+// Middleware reuses a sane incoming X-Request-ID or makes one, sets it on the response, and puts it in the context.
+func Middleware(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        id := r.Header.Get("X-Request-ID")
+        id := r.Header.Get(Header)
         if !validID.MatchString(id) {
-            id = uuid.NewString()
+            id = newID()
         }
-        w.Header().Set("X-Request-ID", id)
-        next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
+        w.Header().Set(Header, id)
+        next.ServeHTTP(w, r.WithContext(With(r.Context(), id)))
     })
 }
 
+// With returns ctx carrying id: for jobs and queue messages that don't start with a request.
+func With(ctx context.Context, id string) context.Context {
+    return context.WithValue(ctx, ctxKey{}, id)
+}
+
+// FromContext returns the id, or "" outside a request.
 func FromContext(ctx context.Context) string {
     id, _ := ctx.Value(ctxKey{}).(string)
     return id
+}
+
+func newID() string {
+    b := make([]byte, 16)
+    _, _ = rand.Read(b)
+    return hex.EncodeToString(b)
 }`,
   GO`
-mux := requestid.RequestID(router)
+http.ListenAndServe(":8080", requestid.Middleware(router))
 
-slog.Info("charged card", "rid", requestid.FromContext(ctx))`,
+slog.InfoContext(ctx, "charged card", "rid", requestid.FromContext(ctx))`,
   GO`
-func TestHostileIDIsReplaced(t *testing.T) {
-    rec := serve(RequestID(ok), "X-Request-ID", "<script>")
-    if rec.Header().Get("X-Request-ID") == "<script>" {
-        t.Fatal("kept a hostile id")
+func serve(incoming string) (sent, seen string) {
+    h := Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        seen = FromContext(r.Context())
+    }))
+    req := httptest.NewRequest("GET", "/", nil)
+    if incoming != "" {
+        req.Header.Set(Header, incoming)
+    }
+    rec := httptest.NewRecorder()
+    h.ServeHTTP(rec, req)
+    return rec.Header().Get(Header), seen
+}
+
+func TestKeepsSaneID(t *testing.T) {
+    if sent, seen := serve("abc-12345678"); sent != "abc-12345678" || seen != sent {
+        t.Fatalf("sent=%q seen=%q", sent, seen)
+    }
+}
+
+func TestReplacesHostileID(t *testing.T) {
+    sent, seen := serve("<script>")
+    if sent == "<script>" || len(sent) != 32 || seen != sent {
+        t.Fatalf("sent=%q seen=%q", sent, seen)
+    }
+}
+
+func TestMakesOneWhenMissing(t *testing.T) {
+    a, _ := serve("")
+    b, _ := serve("")
+    if a == "" || a == b {
+        t.Fatalf("a=%q b=%q", a, b)
     }
 }`,
 );
@@ -2515,27 +2866,75 @@ func TestHostileIDIsReplaced(t *testing.T) {
 const ridPy = V(
   "request_id.py",
   C`
+HEADER = "X-Request-ID"
 request_id: ContextVar[str] = ContextVar("request_id", default="")
-VALID = re.compile(r"^[\w-]{8,64}$")
+
+# Letters, digits, dot, dash, underscore; 8 to 64 long. Anything else is replaced, so ids can't inject into logs.
+VALID = re.compile(r"[A-Za-z0-9._-]{8,64}")
 
 
-def assign_request_id():
-    incoming = request.headers.get("X-Request-ID", "")
-    request_id.set(incoming if VALID.match(incoming) else str(uuid.uuid4()))
+def pick_id(incoming) -> str:
+    return incoming if incoming and VALID.fullmatch(incoming) else uuid.uuid4().hex
 
 
-def add_request_id_header(resp):
-    resp.headers["X-Request-ID"] = request_id.get()
-    return resp`,
+class RequestIdMiddleware:
+    """WSGI middleware (Flask, Django, any WSGI app): app.wsgi_app = RequestIdMiddleware(app.wsgi_app)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        rid = pick_id(environ.get("HTTP_X_REQUEST_ID"))
+        request_id.set(rid)
+        environ["request_id"] = rid
+
+        def start(status, headers, exc_info=None):
+            headers = [(k, v) for k, v in headers if k.lower() != HEADER.lower()]
+            return start_response(status, headers + [(HEADER, rid)], exc_info)
+
+        return self.app(environ, start)
+
+
+class RequestIdFilter(logging.Filter):
+    """Add to a handler and every record gets record.rid."""
+
+    def filter(self, record):
+        record.rid = request_id.get()
+        return True`,
   C`
-app.before_request(assign_request_id)
-app.after_request(add_request_id_header)
+app.wsgi_app = RequestIdMiddleware(app.wsgi_app)
+handler.addFilter(RequestIdFilter())  # then use %(rid)s in your format
 
-log.info("charged card", extra={"rid": request_id.get()})`,
+log.info("charged card")  # ... rid=4f1c...`,
   C`
-def test_hostile_id_is_replaced(client):
-    resp = client.get("/", headers={"X-Request-ID": "<script>"})
-    assert resp.headers["X-Request-ID"] != "<script>"`,
+def call(incoming=None):
+    seen = {}
+
+    def app(environ, start_response):
+        seen["rid"] = request_id.get()
+        start_response("200 OK", [])
+        return [b"ok"]
+
+    sent = {}
+    env = {"HTTP_X_REQUEST_ID": incoming} if incoming else {}
+    RequestIdMiddleware(app)(env, lambda status, headers, exc=None: sent.update(headers))
+    return sent[HEADER], seen["rid"]
+
+
+def test_keeps_sane_id():
+    assert call("abc-12345678") == ("abc-12345678", "abc-12345678")
+
+
+def test_replaces_hostile_id():
+    sent, seen = call("<script>")
+    assert sent != "<script>" and len(sent) == 32 and seen == sent
+
+
+def test_filter_adds_rid():
+    request_id.set("job-00000001")
+    record = logging.LogRecord("t", logging.INFO, "", 0, "hi", None, None)
+    RequestIdFilter().filter(record)
+    assert record.rid == "job-00000001"`,
 );
 
 // ---------------------------------------------------------------- 12. structured logger
@@ -2543,23 +2942,45 @@ def test_hostile_id_is_replaced(client):
 const logGo = V(
   "logger.go",
   GO`
-func New(env string, level string) *slog.Logger {
+// New logs JSON to stdout when env is "production", readable text otherwise.
+// level is debug, info, warn or error; anything else means info.
+func New(env, level string) *slog.Logger {
+    return NewTo(os.Stdout, env, level)
+}
+
+// NewTo is New with a writer of your choice (a file, a buffer in tests).
+func NewTo(w io.Writer, env, level string) *slog.Logger {
     var lv slog.Level
-    _ = lv.UnmarshalText([]byte(level))
-    opts := &slog.HandlerOptions{Level: lv}
-    if env == "production" {
-        return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+    if lv.UnmarshalText([]byte(level)) != nil {
+        lv = slog.LevelInfo
     }
-    return slog.New(slog.NewTextHandler(os.Stdout, opts))
+    opts := &slog.HandlerOptions{Level: lv, AddSource: lv == slog.LevelDebug}
+    if env == "production" {
+        return slog.New(slog.NewJSONHandler(w, opts))
+    }
+    return slog.New(slog.NewTextHandler(w, opts))
 }`,
   GO`
 log := logger.New(os.Getenv("APP_ENV"), os.Getenv("LOG_LEVEL"))
+slog.SetDefault(log)
 log.Info("server started", "port", 8080)`,
   GO`
-func TestProductionIsJSON(t *testing.T) {
-    out := capture(func() { New("production", "info").Info("hi") })
-    if !json.Valid([]byte(out)) {
-        t.Fatal("not json")
+func TestProductionIsOneJSONObjectPerLine(t *testing.T) {
+    var buf bytes.Buffer
+    NewTo(&buf, "production", "info").Info("hi", "port", 8080)
+    var line map[string]any
+    if err := json.Unmarshal(buf.Bytes(), &line); err != nil || line["msg"] != "hi" || line["port"] != 8080.0 {
+        t.Fatalf("%v %q", err, buf.String())
+    }
+}
+
+func TestLevelFiltersAndBadLevelMeansInfo(t *testing.T) {
+    var buf bytes.Buffer
+    l := NewTo(&buf, "development", "loud")
+    l.Debug("hidden")
+    l.Info("shown")
+    if strings.Contains(buf.String(), "hidden") || !strings.Contains(buf.String(), "shown") {
+        t.Fatal(buf.String())
     }
 }`,
 );
@@ -2567,47 +2988,131 @@ func TestProductionIsJSON(t *testing.T) {
 const logTs = V(
   "logger.ts",
   C`
-import pino from "pino";
+export type Level = "debug" | "info" | "warn" | "error";
+type Fields = Record<string, unknown>;
 
-export function createLogger(env = process.env.APP_ENV, level = process.env.LOG_LEVEL) {
-  return pino({
-    level: level ?? "info",
-    ...(env === "production" ? {} : { transport: { target: "pino-pretty" } }),
-  });
-}`,
+export interface Logger {
+  debug(msg: string, fields?: Fields): void;
+  info(msg: string, fields?: Fields): void;
+  warn(msg: string, fields?: Fields): void;
+  error(msg: string, fields?: Fields): void;
+  /** A logger that adds these fields to every line. */
+  child(fields: Fields): Logger;
+}
+
+export interface LoggerOptions {
+  env?: string;
+  level?: string;
+  out?: { write(line: string): unknown };
+}
+
+const RANK: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
+
+/** JSON lines in production, readable text otherwise. No dependencies. */
+export function createLogger({ env = process.env.APP_ENV, level = process.env.LOG_LEVEL, out = process.stdout }: LoggerOptions = {}, base: Fields = {}): Logger {
+  const min = RANK[(level ?? "").toLowerCase() as Level] ?? RANK.info; // unknown level: info
+  const json = env === "production";
+  const write = (lv: Level, msg: string, fields: Fields = {}) => {
+    if (RANK[lv] < min) return;
+    const all: Fields = { ...base, ...fields };
+    for (const k in all) if (all[k] instanceof Error) all[k] = errorFields(all[k] as Error);
+    if (json) {
+      out.write(JSON.stringify({ time: new Date().toISOString(), level: lv, msg, ...all }) + "\n");
+    } else {
+      const kv = Object.entries(all).map(([k, v]) => k + "=" + (typeof v === "string" ? v : JSON.stringify(v)));
+      out.write([new Date().toTimeString().slice(0, 8), lv.toUpperCase().padEnd(5), msg, ...kv].join(" ") + "\n");
+    }
+  };
+  return {
+    debug: (m, f) => write("debug", m, f),
+    info: (m, f) => write("info", m, f),
+    warn: (m, f) => write("warn", m, f),
+    error: (m, f) => write("error", m, f),
+    child: (f) => createLogger({ env, level, out }, { ...base, ...f }),
+  };
+}
+
+const errorFields = (e: Error) => ({ name: e.name, message: e.message, stack: e.stack?.split("\n").slice(0, 6).join("\n") });`,
   C`
 const log = createLogger();
-log.info({ port: 8080 }, "server started");`,
+log.info("server started", { port: 8080 });
+
+const reqLog = log.child({ rid: currentRequestId() });
+reqLog.error("charge failed", { err });`,
   C`
+function capture(env: string, level = "info") {
+  const lines: string[] = [];
+  return { lines, log: createLogger({ env, level, out: { write: (l: string) => lines.push(l) } }) };
+}
+
 test("production logs are one JSON object per line", () => {
-  const out = capture(() => createLogger("production").info("hi"));
-  expect(() => JSON.parse(out)).not.toThrow();
+  const { lines, log } = capture("production");
+  log.child({ rid: "r1" }).info("hi", { port: 8080, err: new Error("boom") });
+  const line = JSON.parse(lines[0]);
+  expect(line.msg).toBe("hi");
+  expect(line.rid).toBe("r1");
+  expect(line.err.message).toBe("boom");
+  expect(lines[0].endsWith("\n")).toBe(true);
+});
+
+test("level filters, and an unknown level means info", () => {
+  const { lines, log } = capture("development", "loud");
+  log.debug("hidden");
+  log.info("shown", { port: 8080 });
+  expect(lines.length).toBe(1);
+  expect(lines[0]).toContain("INFO  shown port=8080");
 });`,
 );
 
 const logPy = V(
   "logging_setup.py",
   C`
+_STANDARD = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
+
+
 class JsonFormatter(logging.Formatter):
+    """One JSON object per line, with anything passed in extra={...} as fields."""
+
     def format(self, record):
-        return json.dumps({"level": record.levelname, "msg": record.getMessage(), "logger": record.name})
+        line = {
+            "time": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
+            "level": record.levelname.lower(),
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        line.update({k: v for k, v in vars(record).items() if k not in _STANDARD})
+        if record.exc_info:
+            line["exc"] = self.formatException(record.exc_info)
+        return json.dumps(line, default=str)
 
 
-def setup_logging(env: str = "development", level: str = "INFO") -> None:
-    handler = logging.StreamHandler()
+def setup_logging(env: str = "development", level: str = "INFO", stream=None) -> None:
+    """JSON in production, readable text otherwise. An unknown level means INFO."""
+    lv = logging.getLevelName(str(level).upper())
+    handler = logging.StreamHandler(stream)
     if env == "production":
-        handler.setFormatter(JsonFormatter())  # one JSON object per line
+        handler.setFormatter(JsonFormatter())
     else:
-        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
-    logging.basicConfig(level=level, handlers=[handler])`,
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(name)s: %(message)s", "%H:%M:%S"))
+    logging.basicConfig(level=lv if isinstance(lv, int) else logging.INFO, handlers=[handler], force=True)`,
   C`
 setup_logging(os.environ.get("APP_ENV", "development"), os.environ.get("LOG_LEVEL", "INFO"))
-logging.getLogger(__name__).info("server started")`,
+logging.getLogger(__name__).info("server started", extra={"port": 8080})`,
   C`
-def test_production_is_json(capsys):
-    setup_logging("production")
-    logging.getLogger("t").info("hi")
-    json.loads(capsys.readouterr().err)`,
+def test_production_is_one_json_object_per_line():
+    out = io.StringIO()
+    setup_logging("production", stream=out)
+    logging.getLogger("t").info("hi", extra={"port": 8080})
+    line = json.loads(out.getvalue())
+    assert line["msg"] == "hi" and line["port"] == 8080 and line["level"] == "info"
+
+
+def test_unknown_level_means_info():
+    out = io.StringIO()
+    setup_logging("development", "loud", stream=out)
+    logging.getLogger("t").debug("hidden")
+    logging.getLogger("t").info("shown")
+    assert "hidden" not in out.getvalue() and "shown" in out.getvalue()`,
 );
 
 // ---------------------------------------------------------------- the catalogue
@@ -3225,14 +3730,16 @@ export const SEED = [
     category: "Observability",
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: redactGo, TypeScript: redactTs, Python: redactPy },
-    deps: "standard library (slog)",
-    updated: "2026-11-16",
+    deps: "none: log/slog (Go) · no packages (TS, Python)",
+    updated: "2026-12-04",
     note: "Mask secrets before they reach your logs, by name and by shape.",
     about:
       "Masks sensitive values before they are written: by key name (token, password, email) and by shape (JWTs, card numbers, reset links).",
     notes: [
-      "Works with any slog handler: it wraps, it does not replace.",
-      "Groups and nested attributes are walked and masked too.",
+      "By name: password, secret, token, authorization, cookie, api key, email, ssn, matched anywhere in the key. Add your own (iban, dob).",
+      "By shape, wherever they appear: JWTs, reset/verify links, ?token= params, emails, and card numbers that pass a Luhn check (order ids don't).",
+      "Go wraps any slog.Handler, so groups, With() and errors are masked too. TS and Python return a masked copy and survive cycles.",
+      "Python also ships RedactFilter, so one line on your handler masks every message.",
     ],
     options: [],
   },
@@ -3243,14 +3750,16 @@ export const SEED = [
     category: "Observability",
     languages: ["TypeScript", "Go", "Python"],
     variants: { TypeScript: ridTs, Go: ridGo, Python: ridPy },
-    deps: "none",
-    updated: "2026-10-30",
+    deps: "none: standard library only",
+    updated: "2026-12-04",
     note: "One ID per request, passed along and printed in every log line.",
     about:
       "Middleware that reuses a sane incoming X-Request-ID or makes a new one, puts it on the response, and keeps it in the request context so your logger can read it anywhere.",
     notes: [
-      "Incoming IDs are validated, so logs cannot be injected through them.",
-      "The ID stays available across awaits, goroutines and async calls.",
+      "Incoming IDs must be 8–64 safe characters; anything else is replaced, so logs can't be forged through the header.",
+      "The ID follows the request across awaits (AsyncLocalStorage), contexts (Go) and contextvars (Python).",
+      "Works with plain node:http, Express and Connect; net/http; any WSGI app (Flask, Django).",
+      "withRequestId / With let jobs and queue consumers carry an id too.",
     ],
     options: [],
   },
@@ -3261,14 +3770,15 @@ export const SEED = [
     category: "Observability",
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: logGo, TypeScript: logTs, Python: logPy },
-    deps: "standard library (slog, logging) · pino (TS)",
-    updated: "2026-10-18",
+    deps: "none: log/slog (Go) · logging (Python) · no packages (TS)",
+    updated: "2026-12-04",
     note: "JSON in production, readable text locally, one switch between them.",
     about:
       "Sets up logging once: JSON with a fixed set of fields in production, readable text on your machine, and the level from an environment variable.",
     notes: [
       "An unknown level falls back to info rather than failing to start.",
-      "Go and Python use the standard library; the TypeScript version uses pino.",
+      "Extra fields ride along: slog attrs, extra={...} in Python, child() and a fields object in TypeScript. Errors become {name, message, stack}.",
+      "No dependencies anywhere, so it starts in a Lambda, a container or a laptop the same way.",
     ],
     options: [],
   },

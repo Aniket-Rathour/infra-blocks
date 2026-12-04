@@ -91,20 +91,21 @@ Run a POST once, however many times the client retries it.
 Mask secrets before they reach your logs, by name and by shape.
 
 - Category: Observability · tags: logging, privacy
-- Languages: Go, TypeScript (`redact`), Python (`redact`)
-- Needs: standard library (slog)
+- Languages: Go (`WithKeys`, `NewHandler`, `String`, `Handler`, `Option`), TypeScript (`redactString`, `redact`), Python (`redact_string`, `redact`, `RedactFilter`)
+- Needs: none: log/slog (Go) · no packages (TS, Python)
 
 ## request-id — Request ID
 
 One ID per request, passed along and printed in every log line.
 
 - Category: Observability · tags: http, logging
-- Languages: TypeScript (`requestId`, `currentRequestId`), Go (`RequestID`, `FromContext`), Python (`assign_request_id`, `add_request_id_header`)
+- Languages: TypeScript (`requestId`, `currentRequestId`, `withRequestId`), Go (`Middleware`, `With`, `FromContext`, `Header`), Python (`pick_id`, `RequestIdMiddleware`, `RequestIdFilter`)
+- Needs: none: standard library only
 
 ## structured-logger — Structured logger
 
 JSON in production, readable text locally, one switch between them.
 
 - Category: Observability · tags: logging
-- Languages: Go (`New`), TypeScript (`createLogger`), Python (`JsonFormatter`, `setup_logging`)
-- Needs: standard library (slog, logging) · pino (TS)
+- Languages: Go (`New`, `NewTo`), TypeScript (`Level`, `Logger`, `LoggerOptions`, `createLogger`), Python (`JsonFormatter`, `setup_logging`)
+- Needs: none: log/slog (Go) · logging (Python) · no packages (TS)

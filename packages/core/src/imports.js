@@ -81,7 +81,7 @@ function goImports(code) {
   return code.replace(m[0], m[0] + "\n" + imp.replace(/\n$/, ""));
 }
 
-const PY = ["pytest", "time", "random", "os", "re", "json", "hmac", "hashlib", "base64", "secrets", "logging", "functools", "threading", "uuid", "ipaddress", "contextvars", "sys", "math", "dataclasses", "typing", "collections", "itertools"];
+const PY = ["pytest", "time", "random", "os", "re", "json", "hmac", "hashlib", "base64", "secrets", "logging", "functools", "threading", "uuid", "ipaddress", "contextvars", "sys", "math", "dataclasses", "typing", "collections", "itertools", "io"];
 const PY_FROM = {
   wraps: "functools",
   dataclass: "dataclasses",
