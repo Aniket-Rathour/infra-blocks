@@ -558,3 +558,35 @@ html[data-theme="dark"] .hero-grain {
   text-transform: uppercase;
   color: var(--muted);
 }
+
+/* the command is the call to action; the peek shows what you write after */
+.hero-foot .cmd,
+.hero-static .cmd {
+  width: max-content;
+  max-width: min(460px, 100%);
+  margin: 0 0 14px;
+}
+.hero-foot .cmd code,
+.hero-static .cmd code {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+.hero-peek {
+  max-width: 520px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #16161a;
+  color: #e9e7e2;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.hero-peek .c { color: #8b8a86; }
+.hero-peek .k { color: #f0a46b; }
+.hero-peek .s { color: #9ed19a; }
+.hero-foot .cmd {
+  max-width: none;
+}

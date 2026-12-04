@@ -4,6 +4,7 @@ import { pinProgress, scrollToId } from "../lib/scroll.js";
 import { statusAt } from "../three/timeline.js";
 import { goBrowse } from "../lib/route.jsx";
 import Boundary from "../lib/Boundary.jsx";
+import { Command } from "../components/Page.jsx";
 import "./Hero.css";
 
 const HeroScene = lazy(() => import("../three/HeroScene.jsx"));
@@ -28,8 +29,23 @@ function Headline() {
   );
 }
 
-// On a phone the hero is just type: no table, no hand, no scroll choreography.
-const PHONE = "(max-width: 760px)";
+// On a phone, or for people who asked for less motion, the hero is just type:
+// no table, no hand, no scroll choreography.
+const PHONE = "(max-width: 760px), (prefers-reduced-motion: reduce)";
+
+const HERO_CMD = "npx infra-blocks add retry-backoff";
+
+// What the command leaves in your repo: plain code you call like any function.
+function Peek() {
+  return (
+    <pre className="hero-peek mono" aria-label="What you write after adding a block">
+      <span className="c">{"// blocks/retry-backoff: yours now, no runtime dependency"}</span>
+      {"\n"}
+      <span className="k">import</span> {"{ retry }"} <span className="k">from</span> <span className="s">"./blocks"</span>;{"\n\n"}
+      <span className="k">const</span> user = <span className="k">await</span> retry(() =&gt; api.getUser(id), {"{ attempts: 5 }"});
+    </pre>
+  );
+}
 
 function StaticHero() {
   return (
@@ -39,12 +55,14 @@ function StaticHero() {
       </p>
       <Headline />
       <p className="hero-para">
-        Tested, typed code for the parts of every backend you keep rewriting. Pick a block, drop it in, ship. No install
-        step, no lock-in.
+        Tested, typed code for the parts of every backend you keep rewriting. One command copies a block into your
+        repo as plain source: yours to read, edit and ship. No runtime dependency, no lock-in.
       </p>
+      <Command text={HERO_CMD} />
+      <Peek />
       <div className="hero-cta">
         <button className="btn btn-ink" onClick={() => goBrowse()}>
-          Browse blocks <span aria-hidden="true">↗</span>
+          Browse all blocks <span aria-hidden="true">↗</span>
         </button>
         <button className="btn btn-line" onClick={() => scrollToId("how")}>
           How it works
@@ -52,7 +70,7 @@ function StaticHero() {
       </div>
       <p className="hero-static-foot mono" aria-hidden="true">
         <span>( pick · drop · ship )</span>
-        <span>no install step</span>
+        <span>plain source, no runtime dep</span>
       </p>
     </section>
   );
@@ -80,7 +98,7 @@ function StageHero() {
     if (key !== last.current) {
       last.current = key;
       if (statusText.current) statusText.current.textContent = s.text;
-      if (statusCount.current) statusCount.current.textContent = s.placed + " of 5 placed";
+      if (statusCount.current) statusCount.current.textContent = s.placed + " of 5 dropped into your repo";
     }
   });
 
@@ -104,11 +122,12 @@ function StageHero() {
         <div className="hero-foot">
           <p className="hero-para">
             Tested, typed code for the parts of every backend you keep
-            rewriting. Pick a block, drop it in, ship. No install step, no lock-in.
+            rewriting. One command copies it into your repo as plain source. No runtime dependency, no lock-in.
           </p>
+          <Command text={HERO_CMD} />
           <div className="hero-cta">
             <button className="btn btn-ink" onClick={() => goBrowse()}>
-              Browse blocks <span aria-hidden="true">↗</span>
+              Browse all blocks <span aria-hidden="true">↗</span>
             </button>
             <button className="btn btn-line" onClick={() => scrollToId("how")}>
               How it works
@@ -130,7 +149,7 @@ function StageHero() {
           <span className="hs-note mono">
             one command
             <br />
-            no install step
+            plain source
           </span>
         </div>
 
@@ -142,9 +161,9 @@ function StageHero() {
 
         <div className="hero-grain" aria-hidden="true" />
 
-        <p className="hero-status mono" aria-live="polite">
+        <p className="hero-status mono" aria-hidden="true">
           <b ref={statusText}>1 block on the table</b>
-          <i ref={statusCount}>4 of 5 placed</i>
+          <i ref={statusCount}>4 of 5 dropped into your repo</i>
         </p>
 
         <div className="dock mac" role="group" aria-label="Block types">
