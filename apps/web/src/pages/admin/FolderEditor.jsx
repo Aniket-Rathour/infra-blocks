@@ -159,7 +159,7 @@ export default function FolderEditor({ files, main, tab, onChange }) {
               <button className="btn btn-line" onClick={remove}>Delete</button>
             </div>
             {dup && <p className="fe-warn">This path clashes with another file. Pick a different one.</p>}
-            <CodeEditor key={cur.path.length + baseName(cur.path)} value={cur.code} onChange={(t) => onChange(files.map((f) => (f.path === cur.path ? { ...f, code: t } : f)))} tab={tab} rows={18} label={"Contents of " + cur.path} placeholder="Empty file" />
+            <CodeEditor key={cur.path.length + baseName(cur.path)} value={cur.code} onChange={(t) => onChange(files.map((f) => (f.path === cur.path ? { ...f, code: t } : f)))} tab={tab} rows={26} label={"Contents of " + cur.path} placeholder="Empty file" />
           </>
         ) : (
           <div className="fe-drop">

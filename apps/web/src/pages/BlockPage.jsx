@@ -12,7 +12,7 @@ import { copyText, downloadBlob, downloadText, useFlash } from "../lib/dom.js";
 import { zipFiles } from "../lib/zip.js";
 import { choiceOf, stat, hunksFor } from "../lib/patch.js";
 import { actions, useAllBlocks } from "../lib/store.js";
-import { goBlock, goBrowse, Link } from "../lib/route.jsx";
+import { goBlock as goBlockTo, goBrowse as goBrowseTo, Link } from "../lib/route.jsx";
 import NotFound from "./NotFound.jsx";
 import "./pages.css";
 
@@ -41,14 +41,20 @@ function command(b, lang, values) {
 
 // One block, in full: source, usage, tests and notes, with everything you
 // need to take it.
-export default function BlockPage({ id, query = {} }) {
-  const blocks = useAllBlocks().filter((x) => x.published !== false);
-  const b = blocks.find((x) => x.id === id);
+export default function BlockPage({ id, query = {}, draft }) {
+  // `draft` is a block being edited in the admin: the page renders exactly as a
+  // visitor would see it, but quietly (no analytics, no address changes, no links out)
+  const preview = !!draft;
+  const published = useAllBlocks().filter((x) => x.published !== false);
+  const blocks = draft ? (published.some((x) => x.id === draft.id) ? published.map((x) => (x.id === draft.id ? draft : x)) : [...published, draft]) : published;
+  const b = draft || blocks.find((x) => x.id === id);
+  const goBlock = preview ? () => {} : goBlockTo;
+  const goBrowse = preview ? () => {} : goBrowseTo;
   const [copyLabel, flashCopy] = useFlash("Copy source", "Copied ✓");
   const [shareLabel, flashShare] = useFlash("Share", "Link copied");
 
   const first = b?.languages[0];
-  const remembered = localStorage.getItem("ib:lang");
+  const remembered = preview ? null : localStorage.getItem("ib:lang");
   const [lang, setLang] = useState(() =>
     b?.languages.includes(query.lang) ? query.lang : b?.languages.includes(remembered) ? remembered : first,
   );
@@ -67,16 +73,17 @@ export default function BlockPage({ id, query = {} }) {
   const curLang = b?.languages.includes(lang) ? lang : first;
   // analytics: one view per block visit; copies and downloads below inherit the context
   useEffect(() => {
-    if (b) track("view", { id: b.id, lang: curLang });
+    if (b && !preview) track("view", { id: b.id, lang: curLang });
   }, [b?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (preview) return;
     setContext(b?.id || null, curLang);
     return () => setContext(null, null);
   }, [b?.id, curLang]);
 
   // keep the address bar shareable without a history entry per click
   useEffect(() => {
-    if (!b) return;
+    if (!b || preview) return;
     const p = new URLSearchParams();
     if (curLang !== first) p.set("lang", curLang);
     const o = b.options.filter((x) => choiceOf(x, values) !== x.default).map((x) => x.id + ":" + choiceOf(x, values));
@@ -124,7 +131,7 @@ export default function BlockPage({ id, query = {} }) {
   const onChange = (optId, choice, newLang) => {
     if (newLang) {
       setLang(newLang);
-      localStorage.setItem("ib:lang", newLang);
+      if (!preview) localStorage.setItem("ib:lang", newLang);
     } else {
       setValues((cur) => ({ ...cur, [optId]: choice }));
       // options rebuild the main file, so an edit to it cannot ride along
@@ -145,8 +152,9 @@ export default function BlockPage({ id, query = {} }) {
   const related = blocks.filter((x) => x.category === b.category && x.id !== b.id).slice(0, 3);
   const more = related.length < 3 ? blocks.filter((x) => x.category !== b.category).slice(0, 3 - related.length) : [];
 
+  const Wrap = preview ? PreviewFrame : Page;
   return (
-    <Page className="block-page">
+    <Wrap className="block-page">
       <nav className="crumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link> / <Link to="/browse">Blocks</Link> /{" "}
         <Link to="/browse" query={{ cat: b.category }}>
@@ -173,7 +181,7 @@ export default function BlockPage({ id, query = {} }) {
             onClick={async () => {
               if (await copyText(mainCode)) {
                 flashCopy();
-                actions.countCopy();
+                if (!preview) actions.countCopy();
                 toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
               }
             }}
@@ -375,7 +383,7 @@ export default function BlockPage({ id, query = {} }) {
         </div>
       </section>
 
-      {createPortal(
+      {!preview && createPortal(
         <div className={"bp-dock mac" + (stuck ? " on" : "")} aria-hidden={!stuck}>
           <b>{b.title}</b>
           <div className="bp-dock-langs" role="group" aria-label="Language">
@@ -392,7 +400,7 @@ export default function BlockPage({ id, query = {} }) {
             onClick={async () => {
               if (await copyText(mainCode)) {
                 flashDock();
-                actions.countCopy();
+                if (!preview) actions.countCopy();
                 toast("Source copied", { sub: v.filename + (changed ? " · customized" : "") });
               }
             }}
@@ -403,6 +411,7 @@ export default function BlockPage({ id, query = {} }) {
         document.body,
       )}
 
+      {!preview && (
       <nav className="pager" aria-label="Other blocks">
         <button onClick={() => goBlock(prev.id)}>
           <small className="mono">← Previous</small>
@@ -413,6 +422,22 @@ export default function BlockPage({ id, query = {} }) {
           {next.title}
         </button>
       </nav>
-    </Page>
+      )}
+    </Wrap>
+  );
+}
+
+// The page without the site around it, for the admin's preview. Links inside it
+// do not leave the editor.
+function PreviewFrame({ children, className = "" }) {
+  return (
+    <div
+      className={"page bp-preview " + className}
+      onClickCapture={(e) => {
+        if (e.target.closest("a[href]")) e.preventDefault();
+      }}
+    >
+      <div className="page-inner">{children}</div>
+    </div>
   );
 }

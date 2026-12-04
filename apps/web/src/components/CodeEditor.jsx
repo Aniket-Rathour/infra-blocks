@@ -1,14 +1,33 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { lineTokens } from "../lib/highlight.jsx";
 import "./CodeEditor.css";
 
 // A small code editor: a textarea laid over a coloured copy of the same text.
 // Tab indents, Enter keeps the indentation, and lines can be marked.
-export default function CodeEditor({ value, onChange, tab = "  ", rows = 14, label, placeholder, marks, readOnly }) {
+export default function CodeEditor({ value, onChange, tab = "  ", rows = 24, label, placeholder, marks, readOnly }) {
+  const [big, setBig] = useState(false);
+  const [spaceH, setSpaceH] = useState(0);
+  const root = useRef(null);
   const ta = useRef(null);
   const pre = useRef(null);
   const gut = useRef(null);
   const lines = value.split("\n");
+
+  // Esc leaves the big view; the page behind does not scroll while it is open
+  useEffect(() => {
+    if (!big) return;
+    const key = (e) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", key);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const id = requestAnimationFrame(() => ta.current?.focus());
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener("keydown", key);
+      document.body.style.overflow = prev;
+    };
+  }, [big]);
 
   const sync = () => {
     const t = ta.current;
@@ -54,9 +73,22 @@ export default function CodeEditor({ value, onChange, tab = "  ", rows = 14, lab
     }
   };
 
-  return (
-    <div className={"ce" + (readOnly ? " ro" : "")}>
-      {label && <span className="ce-label mono">{label}</span>}
+  const editor = (
+    <div ref={root} className={"ce" + (readOnly ? " ro" : "") + (big ? " is-big" : "")}>
+      <div className="ce-head">
+        {label && <span className="ce-label mono">{label}</span>}
+        <button
+          type="button"
+          className="ce-expand mono"
+          onClick={() => {
+            if (!big && root.current) setSpaceH(root.current.offsetHeight);
+            setBig((b) => !b);
+          }}
+          aria-pressed={big}
+        >
+          {big ? "Close ✕  (Esc)" : "Expand ⤢"}
+        </button>
+      </div>
       <div className="ce-box" style={{ "--rows": rows }}>
         <div className="ce-gut mono" ref={gut} aria-hidden="true">
           {lines.map((_, i) => (
@@ -96,5 +128,15 @@ export default function CodeEditor({ value, onChange, tab = "  ", rows = 14, lab
         </div>
       </div>
     </div>
+  );
+
+  // the big view lives on the body, so no ancestor can squash or move it
+  return big ? (
+    <>
+      <div style={{ height: spaceH }} aria-hidden="true" />
+      {createPortal(editor, document.body)}
+    </>
+  ) : (
+    editor
   );
 }

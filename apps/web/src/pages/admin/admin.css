@@ -2355,3 +2355,273 @@ button.an-tr:hover { background: rgb(var(--glass-rgb) / 0.6); }
 .is-workshop .ad-topbar {
   top: 12px;
 }
+
+/* ---------- suggestions for category and tags ---------- */
+
+.ed-combo {
+  position: relative;
+}
+
+.ed-combo input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+.ed-combo-btn {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  transform: translateY(-50%);
+}
+
+.ed-combo-btn:hover {
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+
+.ed-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  box-shadow:
+    0 0 0 0.5px rgb(var(--ink-rgb) / 0.16),
+    0 24px 50px rgb(var(--ink-rgb) / 0.18);
+}
+
+.ed-pop button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 0.9rem;
+  text-align: left;
+  color: var(--ink);
+}
+
+.ed-pop button:hover,
+.ed-pop button.on {
+  background: rgb(var(--ink-rgb) / 0.07);
+}
+
+.ed-pop button small {
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+.ed-tags {
+  position: relative;
+}
+
+.ed-tagbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  cursor: text;
+}
+
+.ed-tagbox:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgb(var(--ink-rgb) / 0.1);
+}
+
+.ed-tagbox input {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 2px;
+  border: 0;
+  outline: none;
+  background: transparent;
+}
+
+.ed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+  font-size: 0.7rem;
+  color: var(--ink);
+}
+
+.ed-chip button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+.ed-chip button:hover {
+  color: var(--ink);
+}
+
+.ed-chip small {
+  font-size: 0.9em;
+  opacity: 0.5;
+}
+
+.ed-chip.add {
+  background: transparent;
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.25);
+}
+
+.ed-chip.add:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ed-sugg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ed-sugg > span {
+  margin-right: 4px;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/* ---------- what a toggle and a choice are ---------- */
+
+.ed-explain {
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(var(--ink-rgb) / 0.04);
+  font-size: 0.82rem;
+}
+
+.ed-explain summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.ed-ex {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.ed-ex p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.ed-ex-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.16);
+  font-size: 0.78rem;
+}
+
+.ed-ex-demo .sw {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ink);
+}
+
+.ed-ex-demo .sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.ed-ex-demo .seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgb(var(--ink-rgb) / 0.07);
+}
+
+.ed-ex-demo .seg u {
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 0.72rem;
+  color: var(--text-2);
+}
+
+.ed-ex-demo .seg u.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ---------- the preview: the real block page, full width ---------- */
+
+.ed-wrap.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ed-wrap.wide .ed-checks {
+  display: none;
+}
+
+.ed-wrap.wide .ed-main {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.ed-visitor {
+  margin: 0 calc(-1 * var(--pad, 0px));
+  border-radius: 24px;
+  background: var(--bg);
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.16);
+  overflow: clip;
+}
+
+.ed-visitor .bp-preview {
+  min-height: 0;
+  padding-top: 28px;
+  padding-bottom: 28px;
+}

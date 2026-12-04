@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlockCard from "../../components/BlockCard.jsx";
+import BlockPage from "../BlockPage.jsx";
 import CodeEditor from "../../components/CodeEditor.jsx";
 import FileExplorer from "../../components/FileExplorer.jsx";
 import FolderEditor from "./FolderEditor.jsx";
@@ -47,8 +48,164 @@ function Field({ label, hint, children, wide }) {
 
 // ---------------------------------------------------------------- details
 
+// An id the author can type freely: it commits as soon as it is valid, may be
+// emptied while retyping, and snaps back to the last good value on blur.
+function IdInput({ value, onCommit, taken, className, ...rest }) {
+  const [text, setText] = useState(value);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (document.activeElement !== ref.current) setText(value);
+  }, [value]);
+  return (
+    <input
+      {...rest}
+      ref={ref}
+      className={className}
+      value={text}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        const v = slug(raw);
+        if (v && v !== value && !(taken && taken(v))) onCommit(v);
+      }}
+      onBlur={() => setText(value)}
+    />
+  );
+}
+
+// A text box that suggests what the site already uses (categories, tags).
+function Combo({ value, onChange, options, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const q = value.trim().toLowerCase();
+  const list = options.filter((o) => !typed || !q || o.name.toLowerCase().includes(q));
+  return (
+    <div className="ed-combo">
+      <input
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={open}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setTyped(true);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setTyped(false);
+          setOpen(true);
+        }}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+          if (e.key === "Enter" && open && typed && list[0]) {
+            e.preventDefault();
+            onChange(list[0].name);
+            setOpen(false);
+          }
+        }}
+      />
+      <button type="button" className="ed-combo-btn" tabIndex={-1} aria-label="Show categories" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen((o) => !o)}>
+        ▾
+      </button>
+      {open && list.length > 0 && (
+        <ul className="ed-pop" role="listbox">
+          {list.map((o) => (
+            <li key={o.name}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={o.name === value}
+                className={o.name === value ? "on" : ""}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onChange(o.name);
+                  setOpen(false);
+                }}
+              >
+                {o.name}
+                <small className="mono">{o.count} {o.count === 1 ? "block" : "blocks"}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Tags as chips. Type and press Enter or comma, or pick from the tags already on the site.
+function TagInput({ tags, onChange, options }) {
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const clean = (t) => t.trim().toLowerCase().replace(/\s+/g, "-");
+  const add = (t) => {
+    const v = clean(t);
+    if (v && !tags.includes(v)) onChange([...tags, v]);
+    setText("");
+  };
+  const q = clean(text);
+  const list = options.filter((o) => !tags.includes(o.name) && (!q || o.name.includes(q))).slice(0, 14);
+  return (
+    <div className="ed-tags">
+      <div className="ed-tagbox" onClick={(e) => e.currentTarget.querySelector("input").focus()}>
+        {tags.map((t) => (
+          <span key={t} className="ed-chip mono">
+            {t}
+            <button type="button" aria-label={"Remove " + t} onClick={() => onChange(tags.filter((x) => x !== t))}>
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          value={text}
+          placeholder={tags.length ? "add another…" : "http, middleware, resilience"}
+          autoComplete="off"
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v.includes(",")) {
+              v.split(",").forEach((p, i, a) => (i < a.length - 1 ? add(p) : setText(p)));
+            } else setText(v);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            if (text.trim()) add(text);
+            setTimeout(() => setOpen(false), 120);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (text.trim()) add(text);
+            } else if (e.key === "Backspace" && !text && tags.length) onChange(tags.slice(0, -1));
+            else if (e.key === "Escape") setOpen(false);
+          }}
+        />
+      </div>
+      {open && list.length > 0 && (
+        <div className="ed-sugg">
+          <span className="mono">Already on the site</span>
+          {list.map((o) => (
+            <button key={o.name} type="button" className="ed-chip mono add" onMouseDown={(e) => e.preventDefault()} onClick={() => add(o.name)}>
+              + {o.name}
+              <small>{o.count}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Details({ d, set, isNew, lockSlug, setLockSlug, all }) {
-  const cats = categoriesOf(all).slice(1);
+  const count = (list) => {
+    const m = new Map();
+    list.forEach((x) => m.set(x, (m.get(x) || 0) + 1));
+    return [...m].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  };
+  const catOptions = count(all.map((b) => b.category).filter(Boolean));
+  const tagOptions = count(all.flatMap((b) => b.tags || []));
   return (
     <div className="ed-pane ed-details">
       <div className="ed-cols">
@@ -73,21 +230,16 @@ function Details({ d, set, isNew, lockSlug, setLockSlug, all }) {
             }}
           />
         </Field>
-        <Field label="Category" hint="Pick one, or type a new one.">
-          <input list="ed-cats" value={d.category} onChange={(e) => set((x) => ({ ...x, category: e.target.value }))} />
-          <datalist id="ed-cats">
-            {cats.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </Field>
-        <Field label="Tags" hint="Comma separated. Helps search.">
-          <input
-            value={d.tags.join(", ")}
-            placeholder="http, middleware, resilience"
-            onChange={(e) => set((x) => ({ ...x, tags: e.target.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean) }))}
-          />
-        </Field>
+        <div className="field">
+          <span>Category</span>
+          <Combo value={d.category} options={catOptions} placeholder="Pick one, or type a new one" onChange={(category) => set((x) => ({ ...x, category }))} />
+          <small>Click the box to see the categories already on the site.</small>
+        </div>
+        <div className="field">
+          <span>Tags</span>
+          <TagInput tags={d.tags} options={tagOptions} onChange={(tags) => set((x) => ({ ...x, tags }))} />
+          <small>Enter or comma adds a tag. Click one below to reuse it. Helps search.</small>
+        </div>
       </div>
       <Field label="Summary" hint={d.note.length + " / 120 · the line under the title on cards"}>
         <input value={d.note} onChange={(e) => set((x) => ({ ...x, note: e.target.value }))} placeholder="Backoff between attempts, then give up cleanly." />
@@ -257,7 +409,7 @@ function CodeTab({ d, set, lang, setLang }) {
             value={value}
             onChange={(t) => (file === "code" ? editMain(t) : setVariant({ [file]: t }))}
             tab={tabSize(lang)}
-            rows={20}
+            rows={28}
             label={file === "code" ? "The main version. Options change this." : file === "usage" ? "A short example of using it" : "A test that proves it works"}
             placeholder="Paste or write code here…"
           />
@@ -372,11 +524,33 @@ function OptionsTab({ d, set, lang, setLang }) {
             + Choice
           </button>
         </div>
-        {!d.options.length && (
-          <p className="ed-hint">
-            A toggle is a switch (like “Add jitter”). A choice is a pick of one (like “Linear / Fixed”). Each one changes the code when flipped.
-          </p>
-        )}
+        <details className="ed-explain" open={!d.options.length}>
+          <summary>Toggle or choice?</summary>
+          <div className="ed-ex">
+            <b>Toggle</b>
+            <p>
+              A switch with two states, on and off. Use it for something you add or leave out, like <i>Add jitter</i>. You write the code lines it adds.
+            </p>
+            <span className="ed-ex-demo" aria-hidden="true">
+              <i className="sw" />
+              Add jitter
+            </span>
+          </div>
+          <div className="ed-ex">
+            <b>Choice</b>
+            <p>
+              A pick of one from a list, like <i>Backoff: Exponential / Linear / Fixed</i>. Each pick has its own version of the code, and one is the default.
+            </p>
+            <span className="ed-ex-demo" aria-hidden="true">
+              <i className="seg">
+                <u className="on">Exponential</u>
+                <u>Linear</u>
+                <u>Fixed</u>
+              </i>
+            </span>
+          </div>
+          <p className="ed-hint">Visitors flip these above the code, and the code changes as they do.</p>
+        </details>
       </aside>
 
       {!o ? (
@@ -402,7 +576,7 @@ function OptionsTab({ d, set, lang, setLang }) {
               />
             </Field>
             <Field label="Id" hint="Used in the URL and the CLI.">
-              <input value={o.id} onChange={(e) => rename(e.target.value)} />
+              <IdInput value={o.id} aria-label="Option id" taken={(v) => d.options.some((x) => x !== o && x.id === v)} onCommit={rename} />
             </Field>
             <span className="ed-optbtns">
               <button className="ad-ic" onClick={() => move(-1)} aria-label="Move up" title="Move up">
@@ -428,11 +602,11 @@ function OptionsTab({ d, set, lang, setLang }) {
           ) : (
             <div className="ed-choices">
               <span className="ed-sub mono">Choices · the dot marks the default</span>
-              {o.choices.map((c) => (
-                <div className="ed-choice" key={c.id}>
+              {o.choices.map((c, ci) => (
+                <div className="ed-choice" key={ci}>
                   <button className={"ed-radio" + (o.default === c.id ? " on" : "")} role="radio" aria-checked={o.default === c.id} aria-label={"Default: " + c.label} onClick={() => update({ default: c.id })} />
                   <input value={c.label} aria-label="Choice label" onChange={(e) => setChoice(c.id, { label: e.target.value })} />
-                  <input className="mono" value={c.id} aria-label="Choice id" onChange={(e) => setChoice(c.id, { id: slug(e.target.value) || c.id })} />
+                  <IdInput className="mono" value={c.id} aria-label="Choice id" taken={(v) => o.choices.some((x) => x !== c && x.id === v)} onCommit={(v) => setChoice(c.id, { id: v })} />
                   <button className="ad-ic danger" disabled={o.choices.length <= 2} onClick={() => removeChoice(c.id)} aria-label="Remove choice">
                     ×
                   </button>
@@ -477,7 +651,7 @@ function OptionsTab({ d, set, lang, setLang }) {
                 value={text}
                 onChange={setPatch}
                 tab={tabSize(lang)}
-                rows={16}
+                rows={22}
                 marks={marks}
                 label={lang + " with “" + (ch.label || ch.id) + "”"}
               />
@@ -514,42 +688,17 @@ function OptionsTab({ d, set, lang, setLang }) {
 
 // ---------------------------------------------------------------- preview
 
-function Preview({ d, lang, setLang }) {
+function Preview({ d }) {
   const b = useMemo(() => normalize(d), [d]);
-  const [values, setValues] = useState({});
-  const cur = b.languages.includes(lang) ? lang : b.languages[0];
-  const r = useMemo(() => (b.languages.length ? codeFor(b, cur, values) : null), [b, cur, values]);
-  const changed = b.options.filter((o) => choiceOf(o, values) !== o.default).length;
-  if (!r) return <div className="ed-empty"><h3>Nothing to preview.</h3><p>Add some code first.</p></div>;
+  if (!b.languages.length) return <div className="ed-empty"><h3>Nothing to preview.</h3><p>Add some code first.</p></div>;
   return (
     <div className="ed-pane ed-preview">
-      <p className="ed-hint">This is what a visitor sees. Try your options out.</p>
-      <Customizer
-        block={b}
-        lang={cur}
-        values={values}
-        changed={changed}
-        onChange={(id, c, l) => (l ? setLang(l) : setValues((v) => ({ ...v, [id]: c })))}
-        onReset={() => setValues({})}
-        onPreset={(v) => setValues({ ...v })}
-      />
-      {isFolder(variantOf(b, cur)) ? (
-        <FileExplorer id={b.id || "block"} entries={entriesOf(variantOf(b, cur), r.code)} main={variantOf(b, cur).filename} added={r.added} customized={changed > 0} />
-      ) : (
-      <div className="code-panel mac win">
-        <div className="win-bar">
-          <span className="lights" aria-hidden="true">
-            <i /> <i /> <i />
-          </span>
-          <div className="cp-tabs">
-            <button className="on">{variantOf(b, cur).filename}</button>
-          </div>
-        </div>
-        <div className="code-view mono" tabIndex={0}>
-          <CodeLines code={r.code} added={r.added} />
-        </div>
+      <p className="ed-hint">
+        This is the real block page, exactly what a visitor sees, built from what you have typed so far. Try the options out.
+      </p>
+      <div className="ed-visitor">
+        <BlockPage key={b.id + ":" + b.languages.join()} draft={b} />
       </div>
-      )}
       <div className="ed-cardprev">
         <span className="ed-sub mono">The card on the browse page</span>
         <div className="ed-cardwrap">
@@ -974,13 +1123,13 @@ export default function Editor({ id }) {
         ))}
       </div>
 
-      <div className="ed-wrap">
+      <div className={"ed-wrap" + (tab === "preview" ? " wide" : "")}>
         <div className="ed-main card mac">
           {tab === "details" && <Details d={d} set={setD} isNew={isNew} lockSlug={lockSlug} setLockSlug={setLockSlug} all={all} />}
           {tab === "code" && <CodeTab d={d} set={setD} lang={language} setLang={setLang} />}
           {tab === "options" && <OptionsTab d={d} set={setD} lang={language} setLang={setLang} />}
           {tab === "presets" && <PresetsTab d={d} set={setD} />}
-          {tab === "preview" && <Preview d={d} lang={language} setLang={setLang} />}
+          {tab === "preview" && <Preview d={d} />}
           {tab === "history" && <History d={d} set={setD} isNew={isNew} />}
         </div>
 
