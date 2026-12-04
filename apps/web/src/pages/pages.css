@@ -1740,3 +1740,41 @@ button.stat:hover {
   margin-left: 6px;
   background: rgb(var(--ink-rgb) / 0.06);
 }
+
+/* trust: what the checker proves, and what the block leaves to you */
+.bp-trust {
+  border-color: rgb(46 160 90 / 0.35);
+  background: linear-gradient(160deg, rgb(46 160 90 / 0.08), transparent 60%);
+}
+.bp-trust p:not(.eyebrow) {
+  margin: 8px 0 12px;
+  font-size: 0.9rem;
+}
+.bp-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: rgb(46 160 90);
+  color: #fff;
+  font-size: 0.65rem;
+}
+.bp-trust-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.72rem;
+}
+.bp-trust-row li {
+  padding: 3px 8px;
+  border: 0.5px solid rgb(var(--ink-rgb) / 0.15);
+  border-radius: 99px;
+}
+.bp-limits li .mono {
+  color: var(--muted);
+}

@@ -4423,7 +4423,26 @@ const TAGS = {
   "request-id": ["http", "logging"],
   "structured-logger": ["logging"],
 };
-SEED.forEach((b) => (b.tags = TAGS[b.id] || []));
+// What each block deliberately leaves to you. Honest limits build more trust than a longer feature list.
+const LIMITS = {
+  "password-hashing": ["Doesn't rate-limit login attempts: pair it with the rate limiter.", "Doesn't check password strength or breach lists."],
+  "jwt-signing": ["No key rotation (kid) or asymmetric algorithms (RS256, EdDSA).", "No revocation: keep tokens short-lived, or keep a deny-list."],
+  "csrf-protection": ["Doesn't replace SameSite cookies: set them too.", "Single-page apps still need to send the token header themselves."],
+  "webhook-signatures": ["The replay cache is per process: use Redis or your DB for many instances.", "Each provider (Stripe, GitHub) has its own header format: map it to X-Timestamp / X-Signature."],
+  "cors-allowlist": ["No wildcard or regex origins, by design.", "CORS is not auth: it only tells browsers what they may read."],
+  "client-ip": ["Only as right as your trusted proxy list: list every hop you run.", "Doesn't geolocate or detect VPNs."],
+  "retry-backoff": ["Doesn't make calls idempotent: retry only what is safe to repeat.", "No retry budget across requests: add a circuit breaker for that."],
+  "token-bucket": ["Limits per instance; a fleet needs a shared store.", "Doesn't identify the caller: pass a key you trust (see Client IP)."],
+  "circuit-breaker": ["State is per process, not shared across instances.", "Doesn't retry: combine it with retry-backoff, breaker outermost."],
+  "idempotency-key": ["The memory store is per instance: plug in Redis (SET NX EX) for many.", "Clients must send the Idempotency-Key header themselves."],
+  "log-redaction": ["Masks what it can recognise; a secret in a free-text field it can't see still leaks.", "Doesn't scrub logs that were already written."],
+  "request-id": ["Doesn't propagate to outgoing calls: add the header when you call other services.", "Not a tracer: no spans or timing (use OpenTelemetry for that)."],
+  "structured-logger": ["No log shipping or rotation: write to stdout and let the platform collect.", "No sampling: very hot paths should log less."],
+};
+SEED.forEach((b) => {
+  b.tags = TAGS[b.id] || [];
+  b.limits = b.limits || LIMITS[b.id] || [];
+});
 
 // ---------------------------------------------------------------- reading blocks
 
@@ -4438,6 +4457,7 @@ export function normalize(raw) {
     languages: langs,
     options: raw.options || [],
     notes: raw.notes || [],
+    limits: raw.limits || [],
     tags: raw.tags || [],
     presets: raw.presets || [],
     license: raw.license || "MIT",

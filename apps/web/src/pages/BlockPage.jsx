@@ -138,6 +138,10 @@ export default function BlockPage({ id, query = {} }) {
   const i = blocks.indexOf(b);
   const prev = blocks[(i - 1 + blocks.length) % blocks.length];
   const next = blocks[(i + 1) % blocks.length];
+  // the same combinations scripts/check-blocks.mjs compiles and tests
+  const nonDefault = b.options.reduce((n, o) => n + o.choices.filter((c) => c.id !== o.default).length, 0);
+  const combos = 1 + nonDefault + (b.options.length > 1 ? 1 : 0) + b.presets.length;
+  const testCount = (v.tests || "").match(/^\s*(?:test\(|it\(|func Test|def test_)/gm)?.length || 0;
   const related = blocks.filter((x) => x.category === b.category && x.id !== b.id).slice(0, 3);
   const more = related.length < 3 ? blocks.filter((x) => x.category !== b.category).slice(0, 3 - related.length) : [];
 
@@ -251,6 +255,23 @@ export default function BlockPage({ id, query = {} }) {
               ))}
             </ul>
           </section>
+          {b.limits.length > 0 && (
+            <section className="bp-notes bp-limits">
+              <h2>
+                What it <i>won't do</i>
+              </h2>
+              <ul>
+                {b.limits.map((n, k) => (
+                  <li key={k}>
+                    <span className="mono" aria-hidden="true">
+                      —
+                    </span>
+                    {n}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <aside className="bp-side">
@@ -263,6 +284,20 @@ export default function BlockPage({ id, query = {} }) {
             onReset={() => setValues({})}
             onPreset={(v) => setValues({ ...v })}
           />
+          <div className="card mac bp-trust">
+            <p className="eyebrow">
+              <span className="bp-tick" aria-hidden="true">✓</span> Compiled &amp; tested
+            </p>
+            <p>
+              Every language ({b.languages.join(", ")}) and {combos} option combination{combos === 1 ? "" : "s"} are installed, compiled and run against their tests by <code>npm run check:blocks</code>.
+            </p>
+            <ul className="bp-trust-row mono">
+              <li>{testCount} tests</li>
+              <li>{b.license}</li>
+              <li>v{b.version}</li>
+              <li>{/^none/i.test(b.deps) ? "0 deps" : "deps: see below"}</li>
+            </ul>
+          </div>
           <div className="card mac bp-glance">
             <p className="eyebrow">At a glance</p>
             <dl className="bp-dl">
@@ -290,7 +325,13 @@ export default function BlockPage({ id, query = {} }) {
               </div>
               <div>
                 <dt>Tests</dt>
-                <dd>Included</dd>
+                <dd>{testCount} in {curLang}</dd>
+              </div>
+              <div>
+                <dt>License</dt>
+                <dd>
+                  {b.license} · v{b.version}
+                </dd>
               </div>
               <div>
                 <dt>Updated</dt>
