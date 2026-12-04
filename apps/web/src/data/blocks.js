@@ -51,31 +51,96 @@ const (
     timeCost  = 2
     memoryKiB = 19 * 1024
     threads   = 1
+    keyLen    = 32
 )
 
+var b64 = base64.RawStdEncoding
+
+// Hash returns a PHC string, "$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>",
+// the same format other Argon2 libraries read.
 func Hash(pw string) (string, error) {
     salt := make([]byte, 16)
     if _, err := rand.Read(salt); err != nil {
         return "", err
     }
-    key := argon2.IDKey([]byte(pw), salt, timeCost, memoryKiB, threads, 32)
-    return encode(timeCost, memoryKiB, threads, salt, key), nil
+    key := derive(pw, salt, timeCost, memoryKiB, threads, keyLen)
+    return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, memoryKiB, timeCost, threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
+}
+
+// Verify reports whether pw matches. rehash is true when the hash was made
+// with other cost settings: store a fresh Hash(pw) while you have the password.
+func Verify(pw, encoded string) (ok, rehash bool) {
+    parts := strings.Split(encoded, "$")
+    if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
+        return false, false
+    }
+    var m, t uint32
+    var p uint8
+    if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p); err != nil || m > 1<<21 || t > 16 || p == 0 {
+        return false, false // a hash asking for absurd cost is refused, not computed
+    }
+    salt, err1 := b64.DecodeString(parts[4])
+    key, err2 := b64.DecodeString(parts[5])
+    if err1 != nil || err2 != nil || len(key) < 16 {
+        return false, false
+    }
+    got := derive(pw, salt, t, m, p, uint32(len(key)))
+    if subtle.ConstantTimeCompare(got, key) != 1 {
+        return false, false
+    }
+    return true, m != memoryKiB || t != timeCost || p != threads
+}
+
+func derive(pw string, salt []byte, t, m uint32, p uint8, n uint32) []byte {
+    input := []byte(pw)
+    return argon2.IDKey(input, salt, t, m, p, n)
 }`,
   GO`
-hash, err := password.Hash("correct horse battery staple")
+hash, err := password.Hash(input)        // store this string
 ok, rehash := password.Verify(input, hash)
 if ok && rehash {
-    // cost settings changed since this hash was made: store a fresh one
-    saveHash(user, mustHash(input))
+    // the cost profile changed since this hash was made: upgrade it now
+    if fresh, err := password.Hash(input); err == nil {
+        saveHash(user, fresh)
+    }
 }`,
   GO`
+func init() { os.Setenv("PASSWORD_PEPPER", "test-pepper-0123456789") }
+
 func TestHashVerify(t *testing.T) {
-    hash, _ := Hash("secret")
-    if ok, _ := Verify("secret", hash); !ok {
-        t.Fatal("expected match")
+    hash, err := Hash("secret")
+    if err != nil || !strings.HasPrefix(hash, "$argon2id$") {
+        t.Fatal(hash, err)
+    }
+    if ok, rehash := Verify("secret", hash); !ok || rehash {
+        t.Fatalf("ok=%v rehash=%v", ok, rehash)
     }
     if ok, _ := Verify("wrong", hash); ok {
         t.Fatal("expected mismatch")
+    }
+}
+
+func TestSaltsDiffer(t *testing.T) {
+    a, _ := Hash("secret")
+    b, _ := Hash("secret")
+    if a == b {
+        t.Fatal("same hash twice")
+    }
+}
+
+func TestAsksForRehashWhenCostChanges(t *testing.T) {
+    salt := []byte("0123456789abcdef")
+    old := fmt.Sprintf("$argon2id$v=19$m=8192,t=1,p=1$%s$%s", b64.EncodeToString(salt), b64.EncodeToString(derive("secret", salt, 1, 8192, 1, 32)))
+    if ok, rehash := Verify("secret", old); !ok || !rehash {
+        t.Fatalf("ok=%v rehash=%v", ok, rehash)
+    }
+}
+
+func TestRefusesGarbageAndAbsurdCost(t *testing.T) {
+    for _, h := range []string{"", "plain", "$argon2id$v=19$m=99999999,t=1,p=1$c2FsdA$a2V5", "$bcrypt$x$y$z$w"} {
+        if ok, _ := Verify("secret", h); ok {
+            t.Fatal("accepted " + h)
+        }
     }
 }`,
 );
@@ -83,57 +148,161 @@ func TestHashVerify(t *testing.T) {
 const pwTs = V(
   "password.ts",
   C`
-import { randomBytes, scrypt as scryptCb } from "node:crypto";
+import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-const scrypt = promisify(scryptCb);
+const scrypt = promisify(scryptCb) as (pw: string | Buffer, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
 
 // Cost profile: interactive logins.
-const COST = { N: 2 ** 14, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const COST = { N: 2 ** 14, r: 8, p: 1 };
+const KEY_LEN = 32;
 
+/** "scrypt$N$r$p$<salt>$<key>": algorithm, cost and salt travel with the key. */
 export async function hash(pw: string): Promise<string> {
   const salt = randomBytes(16);
-  const key = (await scrypt(pw, salt, 32, COST)) as Buffer;
+  const key = await derive(pw, salt, COST.N, COST.r, COST.p, KEY_LEN);
   return ["scrypt", COST.N, COST.r, COST.p, salt.toString("base64"), key.toString("base64")].join("$");
+}
+
+/** Constant-time check. Garbage or absurd-cost hashes return false instead of throwing. */
+export async function verify(pw: string, stored: string): Promise<boolean> {
+  const p = parse(stored);
+  if (!p) return false;
+  const got = await derive(pw, p.salt, p.N, p.r, p.p, p.key.length);
+  return timingSafeEqual(got, p.key);
+}
+
+/** True when stored was made with other cost settings: hash the password again after a good login. */
+export function needsRehash(stored: string): boolean {
+  const p = parse(stored);
+  return !p || p.N !== COST.N || p.r !== COST.r || p.p !== COST.p;
+}
+
+function derive(pw: string, salt: Buffer, N: number, r: number, p: number, len: number): Promise<Buffer> {
+  const input = pw;
+  return scrypt(input, salt, len, { N, r, p, maxmem: 256 * N * r + 1024 * 1024 });
+}
+
+function parse(stored: string) {
+  const [alg, n, r, p, salt, key] = String(stored).split("$");
+  const [N, R, P] = [Number(n), Number(r), Number(p)];
+  if (alg !== "scrypt" || !Number.isInteger(N) || !Number.isInteger(R) || !Number.isInteger(P)) return null;
+  if (N < 2 || N > 2 ** 20 || (N & (N - 1)) !== 0 || R < 1 || R > 32 || P < 1 || P > 16) return null;
+  const k = Buffer.from(key || "", "base64");
+  return k.length >= 16 ? { N, r: R, p: P, salt: Buffer.from(salt || "", "base64"), key: k } : null;
 }`,
   C`
-const stored = await hash("correct horse battery staple");
-const ok = await verify(input, stored); // constant-time compare`,
+const stored = await hash(input);          // store this string
+
+if (await verify(input, user.passwordHash)) {
+  if (needsRehash(user.passwordHash)) await saveHash(user, await hash(input));
+}`,
   C`
+process.env.PASSWORD_PEPPER ??= "test-pepper-0123456789";
+
 test("verifies the right password only", async () => {
   const stored = await hash("secret");
+  expect(stored.startsWith("scrypt$")).toBe(true);
   expect(await verify("secret", stored)).toBe(true);
   expect(await verify("wrong", stored)).toBe(false);
+  expect(needsRehash(stored)).toBe(false);
+});
+
+test("salts differ", async () => {
+  expect(await hash("secret")).not.toBe(await hash("secret"));
+});
+
+test("old cost settings ask for a rehash", () => {
+  expect(needsRehash("scrypt$1024$8$1$c2FsdA==$" + Buffer.alloc(32).toString("base64"))).toBe(true);
+});
+
+test("garbage and absurd cost are refused, not computed", async () => {
+  for (const h of ["", "plain", "scrypt$1073741824$8$1$c2FsdA==$" + Buffer.alloc(32).toString("base64"), "bcrypt$x$y$z$a$b"]) {
+    expect(await verify("secret", h)).toBe(false);
+  }
 });`,
 );
 
 const pwPy = V(
   "password.py",
   C`
-import base64
-import hashlib
-import os
-
 # Cost profile: interactive logins.
 N, R, P = 2**14, 8, 1
+KEY_LEN = 32
 
 
 def hash_password(pw: str) -> str:
+    """"scrypt$N$r$p$<salt>$<key>": algorithm, cost and salt travel with the key."""
     salt = os.urandom(16)
-    key = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)
-    return "$".join(["scrypt", str(N), str(R), str(P), b64(salt), b64(key)])
+    key = _derive(pw, salt, N, R, P, KEY_LEN)
+    return "$".join(["scrypt", str(N), str(R), str(P), _b64(salt), _b64(key)])
 
 
-def b64(raw: bytes) -> str:
+def verify_password(pw: str, stored: str) -> bool:
+    """Constant-time check. Garbage or absurd-cost hashes return False instead of raising."""
+    parsed = _parse(stored)
+    if not parsed:
+        return False
+    n, r, p, salt, key = parsed
+    return hmac.compare_digest(_derive(pw, salt, n, r, p, len(key)), key)
+
+
+def needs_rehash(stored: str) -> bool:
+    """True when stored was made with other cost settings: hash again after a good login."""
+    parsed = _parse(stored)
+    return not parsed or parsed[:3] != (N, R, P)
+
+
+def _derive(pw, salt, n, r, p, length):
+    data = pw.encode()
+    return hashlib.scrypt(data, salt=salt, n=n, r=r, p=p, dklen=length, maxmem=256 * n * r + 1024 * 1024)
+
+
+def _parse(stored):
+    parts = str(stored).split("$")
+    if len(parts) != 6 or parts[0] != "scrypt":
+        return None
+    try:
+        n, r, p = int(parts[1]), int(parts[2]), int(parts[3])
+        salt, key = base64.b64decode(parts[4]), base64.b64decode(parts[5])
+    except ValueError:
+        return None
+    if not (2 <= n <= 2**20 and n & (n - 1) == 0 and 1 <= r <= 32 and 1 <= p <= 16 and len(key) >= 16):
+        return None  # a hash asking for absurd cost is refused, not computed
+    return n, r, p, salt, key
+
+
+def _b64(raw: bytes) -> str:
     return base64.b64encode(raw).decode()`,
   C`
-stored = hash_password("correct horse battery staple")
-assert verify_password(attempt, stored)  # constant-time compare`,
+stored = hash_password(attempt)           # store this string
+
+if verify_password(attempt, user.password_hash):
+    if needs_rehash(user.password_hash):
+        save_hash(user, hash_password(attempt))`,
   C`
+os.environ.setdefault("PASSWORD_PEPPER", "test-pepper-0123456789")
+
+
 def test_verifies_the_right_password_only():
     stored = hash_password("secret")
+    assert stored.startswith("scrypt$")
     assert verify_password("secret", stored)
-    assert not verify_password("wrong", stored)`,
+    assert not verify_password("wrong", stored)
+    assert not needs_rehash(stored)
+
+
+def test_salts_differ():
+    assert hash_password("secret") != hash_password("secret")
+
+
+def test_old_cost_asks_for_rehash():
+    assert needs_rehash("scrypt$1024$8$1$c2FsdA==$" + base64.b64encode(bytes(32)).decode())
+
+
+def test_garbage_and_absurd_cost_are_refused():
+    for h in ["", "plain", "scrypt$1073741824$8$1$c2FsdA==$" + base64.b64encode(bytes(32)).decode(), "bcrypt$x$y$z$a$b"]:
+        assert not verify_password("secret", h)`,
 );
 
 // ---------------------------------------------------------------- 2. jwt
@@ -3482,14 +3651,16 @@ export const SEED = [
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: pwGo, TypeScript: pwTs, Python: pwPy },
     deps: "golang.org/x/crypto (Go) · standard library (TS, Python)",
-    updated: "2026-11-24",
+    updated: "2026-12-04",
     note: "Slow, salted hashes, one self-describing string, rehash when you raise the cost.",
     about:
       "Hashes passwords with a memory-hard algorithm (Argon2id in Go, scrypt in TypeScript and Python) and stores the parameters alongside the hash, so you can raise the cost later and rehash users the next time they sign in.",
     notes: [
       "Comparison is constant-time, so verification does not leak timing.",
-      "The default cost follows the OWASP recommendation for interactive logins.",
-      "Hashes are self-describing: algorithm, cost and salt travel with the key.",
+      "The default cost follows the OWASP recommendation for interactive logins (Argon2id m=19 MiB, t=2; scrypt N=2^14, r=8).",
+      "Hashes are self-describing: algorithm, cost and salt travel with the key. Go writes the standard PHC string other Argon2 libraries read.",
+      "Raise the cost and needsRehash / the rehash flag upgrades each user at their next login.",
+      "A stored hash that asks for absurd cost is refused, not computed, so a tampered row can't pin your CPU.",
     ],
     options: [
       select(
@@ -3513,7 +3684,7 @@ export const SEED = [
           TypeScript: {
             strong: [
               rep(pwTs.code, "// Cost profile: interactive logins.", "// Cost profile: stronger settings for admins and secrets."),
-              rep(pwTs.code, "const COST = { N: 2 ** 14, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };", "const COST = { N: 2 ** 15, r: 8, p: 2, maxmem: 64 * 1024 * 1024 };"),
+              rep(pwTs.code, "const COST = { N: 2 ** 14, r: 8, p: 1 };", "const COST = { N: 2 ** 15, r: 8, p: 2 };"),
             ],
           },
           Python: {
@@ -3524,10 +3695,54 @@ export const SEED = [
           },
         },
       ),
-      toggle("pepper", "Add a pepper", "Mix a server-side secret into every hash, so a stolen database alone is not enough.", {
-        Go: { on: [rep(pwGo.code, "key := argon2.IDKey([]byte(pw), salt, timeCost, memoryKiB, threads, 32)", 'key := argon2.IDKey([]byte(pw+os.Getenv("PEPPER")), salt, timeCost, memoryKiB, threads, 32)')] },
-        TypeScript: { on: [rep(pwTs.code, "const key = (await scrypt(pw, salt, 32, COST)) as Buffer;", "const key = (await scrypt(pw + process.env.PEPPER, salt, 32, COST)) as Buffer;")] },
-        Python: { on: [rep(pwPy.code, "key = hashlib.scrypt(pw.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)", 'key = hashlib.scrypt(pw.encode() + os.environ["PEPPER"].encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=64 * 1024 * 1024)')] },
+      toggle("pepper", "Add a pepper", "Mix a server-side secret (PASSWORD_PEPPER) into every hash with HMAC, so a stolen database alone is not enough. Refuses to run without it.", {
+        Go: {
+          on: [
+            rep(pwGo.code, "input := []byte(pw)", "input := pepper(pw)"),
+            append(pwGo.code, [
+              "",
+              "// pepper mixes in a server secret kept outside the database. Missing it is a crash, not a silent downgrade.",
+              "func pepper(pw string) []byte {",
+              '\tsecret := os.Getenv("PASSWORD_PEPPER")',
+              "\tif len(secret) < 16 {",
+              '\t\tpanic("password: PASSWORD_PEPPER must be set (16+ characters)")',
+              "\t}",
+              "\tm := hmac.New(sha256.New, []byte(secret))",
+              "\tm.Write([]byte(pw))",
+              "\treturn m.Sum(nil)",
+              "}",
+            ]),
+          ],
+        },
+        TypeScript: {
+          on: [
+            rep(pwTs.code, "const input = pw;", "const input = pepper(pw);"),
+            append(pwTs.code, [
+              "",
+              "// mixes in a server secret kept outside the database. Missing it is an error, not a silent downgrade.",
+              "function pepper(pw: string): Buffer {",
+              "  const secret = process.env.PASSWORD_PEPPER;",
+              '  if (!secret || secret.length < 16) throw new Error("PASSWORD_PEPPER must be set (16+ characters)");',
+              '  return createHmac("sha256", secret).update(pw).digest();',
+              "}",
+            ]),
+          ],
+        },
+        Python: {
+          on: [
+            rep(pwPy.code, "data = pw.encode()", "data = _pepper(pw)"),
+            append(pwPy.code, [
+              "",
+              "",
+              "def _pepper(pw: str) -> bytes:",
+              '    """Mixes in a server secret kept outside the database. Missing it is an error, not a silent downgrade."""',
+              '    secret = os.environ.get("PASSWORD_PEPPER", "")',
+              "    if len(secret) < 16:",
+              '        raise RuntimeError("PASSWORD_PEPPER must be set (16+ characters)")',
+              "    return hmac.new(secret.encode(), pw.encode(), hashlib.sha256).digest()",
+            ]),
+          ],
+        },
       }),
     ],
     presets: [{ id: "hardened", label: "Hardened", values: { cost: "strong", pepper: "on" } }],

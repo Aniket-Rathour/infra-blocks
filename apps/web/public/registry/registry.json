@@ -2,7 +2,7 @@
   "$schema": "https://infra-blocks.dev/schema/registry.json",
   "name": "infra-blocks",
   "version": "0.1.0",
-  "generated": "2026-12-04T05:07:51.367Z",
+  "generated": "2026-12-04T05:09:40.388Z",
   "count": 13,
   "blocks": [
     {
@@ -16,7 +16,7 @@
       ],
       "version": "1.0.0",
       "license": "MIT",
-      "updated": "2026-11-24",
+      "updated": "2026-12-04",
       "deps": "golang.org/x/crypto (Go) · standard library (TS, Python)",
       "languages": [
         "Go",
@@ -25,14 +25,18 @@
       ],
       "exports": {
         "Go": [
-          "Hash"
+          "Hash",
+          "Verify"
         ],
         "TypeScript": [
-          "hash"
+          "hash",
+          "verify",
+          "needsRehash"
         ],
         "Python": [
           "hash_password",
-          "b64"
+          "verify_password",
+          "needs_rehash"
         ]
       },
       "files": {
@@ -70,7 +74,7 @@
           "label": "Add a pepper",
           "type": "toggle",
           "default": "off",
-          "help": "Mix a server-side secret into every hash, so a stolen database alone is not enough.",
+          "help": "Mix a server-side secret (PASSWORD_PEPPER) into every hash with HMAC, so a stolen database alone is not enough. Refuses to run without it.",
           "choices": [
             {
               "id": "off",
