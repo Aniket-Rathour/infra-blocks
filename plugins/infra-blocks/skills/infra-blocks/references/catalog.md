@@ -26,7 +26,7 @@ Signed tokens bound to the session. Bearer requests are skipped.
 
 - Category: Security · tags: http, middleware
 - Languages: Go, TypeScript (`csrf`), Python (`csrf_protect`)
-- Needs: standard library (Go) · Express (TS) · Flask (Python)
+- Needs: none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)
 
 ## webhook-signatures — Webhook receiver
 
@@ -42,9 +42,9 @@ A whole folder: verify signatures, refuse old requests, accept each one once.
 Exact-match origins, correct preflights, and a Vary header that caches right.
 
 - Category: Security · tags: http, middleware
-- Languages: Go (`Allow`), TypeScript (`cors`), Python (`allow_origins`)
+- Languages: Go (`Allow`), TypeScript (`CorsOptions`, `cors`), Python (`AllowOrigins`)
 - Options: `credentials` = **off** / on
-- Needs: standard library (Go) · Express (TS) · Flask (Python)
+- Needs: none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)
 
 ## client-ip — Client IP
 

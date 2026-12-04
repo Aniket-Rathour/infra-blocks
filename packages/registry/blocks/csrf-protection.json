@@ -27,7 +27,7 @@
       "tests": "def test_rejects_cookie_request_without_token(client):\n    client.set_cookie(\"sid\", \"abc\")\n    assert client.post(\"/transfer\").status_code == 403"
     }
   },
-  "deps": "standard library (Go) · Express (TS) · Flask (Python)",
+  "deps": "none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)",
   "updated": "2026-11-28",
   "note": "Signed tokens bound to the session. Bearer requests are skipped.",
   "about": "Middleware that issues a signed token per session and checks it on every unsafe request. Requests authenticated with a bearer token are not cookie-driven, so they are let through.",

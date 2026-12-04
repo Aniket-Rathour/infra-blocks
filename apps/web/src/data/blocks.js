@@ -298,18 +298,39 @@ def test_rejects_cookie_request_without_token(client):
 const corsGo = V(
   "cors.go",
   GO`
+// Allow returns middleware that lets exactly these origins call you from a browser.
+// Preflights are answered here and never reach your handlers.
 func Allow(origins ...string) func(http.Handler) http.Handler {
     ok := make(map[string]bool, len(origins))
     for _, o := range origins {
-        ok[o] = true
+        ok[strings.ToLower(strings.TrimSuffix(o, "/"))] = true
     }
+    const (
+        methods = "GET, HEAD, POST, PUT, PATCH, DELETE"
+        headers = "Content-Type, Authorization"
+        maxAge  = "600" // seconds browsers may cache a preflight
+    )
     return func(next http.Handler) http.Handler {
         return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-            w.Header().Add("Vary", "Origin")
-            if o := r.Header.Get("Origin"); ok[o] {
-                w.Header().Set("Access-Control-Allow-Origin", o)
+            h := w.Header()
+            h.Add("Vary", "Origin") // even when refused, so caches never mix origins
+            origin := r.Header.Get("Origin")
+            allowed := origin != "" && ok[strings.ToLower(origin)]
+            if allowed {
+                h.Set("Access-Control-Allow-Origin", origin)
             }
-            next.ServeHTTP(w, r)
+            if r.Method != http.MethodOptions || r.Header.Get("Access-Control-Request-Method") == "" {
+                next.ServeHTTP(w, r)
+                return
+            }
+            h.Add("Vary", "Access-Control-Request-Method")
+            h.Add("Vary", "Access-Control-Request-Headers")
+            if allowed {
+                h.Set("Access-Control-Allow-Methods", methods)
+                h.Set("Access-Control-Allow-Headers", headers)
+                h.Set("Access-Control-Max-Age", maxAge)
+            }
+            w.WriteHeader(http.StatusNoContent)
         })
     }
 }`,
@@ -319,13 +340,42 @@ handler := cors.Allow(
     "https://admin.example.com",
 )(mux)`,
   GO`
-func TestUnknownOriginGetsNothing(t *testing.T) {
-    req := httptest.NewRequest("GET", "/", nil)
-    req.Header.Set("Origin", "https://evil.test")
+var ok = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+
+func do(method, origin string, preflight bool) *httptest.ResponseRecorder {
+    req := httptest.NewRequest(method, "/", nil)
+    req.Header.Set("Origin", origin)
+    if preflight {
+        req.Header.Set("Access-Control-Request-Method", "PUT")
+    }
     rec := httptest.NewRecorder()
     Allow("https://app.test")(ok).ServeHTTP(rec, req)
+    return rec
+}
+
+func TestUnknownOriginGetsNothing(t *testing.T) {
+    rec := do("GET", "https://evil.test", false)
     if rec.Header().Get("Access-Control-Allow-Origin") != "" {
         t.Fatal("leaked allow header")
+    }
+    if rec.Header().Get("Vary") != "Origin" {
+        t.Fatal("missing Vary: Origin")
+    }
+}
+
+func TestKnownOriginIsReflected(t *testing.T) {
+    if got := do("GET", "https://app.test", false).Header().Get("Access-Control-Allow-Origin"); got != "https://app.test" {
+        t.Fatalf("got %q", got)
+    }
+}
+
+func TestPreflightIsAnsweredHere(t *testing.T) {
+    rec := do("OPTIONS", "https://app.test", true)
+    if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Methods") == "" {
+        t.Fatalf("code=%d headers=%v", rec.Code, rec.Header())
+    }
+    if bad := do("OPTIONS", "https://evil.test", true); bad.Header().Get("Access-Control-Allow-Methods") != "" {
+        t.Fatal("preflight allowed an unknown origin")
     }
 }`,
 );
@@ -333,46 +383,152 @@ func TestUnknownOriginGetsNothing(t *testing.T) {
 const corsTs = V(
   "cors.ts",
   C`
-export function cors(...allowed: string[]) {
-  const ok = new Set(allowed);
-  return (req: Request, res: Response, next: NextFunction) => {
-    res.vary("Origin");
-    const origin = req.get("origin");
-    if (origin && ok.has(origin)) {
-      res.set("Access-Control-Allow-Origin", origin);
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+export interface CorsOptions {
+  methods?: string[];
+  headers?: string[];
+  maxAgeSec?: number; // how long browsers may cache a preflight
+}
+
+// Exact-match origins only. Works as Express / Connect middleware or in a plain
+// node server. Preflights are answered here and never reach your routes.
+export function cors(
+  allowed: string[],
+  { methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], headers = ["Content-Type", "Authorization"], maxAgeSec = 600 }: CorsOptions = {},
+) {
+  const ok = new Set(allowed.map((o) => o.toLowerCase().replace(/\/$/, "")));
+  return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    res.appendHeader("Vary", "Origin"); // even when refused, so caches never mix origins
+    const origin = req.headers.origin;
+    const allow = origin && ok.has(origin.toLowerCase()) ? origin : null;
+    if (allow) {
+      res.setHeader("Access-Control-Allow-Origin", allow);
     }
-    if (req.method === "OPTIONS") return res.status(204).end();
-    next();
+    if (req.method !== "OPTIONS" || req.headers["access-control-request-method"] === undefined) return next();
+    res.appendHeader("Vary", "Access-Control-Request-Method, Access-Control-Request-Headers");
+    if (allow) {
+      res.setHeader("Access-Control-Allow-Methods", methods.join(", "));
+      res.setHeader("Access-Control-Allow-Headers", headers.join(", "));
+      res.setHeader("Access-Control-Max-Age", String(maxAgeSec));
+    }
+    res.statusCode = 204;
+    res.end();
   };
 }`,
   C`
-app.use(cors("https://app.example.com", "https://admin.example.com"));`,
+app.use(cors(["https://app.example.com", "https://admin.example.com"]));`,
   C`
-test("unknown origin gets no allow header", async () => {
-  const res = await request(app).get("/").set("Origin", "https://evil.test");
-  expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+
+function run(method: string, headers: Record<string, string>) {
+  const req = new IncomingMessage(new Socket());
+  req.method = method;
+  req.headers = headers;
+  const res = new ServerResponse(req);
+  let nextCalled = false;
+  cors(["https://app.test"])(req, res, () => (nextCalled = true));
+  return { res, nextCalled };
+}
+
+test("unknown origin gets no allow header, but still Vary: Origin", () => {
+  const { res, nextCalled } = run("GET", { origin: "https://evil.test" });
+  expect(res.getHeader("access-control-allow-origin")).toBeUndefined();
+  expect(String(res.getHeader("vary"))).toContain("Origin");
+  expect(nextCalled).toBe(true);
+});
+
+test("known origin is reflected", () => {
+  expect(run("GET", { origin: "https://app.test" }).res.getHeader("access-control-allow-origin")).toBe("https://app.test");
+});
+
+test("preflight is answered here", () => {
+  const { res, nextCalled } = run("OPTIONS", { origin: "https://app.test", "access-control-request-method": "PUT" });
+  expect(res.statusCode).toBe(204);
+  expect(res.getHeader("access-control-allow-methods")).toBeDefined();
+  expect(nextCalled).toBe(false);
 });`,
 );
 
 const corsPy = V(
   "cors_allow.py",
   C`
-def allow_origins(app, *allowed):
-    ok = set(allowed)
+class AllowOrigins:
+    """WSGI middleware: only these exact origins may call you from a browser.
 
-    @app.after_request
-    def add_headers(resp):
-        resp.vary.add("Origin")
-        origin = request.headers.get("Origin")
-        if origin in ok:
-            resp.headers["Access-Control-Allow-Origin"] = origin
-        return resp`,
+    Flask:  app.wsgi_app = AllowOrigins(app.wsgi_app, "https://app.example.com")
+    Django: application = AllowOrigins(get_wsgi_application(), "https://app.example.com")
+    """
+
+    methods = "GET, HEAD, POST, PUT, PATCH, DELETE"
+    headers = "Content-Type, Authorization"
+    max_age = "600"  # seconds browsers may cache a preflight
+
+    def __init__(self, app, *allowed):
+        self.app = app
+        self.ok = {o.lower().rstrip("/") for o in allowed}
+
+    def __call__(self, environ, start_response):
+        origin = environ.get("HTTP_ORIGIN", "")
+        allowed = bool(origin) and origin.lower() in self.ok
+        extra = [("Vary", "Origin")]  # even when refused, so caches never mix origins
+        if allowed:
+            extra.append(("Access-Control-Allow-Origin", origin))
+        if environ.get("REQUEST_METHOD") == "OPTIONS" and "HTTP_ACCESS_CONTROL_REQUEST_METHOD" in environ:
+            # a preflight: answer it here, never pass it to your views
+            extra.append(("Vary", "Access-Control-Request-Method, Access-Control-Request-Headers"))
+            if allowed:
+                extra += [
+                    ("Access-Control-Allow-Methods", self.methods),
+                    ("Access-Control-Allow-Headers", self.headers),
+                    ("Access-Control-Max-Age", self.max_age),
+                ]
+            start_response("204 No Content", extra)
+            return [b""]
+
+        def start(status, headers, exc_info=None):
+            return start_response(status, list(headers) + extra, exc_info)
+
+        return self.app(environ, start)`,
   C`
-allow_origins(app, "https://app.example.com", "https://admin.example.com")`,
+app.wsgi_app = AllowOrigins(app.wsgi_app, "https://app.example.com", "https://admin.example.com")`,
   C`
-def test_unknown_origin_gets_nothing(client):
-    resp = client.get("/", headers={"Origin": "https://evil.test"})
-    assert "Access-Control-Allow-Origin" not in resp.headers`,
+def app(environ, start_response):
+    start_response("200 OK", [("Content-Type", "text/plain")])
+    return [b"hi"]
+
+
+def call(method, origin, preflight=False):
+    environ = {"REQUEST_METHOD": method, "HTTP_ORIGIN": origin}
+    if preflight:
+        environ["HTTP_ACCESS_CONTROL_REQUEST_METHOD"] = "PUT"
+    seen = {}
+
+    def start_response(status, headers, exc_info=None):
+        seen["status"], seen["headers"] = status, headers
+
+    AllowOrigins(app, "https://app.test")(environ, start_response)
+    return seen["status"], dict(seen["headers"])
+
+
+def test_unknown_origin_gets_nothing():
+    _, headers = call("GET", "https://evil.test")
+    assert "Access-Control-Allow-Origin" not in headers
+    assert headers["Vary"] == "Origin"
+
+
+def test_known_origin_is_reflected():
+    _, headers = call("GET", "https://app.test")
+    assert headers["Access-Control-Allow-Origin"] == "https://app.test"
+
+
+def test_preflight_is_answered_here():
+    status, headers = call("OPTIONS", "https://app.test", preflight=True)
+    assert status.startswith("204")
+    assert "Access-Control-Allow-Methods" in headers
+    _, bad = call("OPTIONS", "https://evil.test", preflight=True)
+    assert "Access-Control-Allow-Methods" not in bad`,
 );
 
 // ---------------------------------------------------------------- 5. client ip
@@ -2109,7 +2265,7 @@ export const SEED = [
     category: "Security",
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: csrfGo, TypeScript: csrfTs, Python: csrfPy },
-    deps: "standard library (Go) · Express (TS) · Flask (Python)",
+    deps: "none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)",
     updated: "2026-11-28",
     note: "Signed tokens bound to the session. Bearer requests are skipped.",
     about:
@@ -2147,20 +2303,22 @@ export const SEED = [
     category: "Security",
     languages: ["Go", "TypeScript", "Python"],
     variants: { Go: corsGo, TypeScript: corsTs, Python: corsPy },
-    deps: "standard library (Go) · Express (TS) · Flask (Python)",
+    deps: "none: net/http (Go) · node:http, works with Express (TS) · WSGI, works with Flask and Django (Python)",
     updated: "2026-11-12",
     note: "Exact-match origins, correct preflights, and a Vary header that caches right.",
     about:
       "A CORS middleware that only reflects origins you list, answers preflight requests properly and always sets Vary: Origin so shared caches do not serve one origin's answer to another.",
     notes: [
-      "No wildcards and no regex: exact origins only, on purpose.",
-      "Vary: Origin is always set, even when the origin is refused.",
+      "No wildcards and no regex: exact origins only, on purpose. Origins are compared case-insensitively, trailing slash ignored.",
+      "Vary: Origin is always set, even when the origin is refused, so a CDN never serves one origin's answer to another.",
+      "Preflights (OPTIONS + Access-Control-Request-Method) are answered with 204 by the middleware and never reach your routes.",
+      "Credentials are off by default. Turning them on with a reflected origin is safe only because the list is exact.",
     ],
     options: [
       toggle("credentials", "Allow credentials", "Let browsers send cookies and auth headers with cross-origin requests.", {
-        Go: { on: [after(corsGo.code, 'w.Header().Set("Access-Control-Allow-Origin", o)', 'w.Header().Set("Access-Control-Allow-Credentials", "true")')] },
-        TypeScript: { on: [after(corsTs.code, 'res.set("Access-Control-Allow-Origin", origin);', 'res.set("Access-Control-Allow-Credentials", "true");')] },
-        Python: { on: [after(corsPy.code, 'resp.headers["Access-Control-Allow-Origin"] = origin', 'resp.headers["Access-Control-Allow-Credentials"] = "true"')] },
+        Go: { on: [after(corsGo.code, 'h.Set("Access-Control-Allow-Origin", origin)', 'h.Set("Access-Control-Allow-Credentials", "true")')] },
+        TypeScript: { on: [after(corsTs.code, 'res.setHeader("Access-Control-Allow-Origin", allow);', 'res.setHeader("Access-Control-Allow-Credentials", "true");')] },
+        Python: { on: [after(corsPy.code, 'extra.append(("Access-Control-Allow-Origin", origin))', 'extra.append(("Access-Control-Allow-Credentials", "true"))')] },
       }),
     ],
   },
