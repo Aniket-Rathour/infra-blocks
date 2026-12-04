@@ -228,6 +228,7 @@ function Blocks() {
                   {b.category} · {b.id} · v{b.version || "1.0.0"}
                   {b.updatedBy && " · " + b.updatedBy}
                 </small>
+                {b.pending && <i className={"tag ad-pending s-" + b.pending.status}>{b.pending.status === "changes" ? "changes requested" : "in review · " + b.pending.by}</i>}
               </button>
               <span className="ad-langs">
                 {b.languages.map((l) => (
@@ -258,8 +259,8 @@ function Blocks() {
                   role="switch"
                   aria-checked={b.published !== false}
                   onClick={() => {
-                    actions.setPublished(b.id, b.published === false);
-                    toast(b.published === false ? "Published" : "Moved to drafts", { sub: b.title });
+                    const r = actions.setPublished(b.id, b.published === false);
+                    toast(r && r.queued ? "Sent for review" : b.published === false ? "Published" : "Moved to drafts", { sub: b.title });
                   }}
                 >
                   {b.published !== false ? "Live" : "Draft"}

@@ -2166,3 +2166,53 @@ button.an-tr:hover { background: rgb(var(--glass-rgb) / 0.6); }
   .an-tr { grid-template-columns: minmax(0, 1.6fr) 60px 60px 80px; }
   .an-tr > :nth-child(2), .an-tr > :nth-child(5) { display: none; }
 }
+
+/* ---- review queue ---- */
+.ad-pending {
+  display: inline-block;
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 0.58rem;
+  background: rgba(217, 130, 43, 0.15);
+  color: #a95f18;
+}
+
+.ad-pending.s-changes { background: rgba(192, 69, 58, 0.12); color: #b03a30; }
+
+.ed-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  border-left: 3px solid #d9822b;
+  font-size: 0.9rem;
+}
+
+.ed-review.s-changes { border-left-color: #c0453a; }
+.ed-review span { flex: 1; min-width: 240px; color: var(--text-2); }
+
+.rv-switch { margin-left: auto; font-size: 0.86rem; }
+
+.rv-list { display: grid; gap: 16px; margin: 0 0 24px; padding: 0; list-style: none; }
+
+.rv-item { display: grid; gap: 14px; padding: 20px 22px; border-radius: 20px; border-left: 3px solid #d9822b; }
+.rv-item.s-changes { border-left-color: #c0453a; }
+
+.rv-item header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.rv-item h3 { margin: 4px 0 2px; font-size: 1.3rem; font-weight: 500; }
+.rv-item small { font-size: 0.66rem; color: var(--muted); }
+
+.rv-note { margin: 0; font-style: italic; color: var(--text-2); }
+.rv-feedback { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(192, 69, 58, 0.08); font-size: 0.9rem; }
+
+.rv-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 0.7rem; }
+.rv-facts li { padding: 4px 10px; border-radius: 999px; background: rgb(var(--ink-rgb) / 0.05); }
+.rv-facts li.plus { background: rgba(46, 160, 98, 0.12); color: #17683c; }
+.rv-facts li.minus { background: rgba(192, 69, 58, 0.1); color: #b03a30; }
+.rv-facts s { opacity: 0.55; }
+
+.rv-langs { display: inline-flex; margin-bottom: 8px; }
+.rv-diff { max-height: 380px; overflow: auto; }

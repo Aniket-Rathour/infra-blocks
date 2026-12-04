@@ -42,12 +42,15 @@ export const PERMS = {
   "mail.send": ["admin"],
   "audit.view": ["admin"],
   "analytics.view": ["admin", "editor"],
+  "review.view": ["admin", "editor"],
+  "review.decide": ["admin"],
 };
 
 export const can = (who, action) => !!who && who.status === "active" && (PERMS[action] || []).includes(who.role);
 
 // ---- storage ----
-const empty = { members: [], audit: [], lock: {} };
+// requireReview: employees' changes to anything public wait for an admin
+const empty = { members: [], audit: [], lock: {}, settings: { requireReview: true } };
 
 function read(key, fallback) {
   try {
@@ -59,6 +62,7 @@ function read(key, fallback) {
 }
 
 let db = { ...empty, ...read(KEY, empty) };
+db.settings = { ...empty.settings, ...(db.settings || {}) };
 let session = read(SESSION, null);
 const listeners = new Set();
 let snap = null;
@@ -110,7 +114,7 @@ export function currentMember() {
 }
 
 function snapshot() {
-  if (!snap) snap = { members: db.members, audit: db.audit, me: currentMember(), ready: db.members.length > 0 };
+  if (!snap) snap = { members: db.members, audit: db.audit, settings: db.settings, me: currentMember(), ready: db.members.length > 0 };
   return snap;
 }
 
@@ -201,6 +205,9 @@ function need(action) {
   if (!can(me, action)) throw new Error("You do not have permission to do that.");
   return me;
 }
+
+// does this person's change to a public block need an admin's yes?
+export const mustReview = (who) => !!who && who.role !== "admin" && !!db.settings.requireReview;
 
 // ---- actions ----
 export const auth = {
@@ -364,6 +371,11 @@ export const auth = {
     if (!m) return;
     if (m.owner || m.id === me.id) throw new Error("You cannot remove this account.");
     commit({ members: db.members.filter((x) => x.id !== m.id), audit: log("member.remove", m.username) });
+  },
+
+  setSetting(key, value) {
+    need("team.manage");
+    commit({ settings: { ...db.settings, [key]: value }, audit: log("settings", key, String(value)) });
   },
 
   // something worth remembering happened elsewhere (blocks, mail, catalogue)

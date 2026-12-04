@@ -31,7 +31,7 @@ export function buildRegistry(catalog, { version = "0.0.0", name = "infra-blocks
     if (!languages.length) warnings.push(raw.id + " has no code; skipped from installs.");
     (raw.requires || []).forEach((r) => !ids.has(r) && warnings.push(raw.id + " requires " + r + ", which is not published."));
     // full block: what an install needs, nothing the admin UI keeps for itself
-    const { history, createdBy, updatedBy, published, ...rest } = raw;
+    const { history, createdBy, updatedBy, published, pending, review, ...rest } = raw; // eslint-disable-line no-unused-vars
     return { ...rest, languages, version: raw.version || "1.0.0", license: raw.license || "MIT" };
   });
   const index = {

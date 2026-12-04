@@ -294,6 +294,11 @@ const LABEL = {
   "mail.queue": "queued mail",
   "registry.publish": "published the registry",
   "audit.clear": "cleared the log",
+  "review.request": "asked for review of",
+  "review.approve": "approved",
+  "review.changes": "requested changes on",
+  "review.withdraw": "withdrew the review of",
+  settings: "changed the setting",
 };
 
 const KIND = (a) => (a.startsWith("login.fail") || a === "login.blocked" ? "bad" : a.startsWith("block.delete") || a.endsWith("remove") ? "warn" : a.split(".")[0]);

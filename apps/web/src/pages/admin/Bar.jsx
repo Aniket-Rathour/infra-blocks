@@ -8,6 +8,7 @@ import { toast } from "../../components/Toast.jsx";
 const TABS = [
   ["", "Blocks", null],
   ["inbox", "Inbox", "inbox.review"],
+  ["review", "Review", "review.view"],
   ["analytics", "Analytics", "analytics.view"],
   ["team", "Team", "team.view"],
   ["mail", "Mail", "mail.send"],
@@ -17,8 +18,9 @@ const TABS = [
 export default function Bar({ tab = "" }) {
   const me = useMe();
   const inbox = useStore((s) => s.submissions.filter((x) => x.status === "In review").length);
+  const review = useStore((s) => (s.catalog || []).filter((b) => b.pending && b.pending.status === "pending").length);
   if (!me) return null;
-  const badge = { inbox };
+  const badge = { inbox, review };
   const initials = me.name
     .split(/\s+/)
     .map((w) => w[0])

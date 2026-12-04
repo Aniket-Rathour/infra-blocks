@@ -10,6 +10,7 @@ import { toast } from "../../components/Toast.jsx";
 import { CodeLines } from "../../lib/highlight.jsx";
 import { categoriesOf, codeFor, LANGUAGES, normalize, variantOf } from "../../data/blocks.js";
 import { applyHunks, choiceOf, hunksFor, hunksFromText, previewText, rebaseHunks, stat } from "../../lib/patch.js";
+import { mustReview, useMe } from "../../lib/auth.js";
 import { ADMIN, availableLanguages, clone, defaultFile, diffRows, emptyBlock, newOption, nextVersion, slug, starter, validate } from "../../lib/admin.js";
 import { actions, rawBlock, useAllBlocks } from "../../lib/store.js";
 import { go, Link } from "../../lib/route.jsx";
@@ -755,7 +756,13 @@ function PresetsTab({ d, set }) {
 export default function Editor({ id }) {
   const all = useAllBlocks();
   const isNew = !id;
-  const raw = id ? rawBlock(id) : null;
+  const me = useMe();
+  const review = mustReview(me);
+  const stored = id ? rawBlock(id) : null;
+  // your own change that is waiting for review is what you keep working on
+  const mine = stored && stored.pending && stored.pending.by === me?.username;
+  const raw = stored ? (mine ? { ...stored.pending.snapshot, pending: undefined } : stored) : null;
+  const pending = stored && stored.pending;
 
   const [base] = useState(() => (raw ? { ...emptyBlock(), version: "1.0.0", ...clone(raw) } : emptyBlock()));
   const [d, setD] = useState(() => base);
@@ -823,11 +830,12 @@ export default function Editor({ id }) {
     if (!isNew && !history.length) history = [{ version: base.version, at: base.updated + "T00:00:00Z", note: "Original", snapshot: strip(base) }];
     if (isNew || dirty) history = [{ version: entry.version, at: now, note: note.trim() || (isNew ? "First version" : ""), snapshot: strip(entry) }, ...history].slice(0, 15);
     entry.history = history;
-    actions.saveBlock(entry);
+    const res = actions.saveBlock(entry, note.trim());
     setD(entry);
     setSaved(JSON.stringify(entry));
     setNote("");
-    toast(isNew ? "Block created" : "Saved", { sub: entry.title + " · v" + entry.version });
+    if (res && res.queued) toast("Sent for review", { sub: "An admin will look at " + entry.title + " · v" + entry.version, icon: "⧗" });
+    else toast(isNew ? "Block created" : "Saved", { sub: entry.title + " · v" + entry.version });
     if (isNew) go(ADMIN + "/edit/" + entry.id);
     return true;
   };
@@ -881,7 +889,7 @@ export default function Editor({ id }) {
                 Unpublish
               </button>
               <button className="btn btn-ink" onClick={() => save(true)} disabled={!dirty}>
-                Save changes
+                {review ? "Submit for review" : "Save changes"}
               </button>
             </>
           ) : (
@@ -890,12 +898,26 @@ export default function Editor({ id }) {
                 Save draft
               </button>
               <button className="btn btn-ink" onClick={() => save(true)}>
-                Publish
+                {review ? "Request publish" : "Publish"}
               </button>
             </>
           )}
         </div>
       </header>
+
+      {pending && (
+        <div className={"ed-review mac s-" + pending.status} role="status">
+          <b>{pending.status === "changes" ? "Changes requested" : "Waiting for review"}</b>
+          <span>
+            {pending.status === "changes"
+              ? (pending.reviewer || "An admin") + ": “" + (pending.feedback || "Have another look.") + "” Edit and submit again."
+              : (mine ? "Your " : pending.by + "'s ") + pending.kind + " request from " + when(pending.at) + (mine ? ". You are editing that version; the live one is unchanged." : ". The live block below is unchanged.")}
+          </span>
+          <Link className="btn btn-line" to={ADMIN + "/review"}>
+            Open the review queue
+          </Link>
+        </div>
+      )}
 
       <div className="ed-tabs" role="tablist">
         {TABS.map(([k, l]) => (

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { SEED, normalize } from "../data/blocks.js";
-import { auth, currentMember, need } from "./auth.js";
+import { auth, currentMember, mustReview, need } from "./auth.js";
 import { track } from "./analytics.js";
 
 // Everything the site remembers lives here, in localStorage. No backend yet:
@@ -142,11 +142,23 @@ export const actions = {
     track("copy");
   },
   // ---- workshop writes: every one checks the signed-in member's role ----
-  saveBlock(raw) {
+  // returns { queued: true } when the change went to the review queue instead of live
+  saveBlock(raw, note = "") {
     const cur = state.catalog || SEED;
     const i = cur.findIndex((b) => b.id === raw.id);
     const me = need(i < 0 ? "block.create" : "block.edit");
     const prev = cur[i];
+    const touchesPublic = (prev && prev.published !== false) || raw.published !== false;
+    if (mustReview(me) && touchesPublic) {
+      // what is live stays live; the change waits next to it
+      const { pending: _p, ...wanted } = raw; // eslint-disable-line no-unused-vars
+      const base = prev ? { ...prev } : { ...wanted, published: false, createdBy: me.username };
+      const kind = !prev || prev.published === false ? (raw.published !== false ? "publish" : "edit") : raw.published === false ? "unpublish" : "edit";
+      const entry = { ...base, pending: { snapshot: { ...wanted, updatedBy: me.username, createdBy: prev?.createdBy || me.username }, by: me.username, at: new Date().toISOString(), note, kind, status: "pending", isNew: !prev || !!prev.pending?.isNew } };
+      set({ catalog: i < 0 ? [entry, ...cur] : cur.map((b) => (b.id === raw.id ? entry : b)) });
+      auth.record("review.request", raw.id, kind + (note ? " · " + note : ""));
+      return { queued: true };
+    }
     const stamped = {
       ...raw,
       createdBy: prev?.createdBy || raw.createdBy || me.username,
@@ -155,6 +167,35 @@ export const actions = {
     const next = i < 0 ? [stamped, ...cur] : cur.map((b) => (b.id === raw.id ? stamped : b));
     set({ catalog: next });
     auth.record(i < 0 ? "block.create" : "block.edit", raw.id, "v" + (raw.version || "1.0.0"));
+    return { queued: false };
+  },
+  approveReview(id, note = "") {
+    const me = need("review.decide");
+    const cur = state.catalog || SEED;
+    const b = cur.find((x) => x.id === id);
+    if (!b || !b.pending) return;
+    const { snapshot, by, kind } = b.pending;
+    const entry = { ...snapshot, review: { status: "approved", by: me.username, at: new Date().toISOString(), note, author: by } };
+    set({ catalog: cur.map((x) => (x.id === id ? entry : x)) });
+    auth.record("review.approve", id, kind + " by " + by + (note ? " · " + note : ""));
+  },
+  rejectReview(id, note) {
+    const me = need("review.decide");
+    const cur = state.catalog || SEED;
+    set({
+      catalog: cur.map((x) => (x.id === id && x.pending ? { ...x, pending: { ...x.pending, status: "changes", feedback: note, reviewer: me.username, reviewedAt: new Date().toISOString() } } : x)),
+    });
+    auth.record("review.changes", id, note);
+  },
+  withdrawReview(id) {
+    const cur = state.catalog || SEED;
+    const me = currentMember();
+    const b = cur.find((x) => x.id === id);
+    if (!b || !b.pending || !me || (b.pending.by !== me.username && me.role !== "admin")) return;
+    // a brand-new block that never went live disappears with its request
+    const { pending, ...rest } = b; // eslint-disable-line no-unused-vars
+    set({ catalog: cur.map((x) => (x.id === id ? rest : x)) });
+    auth.record("review.withdraw", id);
   },
   deleteBlock(id) {
     need("block.delete");
@@ -163,6 +204,10 @@ export const actions = {
   },
   setPublished(id, on) {
     const me = need("block.publish");
+    if (mustReview(me)) {
+      const b = (state.catalog || SEED).find((x) => x.id === id);
+      return actions.saveBlock({ ...(b.pending ? b.pending.snapshot : b), published: on }, on ? "Please publish" : "Please take offline");
+    }
     set((s) => ({ catalog: (s.catalog || SEED).map((b) => (b.id === id ? { ...b, published: on, updatedBy: me.username } : b)) }));
     auth.record(on ? "block.publish" : "block.unpublish", id);
   },
