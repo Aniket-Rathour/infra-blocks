@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Page from "../components/Page.jsx";
 import Markdown from "../lib/markdown.jsx";
 import { useDocs } from "../lib/content.js";
 import { useBlocks } from "../lib/store.js";
-import { go, Link, useRoute } from "../lib/route.jsx";
+import { useRaf } from "../lib/dom.js";
+import { go, useRoute } from "../lib/route.jsx";
 import { toast } from "../components/Toast.jsx";
 import NotFound from "./NotFound.jsx";
 import "./pages.css";
@@ -32,134 +33,220 @@ function Helpful({ id }) {
   );
 }
 
-// All the docs are one long page, in order: Introduction, then Quick start, and
-// so on to the last one. The side list follows where you are, the address bar
-// follows too, and the footer only comes after the final page.
+// One page of the docs at a time. The docs are pinned to the window, and the
+// scroll does two jobs: it reads the current page (long pages move up as you
+// scroll), and at the end of a page it turns to the next one, with a short
+// animation, instead of lining all the text up in one long column.
+const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
 export default function Docs({ section }) {
   const DOCS = useDocs();
-  const route = useRoute(); // its counter changes on every real navigation, even to the same doc
+  const route = useRoute();
   const nBlocks = useBlocks().length;
   const groups = useMemo(() => [...new Set(DOCS.map((d) => d.group))], [DOCS]);
   const wanted = section || DOCS[0]?.id;
-  const [current, setCurrent] = useState(wanted);
-  const jumping = useRef(0); // while a click is scrolling, the scroll-spy keeps quiet
-  const els = useRef({});
 
-  const scrollTo = (id, smooth) => {
-    const el = els.current[id];
-    if (!el) return;
-    jumping.current = Date.now() + (smooth ? 900 : 200);
-    setCurrent(id);
-    if (id === DOCS[0]?.id) window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
-    else el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  const track = useRef(null);
+  const view = useRef(null);
+  const els = useRef([]);
+  const inner = useRef([]);
+  const bars = useRef([]);
+  const layout = useRef({ starts: [], reads: [], turn: 0, total: 0, viewH: 600 });
+  const [dims, setDims] = useState({ h: [], viewH: 600 });
+  const [current, setCurrent] = useState(Math.max(0, DOCS.findIndex((d) => d.id === wanted)));
+  const pending = useRef(wanted);
+
+  // how tall each page is, and how tall the window for reading is
+  useLayoutEffect(() => {
+    const read = () =>
+      setDims({
+        h: DOCS.map((_, k) => inner.current[k]?.offsetHeight || 0),
+        viewH: view.current?.clientHeight || 600,
+      });
+    read();
+    const ro = new ResizeObserver(read);
+    inner.current.forEach((el) => el && ro.observe(el));
+    if (view.current) ro.observe(view.current);
+    return () => ro.disconnect();
+  }, [DOCS, nBlocks]);
+
+  // the scroll distance of each page: reading it, then a turn to the next
+  const L = useMemo(() => {
+    const viewH = dims.viewH;
+    const turn = Math.round(Math.min(520, Math.max(260, viewH * 0.55)));
+    const starts = [];
+    const reads = [];
+    let total = 0;
+    DOCS.forEach((_, k) => {
+      const read = Math.max(0, (dims.h[k] || 0) - viewH + 40);
+      starts.push(total);
+      reads.push(read);
+      total += read + (k < DOCS.length - 1 ? turn : 0);
+    });
+    return { starts, reads, turn, total, viewH };
+  }, [DOCS, dims]);
+  layout.current = L;
+
+  const trackTop = () => (track.current ? track.current.getBoundingClientRect().top + window.scrollY : 0);
+  const jumpTo = (k, smooth) => {
+    const y = trackTop() + (layout.current.starts[k] || 0) + (k > 0 ? 1 : 0);
+    window.scrollTo({ top: y, behavior: smooth ? "smooth" : "auto" });
   };
 
-  // arriving on a page, or following a link to another doc: go to that article
+  // each frame: place every page according to the scroll
+  useRaf(() => {
+    const t = track.current;
+    if (!t) return;
+    const { starts, reads, turn, total } = layout.current;
+    const y = Math.min(total, Math.max(0, -t.getBoundingClientRect().top));
+    let i = DOCS.length - 1;
+    for (let k = 0; k < DOCS.length; k++) {
+      if (y < starts[k] + reads[k] + (k < DOCS.length - 1 ? turn : 1)) {
+        i = k;
+        break;
+      }
+    }
+    const local = y - starts[i];
+    const turning = i < DOCS.length - 1 && local > reads[i];
+    const p = turning ? ease(Math.min(1, (local - reads[i]) / turn)) : 0;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    els.current.forEach((el, k) => {
+      if (!el) return;
+      let ty = 0;
+      let op = 0;
+      let sc = 1;
+      let rx = 0;
+      let bl = 0;
+      if (k === i) {
+        ty = -Math.min(local, reads[i]);
+        op = 1;
+        if (turning) {
+          ty -= p * 56;
+          op = calm ? (p > 0.5 ? 0 : 1) : 1 - Math.min(1, p * 1.25);
+          sc = 1 - p * 0.05;
+          rx = p * 9;
+          bl = p * 7;
+        }
+      } else if (k === i + 1 && turning) {
+        ty = (1 - p) * 110;
+        op = calm ? (p > 0.5 ? 1 : 0) : Math.max(0, (p - 0.15) / 0.85);
+        sc = 1.05 - p * 0.05;
+        rx = -(1 - p) * 8;
+        bl = (1 - p) * 7;
+      }
+      el.style.opacity = op.toFixed(3);
+      el.style.visibility = op < 0.01 ? "hidden" : "visible";
+      el.style.pointerEvents = op > 0.6 ? "auto" : "none";
+      el.style.transform = "perspective(1400px) translate3d(0," + ty.toFixed(1) + "px,0) rotateX(" + rx.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+      el.style.filter = bl > 0.1 ? "blur(" + bl.toFixed(1) + "px)" : "none";
+    });
+
+    // the side list: which page, and how far through it
+    bars.current.forEach((b, k) => {
+      if (!b) return;
+      const frac = k < i ? 1 : k === i ? (reads[i] > 0 ? Math.min(1, local / reads[i]) : 1) : 0;
+      b.style.transform = "scaleY(" + (k === i + 1 && turning ? p : frac).toFixed(3) + ")";
+    });
+
+    const now = turning && p > 0.5 ? i + 1 : i;
+    if (now !== currentRef.current) {
+      currentRef.current = now;
+      setCurrent(now);
+      window.history.replaceState(null, "", "/docs/" + DOCS[now].id);
+    }
+  });
+  const currentRef = useRef(current);
+
+  // arrive on a page, or follow a link to another one
   useEffect(() => {
     if (!wanted) return;
-    scrollTo(wanted, document.documentElement.scrollTop > 0 && current !== wanted);
-  }, [wanted, route.n]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // scroll-spy: whichever article crosses the upper third of the window is current
-  useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (Date.now() < jumping.current) return;
-        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (!hit) return;
-        const id = hit.target.dataset.id;
-        setCurrent((c) => {
-          if (c !== id) window.history.replaceState(null, "", "/docs/" + id);
-          return id;
-        });
-      },
-      { rootMargin: "-18% 0px -70% 0px" },
-    );
-    Object.values(els.current).forEach((el) => el && io.observe(el));
-    return () => io.disconnect();
-  }, [DOCS]);
+    const k = DOCS.findIndex((d) => d.id === wanted);
+    if (k < 0) return;
+    pending.current = null;
+    // wait a frame so the page heights are known
+    const id = requestAnimationFrame(() => jumpTo(k, window.scrollY > 0 && currentRef.current !== k));
+    return () => cancelAnimationFrame(id);
+  }, [wanted, route.n, L.total > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!DOCS.length || (section && !DOCS.some((d) => d.id === section))) return <NotFound what="doc" />;
-  const cur = DOCS.find((d) => d.id === current) || DOCS[0];
+  const cur = DOCS[Math.min(current, DOCS.length - 1)];
 
   return (
     <Page className="docs docs-flow">
-      <div className="docs-layout">
-        <aside className="docs-side">
-          <p className="eyebrow">Docs</p>
-          {groups.map((g) => (
-            <div key={g} className="docs-group">
-              <h3 className="mono">{g}</h3>
-              <ul>
-                {DOCS.filter((d) => d.group === g).map((d) => (
-                  <li key={d.id}>
-                    <a
-                      href={"/docs/" + d.id}
-                      className={d.id === cur.id ? "on" : ""}
-                      aria-current={d.id === cur.id ? "page" : undefined}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        window.history.replaceState(null, "", "/docs/" + d.id);
-                        scrollTo(d.id, true);
-                      }}
-                    >
-                      {d.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <select className="docs-jump mac" value={cur.id} onChange={(e) => scrollTo(e.target.value, true)} aria-label="Jump to a page">
-            {DOCS.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.group} · {d.title}
-              </option>
+      <div className="dp-track" ref={track} style={{ height: L.total + L.viewH + 140 }}>
+        <div className="dp-stage">
+          <aside className="docs-side dp-side">
+            <p className="eyebrow">Docs</p>
+            {groups.map((g) => (
+              <div key={g} className="docs-group">
+                <h3 className="mono">{g}</h3>
+                <ul>
+                  {DOCS.map((d, k) =>
+                    d.group !== g ? null : (
+                      <li key={d.id}>
+                        <a
+                          href={"/docs/" + d.id}
+                          className={k === current ? "on" : ""}
+                          aria-current={k === current ? "page" : undefined}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            jumpTo(k, true);
+                          }}
+                        >
+                          <i className="dp-bar" aria-hidden="true">
+                            <b ref={(el) => (bars.current[k] = el)} />
+                          </i>
+                          {d.title}
+                        </a>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </div>
             ))}
-          </select>
-        </aside>
+            <select className="docs-jump mac" value={cur.id} onChange={(e) => jumpTo(DOCS.findIndex((d) => d.id === e.target.value), true)} aria-label="Jump to a page">
+              {DOCS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.group} · {d.title}
+                </option>
+              ))}
+            </select>
+          </aside>
 
-        <div className="docs-stream">
-          {DOCS.map((doc, i) => {
-            const next = DOCS[i + 1];
-            return (
-              <article key={doc.id} className="doc" data-id={doc.id} id={"doc-" + doc.id} ref={(el) => (els.current[doc.id] = el)}>
-                {i === 0 && (
-                  <nav className="crumbs" aria-label="Breadcrumb">
-                    <Link to="/">Home</Link> / <b>Docs</b>
-                  </nav>
-                )}
-                <p className="doc-kicker mono">
-                  {String(i + 1).padStart(2, "0")} · {doc.group}
-                </p>
-                <h1>{doc.title}</h1>
-                <p className="doc-summary">{doc.summary}</p>
-                <div className="doc-body">
-                  <Markdown source={doc.body} vars={{ blocks: nBlocks }} />
+          <div className="dp-view" ref={view}>
+            {DOCS.map((doc, k) => (
+              <article key={doc.id} className="dp-doc" id={"doc-" + doc.id} ref={(el) => (els.current[k] = el)} aria-hidden={k !== current}>
+                <div className="doc dp-inner" ref={(el) => (inner.current[k] = el)}>
+                  <span className="dp-num" aria-hidden="true">
+                    {String(k + 1).padStart(2, "0")}
+                  </span>
+                  <p className="doc-kicker mono">
+                    {doc.group} · {k + 1} of {DOCS.length}
+                  </p>
+                  <h1>{doc.title}</h1>
+                  <p className="doc-summary">{doc.summary}</p>
+                  <div className="doc-body">
+                    <Markdown source={doc.body} vars={{ blocks: nBlocks }} />
+                  </div>
+
+                  <Helpful id={doc.id} />
+
+                  {DOCS[k + 1] ? (
+                    <button className="doc-next" onClick={() => jumpTo(k + 1, true)}>
+                      <small className="mono">Keep scrolling, or</small>
+                      Next: {DOCS[k + 1].title} ↓
+                    </button>
+                  ) : (
+                    <button className="doc-next" onClick={() => go("/browse")}>
+                      <small className="mono">That was the last page</small>
+                      Browse the blocks →
+                    </button>
+                  )}
                 </div>
-
-                <Helpful id={doc.id} />
-
-                {next ? (
-                  <button
-                    className="doc-next"
-                    onClick={() => {
-                      window.history.replaceState(null, "", "/docs/" + next.id);
-                      scrollTo(next.id, true);
-                    }}
-                  >
-                    <small className="mono">Next ↓</small>
-                    {next.title}
-                  </button>
-                ) : (
-                  <button className="doc-next" onClick={() => go("/browse")}>
-                    <small className="mono">That was the last page →</small>
-                    Browse the blocks
-                  </button>
-                )}
               </article>
-            );
-          })}
+            ))}
+          </div>
         </div>
       </div>
     </Page>
