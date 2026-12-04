@@ -3,6 +3,10 @@ import { useBlocks } from "../lib/store.js";
 import { DOCS } from "../data/docs.jsx";
 import { go } from "../lib/route.jsx";
 import { lockScroll } from "../lib/scroll.js";
+import { understand } from "../lib/intent.js";
+import { copyText } from "../lib/dom.js";
+import { track } from "../lib/analytics.js";
+import { toast } from "./Toast.jsx";
 import "./Palette.css";
 
 // A command palette: ⌘K (or Ctrl K, or "/") anywhere opens it. Search blocks,
@@ -14,6 +18,7 @@ export const openPalette = () => listeners.forEach((l) => l(true));
 const PAGES = [
   { label: "Home", to: "/", hint: "Landing page" },
   { label: "Browse all blocks", to: "/browse", hint: "Search and filter" },
+  { label: "Stacks", to: "/stacks", hint: "Blocks that belong together" },
   { label: "Saved blocks", to: "/saved", hint: "Your starred blocks" },
   { label: "Docs", to: "/docs", hint: "Guides and reference" },
   { label: "For AI: Claude, VS Code, CLI", to: "/tools", hint: "Integrations" },
@@ -94,7 +99,17 @@ export default function Palette() {
     // the group with the strongest match comes first
     const best = (g) => (g.length ? g[0].s : 0);
     const all = [b, d, p].sort((x, y) => best(y) - best(x)).flat();
-    return all;
+    // plain English ("stop bots hammering my login in go") gets an answer on top
+    const it = needle ? understand(q, blocks) : null;
+    if (!it || !it.looksLikeQuestion) return all;
+    const title = (id) => blocks.find((x) => x.id === id)?.title || id;
+    const ask = [
+      { s: 9, group: "Suggested", label: it.command, hint: "Copy command", icon: "$", mono: true, action: "copy", it },
+      ...(it.stack ? [{ s: 9, group: "Suggested", label: it.stack.title + " stack", hint: it.stack.blocks.length + " blocks, one command", to: "/stacks/" + it.stack.id, icon: "◈" }] : []),
+      ...it.ids.map((id) => ({ s: 9, group: "Suggested", label: title(id), hint: "matched “" + it.reasons[id].join("”, “") + "”" + (it.lang ? " · " + it.lang : ""), to: "/blocks/" + id, query: it.lang ? { lang: it.lang } : undefined, icon: "✦" })),
+    ];
+    const seen = new Set(ask.map((r) => r.to));
+    return [...ask, ...all.filter((r) => !seen.has(r.to))];
   }, [needle, q, blocks]);
 
   useEffect(() => setSel(0), [needle]);
@@ -107,6 +122,12 @@ export default function Palette() {
 
   const choose = (r) => {
     setOpen(false);
+    if (r.action === "copy") {
+      copyText(r.label);
+      track("intent", { q: q.trim().slice(0, 120), ids: r.it.ids.join(","), lang: r.it.lang || "" });
+      toast("Command copied", { sub: "Run it in your project root", icon: "$" });
+      return;
+    }
     go(r.to, r.query);
   };
 
@@ -139,7 +160,7 @@ export default function Palette() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
-            placeholder="Search blocks, docs and pages…"
+            placeholder="Search, or describe what you need: “rate limit my login in go”"
             aria-label="Search"
             role="combobox"
             aria-expanded="true"
@@ -154,7 +175,7 @@ export default function Palette() {
             const head = r.group !== lastGroup;
             lastGroup = r.group;
             return (
-              <li key={r.group + r.label} role="presentation">
+              <li key={r.group + r.label + (r.to || "")} role="presentation">
                 {head && <p className="pal-group mono">{r.group}</p>}
                 <button
                   role="option"
@@ -167,7 +188,7 @@ export default function Palette() {
                   <span className="pal-ico" aria-hidden="true">
                     {r.icon}
                   </span>
-                  <span className="pal-label">{r.label}</span>
+                  <span className={"pal-label" + (r.mono ? " mono pal-cmd" : "")}>{r.label}</span>
                   <small>{r.hint}</small>
                 </button>
               </li>
