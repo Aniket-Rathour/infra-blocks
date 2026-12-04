@@ -7,13 +7,22 @@ import { ADMIN, clone, fromSubmission, slug } from "../../lib/admin.js";
 import { categoriesOf, languagesOf, tagsOf, variantOf } from "../../data/blocks.js";
 import { fileCountOf, isFolder } from "../../lib/files.js";
 import { go, Link } from "../../lib/route.jsx";
+import { can, useMe } from "../../lib/auth.js";
+import Bar from "./Bar.jsx";
 import "./admin.css";
 
 const day = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 // The shelf behind the shelf: every block, drafts too. Nothing here talks to a
 // server yet; the library is kept in this browser until there is a database.
-export default function Admin() {
+export default function Admin({ tab = "" }) {
+  if (tab === "inbox") return <Inbox />;
+  return <Blocks />;
+}
+
+function Blocks() {
+  const me = useMe();
+  const may = (a) => can(me, a);
   const all = useAllBlocks();
   const inbox = useStore((s) => s.submissions).filter((x) => x.status === "In review");
   const [q, setQ] = useState("");
@@ -56,14 +65,6 @@ export default function Admin() {
     toast("Deleted", { sub: b.title, icon: "×" });
   };
 
-  const accept = (sub) => {
-    const draft = fromSubmission(sub, all.map((b) => b.id));
-    actions.saveBlock(draft);
-    actions.setSubmissionStatus(sub.id, "Accepted");
-    toast("Draft created", { sub: draft.title });
-    go(ADMIN + "/edit/" + draft.id);
-  };
-
   const exportAll = () => {
     downloadText("infra-blocks-catalog.json", JSON.stringify(rawCatalog(), null, 2) + "\n");
     toast("Catalogue exported", { sub: all.length + " blocks", icon: "↓" });
@@ -86,9 +87,10 @@ export default function Admin() {
   };
 
   return (
-    <Page className="admin">
+    <Page className="admin" cta={false}>
+      <Bar tab="" />
       <PageHead
-        eyebrow="Admin · this browser only"
+        eyebrow={"Signed in as " + me.username + " · this browser only"}
         title={
           <>
             The <i>workshop.</i>
@@ -166,39 +168,9 @@ export default function Admin() {
       </div>
 
       {inbox.length > 0 && (
-        <section className="ad-inbox mac" aria-label="Submissions waiting for review">
-          <header>
-            <p className="eyebrow">Inbox · {inbox.length} waiting</p>
-            <small className="mono">From the “Submit a block” page</small>
-          </header>
-          <ul>
-            {inbox.map((sub) => (
-              <li key={sub.id}>
-                <div>
-                  <b>{sub.title}</b>
-                  <small className="mono">
-                    {sub.category} · {sub.language} · {sub.email}
-                  </small>
-                  <p>{String(sub.problem || "").slice(0, 140)}</p>
-                </div>
-                <span className="ad-row-acts">
-                  <button className="btn btn-ink" onClick={() => accept(sub)}>
-                    Make a draft →
-                  </button>
-                  <button
-                    className="btn btn-line"
-                    onClick={() => {
-                      actions.setSubmissionStatus(sub.id, "Declined");
-                      toast("Declined", { sub: sub.title, icon: "×" });
-                    }}
-                  >
-                    Decline
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Link className="ad-nudge mac" to={ADMIN + "/inbox"}>
+          <b>{inbox.length}</b> submission{inbox.length === 1 ? "" : "s"} waiting in the inbox <span aria-hidden="true">→</span>
+        </Link>
       )}
 
       <div className="ad-bar">
@@ -224,10 +196,14 @@ export default function Admin() {
           <button className="btn btn-line" onClick={exportAll}>
             Export JSON ↓
           </button>
-          <button className="btn btn-line" onClick={() => file.current?.click()}>
-            Import ↑
-          </button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={importFile} />
+          {may("catalog.import") && (
+            <>
+              <button className="btn btn-line" onClick={() => file.current?.click()}>
+                Import ↑
+              </button>
+              <input ref={file} type="file" accept="application/json,.json" hidden onChange={importFile} />
+            </>
+          )}
           <button className="btn btn-ink" onClick={() => go(ADMIN + "/new")}>
             New block +
           </button>
@@ -249,6 +225,7 @@ export default function Admin() {
                 <b>{b.title}</b>
                 <small className="mono">
                   {b.category} · {b.id} · v{b.version || "1.0.0"}
+                  {b.updatedBy && " · " + b.updatedBy}
                 </small>
               </button>
               <span className="ad-langs">
@@ -282,9 +259,15 @@ export default function Admin() {
                 <button className="ad-ic" onClick={() => duplicate(b)} title="Duplicate" aria-label={"Duplicate " + b.title}>
                   ⧉
                 </button>
-                <button className="ad-ic danger" onClick={() => remove(b)} title="Delete" aria-label={"Delete " + b.title}>
-                  ×
-                </button>
+                {may("block.delete") ? (
+                  <button className="ad-ic danger" onClick={() => remove(b)} title="Delete" aria-label={"Delete " + b.title}>
+                    ×
+                  </button>
+                ) : (
+                  <span className="ad-ic ghost" title="Only admins can delete blocks" aria-hidden="true">
+                    ×
+                  </span>
+                )}
               </span>
             </li>
           ))}
@@ -300,6 +283,7 @@ export default function Admin() {
         />
       )}
 
+      {may("catalog.reset") && (
       <p className="ad-foot mono">
         <button
           onClick={() => {
@@ -312,6 +296,92 @@ export default function Admin() {
           Reset to the built-in library ↺
         </button>
       </p>
+      )}
+    </Page>
+  );
+}
+
+// Everything people sent from the "Submit a block" page, newest first.
+function Inbox() {
+  const all = useAllBlocks();
+  const subs = useStore((s) => s.submissions);
+  const [show, setShow] = useState("In review");
+  const [open, setOpen] = useState(null);
+  const list = subs.filter((x) => show === "all" || x.status === show);
+  const n = (st) => subs.filter((x) => x.status === st).length;
+
+  const accept = (sub) => {
+    const draft = fromSubmission(sub, all.map((b) => b.id));
+    actions.saveBlock(draft);
+    actions.setSubmissionStatus(sub.id, "Accepted");
+    toast("Draft created", { sub: draft.title });
+    go(ADMIN + "/edit/" + draft.id);
+  };
+
+  return (
+    <Page className="admin" cta={false}>
+      <Bar tab="inbox" />
+      <PageHead
+        eyebrow={"Inbox · " + n("In review") + " waiting"}
+        title={
+          <>
+            Sent <i>in.</i>
+          </>
+        }
+        lede="Blocks people offered from the Submit page. Turn a good one into a draft, polish it in the editor, then publish."
+      />
+      <div className="ad-bar">
+        <div className="ad-seg mac" role="group" aria-label="Show">
+          {[
+            ["In review", "Waiting · " + n("In review")],
+            ["Accepted", "Accepted · " + n("Accepted")],
+            ["Declined", "Declined · " + n("Declined")],
+            ["all", "All · " + subs.length],
+          ].map(([k, l]) => (
+            <button key={k} className={show === k ? "on" : ""} aria-pressed={show === k} onClick={() => setShow(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {list.length ? (
+        <section className="ad-inbox mac" aria-label="Submissions">
+          <ul>
+            {list.map((sub) => (
+              <li key={sub.id}>
+                <div>
+                  <button className="ad-name" onClick={() => setOpen(open === sub.id ? null : sub.id)} aria-expanded={open === sub.id}>
+                    <b>{sub.title}</b>
+                    <small className="mono">
+                      {sub.category} · {sub.language} · {sub.email} · {day(sub.at)} · {sub.status}
+                    </small>
+                  </button>
+                  <p>{open === sub.id ? sub.problem : String(sub.problem || "").slice(0, 140)}</p>
+                  {open === sub.id && sub.code && <pre className="ad-subcode mono">{sub.code}</pre>}
+                </div>
+                {sub.status === "In review" && (
+                  <span className="ad-row-acts">
+                    <button className="btn btn-ink" onClick={() => accept(sub)}>
+                      Make a draft →
+                    </button>
+                    <button
+                      className="btn btn-line"
+                      onClick={() => {
+                        actions.setSubmissionStatus(sub.id, "Declined");
+                        toast("Declined", { sub: sub.title, icon: "×" });
+                      }}
+                    >
+                      Decline
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <Empty title={show === "In review" ? "Inbox zero." : "Nothing here."} />
+      )}
     </Page>
   );
 }

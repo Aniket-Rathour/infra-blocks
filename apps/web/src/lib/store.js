@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { SEED, normalize } from "../data/blocks.js";
+import { auth, currentMember, need } from "./auth.js";
 
 // Everything the site remembers lives here, in localStorage. No backend yet:
 // sign-in, saved blocks, waitlists, votes and submissions are all local, so
@@ -123,6 +124,7 @@ export const actions = {
     return item;
   },
   setSubmissionStatus(id, status) {
+    if (currentMember()) auth.record("inbox." + status.toLowerCase(), id);
     set((s) => ({ submissions: s.submissions.map((x) => (x.id === id ? { ...x, status } : x)) }));
   },
   withdraw(id) {
@@ -134,23 +136,40 @@ export const actions = {
   countCopy() {
     set((s) => ({ copies: s.copies + 1 }));
   },
+  // ---- workshop writes: every one checks the signed-in member's role ----
   saveBlock(raw) {
     const cur = state.catalog || SEED;
     const i = cur.findIndex((b) => b.id === raw.id);
-    const next = i < 0 ? [raw, ...cur] : cur.map((b) => (b.id === raw.id ? raw : b));
+    const me = need(i < 0 ? "block.create" : "block.edit");
+    const prev = cur[i];
+    const stamped = {
+      ...raw,
+      createdBy: prev?.createdBy || raw.createdBy || me.username,
+      updatedBy: me.username,
+    };
+    const next = i < 0 ? [stamped, ...cur] : cur.map((b) => (b.id === raw.id ? stamped : b));
     set({ catalog: next });
+    auth.record(i < 0 ? "block.create" : "block.edit", raw.id, "v" + (raw.version || "1.0.0"));
   },
   deleteBlock(id) {
+    need("block.delete");
     set((s) => ({ catalog: (s.catalog || SEED).filter((b) => b.id !== id), saved: s.saved.filter((x) => x !== id) }));
+    auth.record("block.delete", id);
   },
   setPublished(id, on) {
-    set((s) => ({ catalog: (s.catalog || SEED).map((b) => (b.id === id ? { ...b, published: on } : b)) }));
+    const me = need("block.publish");
+    set((s) => ({ catalog: (s.catalog || SEED).map((b) => (b.id === id ? { ...b, published: on, updatedBy: me.username } : b)) }));
+    auth.record(on ? "block.publish" : "block.unpublish", id);
   },
   importCatalog(list) {
+    need("catalog.import");
     set({ catalog: list });
+    auth.record("catalog.import", "", list.length + " blocks");
   },
   resetCatalog() {
+    need("catalog.reset");
     set({ catalog: null });
+    auth.record("catalog.reset");
   },
   reset() {
     set({ ...initial });

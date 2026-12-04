@@ -28,8 +28,8 @@ All routes are hash routes, so the site works on any static host. Every inner pa
 | `#/submit` | Propose a block, with validation and a list of your submissions. |
 | `#/about` | Why the library exists. |
 | `#/login`, `#/signup`, `#/account` | Sign in (email or GitHub, simulated) and an account page. |
-| `#/aniket/admin` (typed in, never linked) | The workshop: every block (drafts too), inbox of submissions, export, import and reset. |
-| `#/aniket/admin/new`, `#/aniket/admin/edit/:id` | The block editor: details, code per language, options with a live diff, a visitor preview, and version history. |
+| `/admin` (typed in, never linked) | The workshop, behind a staff ID + password. First visit creates the owner account. Tabs: Blocks, Inbox, Team, Mail, Activity. |
+| `/admin/new`, `/admin/edit/:id` | The block editor: details, code per language, options with a live diff, a visitor preview, and version history. |
 | anything else | A 404 page. |
 
 ## Blocks, languages and options

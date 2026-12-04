@@ -22,8 +22,12 @@ import About from "./pages/About.jsx";
 import Auth from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import Unsubscribe from "./pages/Unsubscribe.jsx";
 import Admin from "./pages/admin/Admin.jsx";
 import Editor from "./pages/admin/Editor.jsx";
+import Gate from "./pages/admin/Gate.jsx";
+import { Activity, Profile, Team } from "./pages/admin/Team.jsx";
+import Mail from "./pages/admin/Mail.jsx";
 import { findBlock as blockById } from "./lib/store.js";
 import { docById } from "./data/docs.jsx";
 
@@ -38,6 +42,30 @@ function Home() {
       <Footer />
     </main>
   );
+}
+
+// /admin/... : never linked from the site, and every page sits behind the staff gate
+function workshop(parts) {
+  const [, sub, bid] = parts;
+  const gated = (el, title, need) => [<Gate key={"gate-" + (sub || "")} need={need}>{el}</Gate>, title + " · Workshop"];
+  switch (sub) {
+    case "new":
+      return gated(<Editor key="new" />, "New block");
+    case "edit":
+      return bid ? gated(<Editor key={bid} id={bid} />, "Edit block") : gated(<Admin />, "Blocks");
+    case "inbox":
+      return gated(<Admin tab="inbox" />, "Inbox");
+    case "team":
+      return gated(<Team />, "Team");
+    case "activity":
+      return gated(<Activity />, "Activity", "audit.view");
+    case "mail":
+      return gated(<Mail />, "Mail", "mail.send");
+    case "me":
+      return gated(<Profile />, "Profile");
+    default:
+      return gated(<Admin />, "Blocks");
+  }
 }
 
 // route -> [page element, browser tab title]
@@ -70,14 +98,13 @@ function resolve({ page, parts, query, n }) {
       return [<Auth key="signup" mode="signup" />, "Create an account"];
     case "account":
       return [<Account />, "Account"];
-    case "aniket": {
-      // the workshop: reachable only by typing /aniket/admin
+    case "unsubscribe":
+      return [<Unsubscribe query={query} />, "Unsubscribe"];
+    case "aniket": // the old address, kept so bookmarks still work
       if (a !== "admin") return [<NotFound />, "Not found"];
-      const [, , sub, bid] = parts;
-      if (sub === "new") return [<Editor key="new" />, "New block"];
-      if (sub === "edit" && bid) return [<Editor key={bid} id={bid} />, "Edit block"];
-      return [<Admin />, "Workshop"];
-    }
+      return workshop(parts.slice(1));
+    case "admin":
+      return workshop(parts);
     default:
       return [<NotFound />, "Not found"];
   }
