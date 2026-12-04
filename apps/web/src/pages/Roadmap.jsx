@@ -1,42 +1,9 @@
 import Page, { PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
 import { actions, useStore } from "../lib/store.js";
+import { useRoadmap } from "../lib/content.js";
 import { go, Link } from "../lib/route.jsx";
 import "./pages.css";
-
-const COLUMNS = [
-  {
-    id: "now",
-    title: "Now",
-    note: "Being built",
-    items: [
-      { id: "cli", t: "Command line", d: "infra add, search and list, with tests written alongside.", tag: "Tools", base: 128, link: "/tools/cli" },
-      { id: "registry", t: "Public registry", d: "Blocks served from packages/registry as the single source of truth.", tag: "Platform", base: 96 },
-      { id: "session-cookies", t: "Session cookies", d: "Signed, rotating session cookies with sane defaults.", tag: "Auth block", base: 84 },
-    ],
-  },
-  {
-    id: "next",
-    title: "Next",
-    note: "Designed, not started",
-    items: [
-      { id: "claude", t: "Claude plugin", d: "search_blocks, get_block and add_block as plugin tools.", tag: "Tools", base: 212, link: "/tools/claude" },
-      { id: "vscode", t: "VS Code extension", d: "Add a block from the command palette.", tag: "Tools", base: 143, link: "/tools/vscode" },
-      { id: "webhooks", t: "Webhook signatures", d: "Verify and sign webhooks with replay protection.", tag: "Security block", base: 77 },
-      { id: "python", t: "Python blocks", d: "The first ten blocks, ported with pytest suites.", tag: "Language", base: 164 },
-    ],
-  },
-  {
-    id: "later",
-    title: "Later",
-    note: "Ideas we like",
-    items: [
-      { id: "rust", t: "Rust blocks", d: "Starting with rate limiting and retries.", tag: "Language", base: 91 },
-      { id: "updates", t: "Block update diffs", d: "See what changed upstream since you copied a block.", tag: "Platform", base: 58 },
-      { id: "otel", t: "OpenTelemetry setup", d: "Tracing that works in one file, exporters included.", tag: "Observability block", base: 66 },
-    ],
-  },
-];
 
 function Item({ it }) {
   const voted = useStore((s) => !!s.votes[it.id]);
@@ -45,6 +12,14 @@ function Item({ it }) {
       <span className="tag">{it.tag}</span>
       <h3>{it.t}</h3>
       <p>{it.d}</p>
+      {typeof it.progress === "number" && (
+        <div className="rm-prog" aria-label={it.progress + "% done"}>
+          <span className="rm-bar">
+            <i style={{ width: it.progress + "%" }} />
+          </span>
+          <b className="mono">{it.progress}% done</b>
+        </div>
+      )}
       <div className="rm-foot">
         <button
           className={"rm-vote" + (voted ? " on" : "")}
@@ -67,6 +42,7 @@ function Item({ it }) {
 }
 
 export default function Roadmap() {
+  const COLUMNS = useRoadmap();
   const votes = useStore((s) => Object.keys(s.votes).length);
   return (
     <Page className="roadmap">

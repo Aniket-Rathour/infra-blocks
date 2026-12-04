@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocks } from "../lib/store.js";
-import { DOCS } from "../data/docs.jsx";
+import { useDocs } from "../lib/content.js";
 import { go } from "../lib/route.jsx";
 import { lockScroll } from "../lib/scroll.js";
 import { understand } from "../lib/intent.js";
@@ -44,6 +44,7 @@ export default function Palette() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const blocks = useBlocks();
+  const docs = useDocs();
   const input = useRef(null);
   const list = useRef(null);
 
@@ -90,7 +91,7 @@ export default function Palette() {
       .slice(0, needle ? 5 : 6)
       .map(({ s, x }) => ({ s, group: "Pages", ...x, icon: "↗" }));
     const d = needle
-      ? DOCS.map((x) => ({ s: score(x.title + " " + x.summary, needle), x }))
+      ? docs.map((x) => ({ s: score(x.title + " " + x.summary, needle), x }))
           .filter((r) => r.s > 0)
           .sort((a, z) => z.s - a.s)
           .slice(0, 4)
@@ -110,7 +111,7 @@ export default function Palette() {
     ];
     const seen = new Set(ask.map((r) => r.to));
     return [...ask, ...all.filter((r) => !seen.has(r.to))];
-  }, [needle, q, blocks]);
+  }, [needle, q, blocks, docs]);
 
   useEffect(() => setSel(0), [needle]);
 

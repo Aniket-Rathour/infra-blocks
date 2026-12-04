@@ -2,7 +2,8 @@ import { useState } from "react";
 import Page, { Command, PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
 import { codeFor, variantOf } from "../data/blocks.js";
-import { STACKS, stackById, stackCommand } from "../data/stacks.js";
+import { stackCommand } from "../data/stacks.js";
+import { useStacks } from "../lib/content.js";
 import { track } from "../lib/analytics.js";
 import { downloadBlob } from "../lib/dom.js";
 import { entriesOf } from "../lib/files.js";
@@ -57,6 +58,8 @@ function StackCard({ s, blocks }) {
 
 export default function Stacks({ id }) {
   const blocks = useBlocks();
+  const STACKS = useStacks();
+  const stackById = (x) => STACKS.find((s) => s.id === x);
   const live = STACKS.filter((s) => s.blocks.every((b) => blocks.some((x) => x.id === b)));
   if (id) {
     const s = stackById(id);

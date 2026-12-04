@@ -1787,3 +1787,94 @@ button.stat:hover {
 .bp-limits li .mono {
   color: var(--muted);
 }
+
+/* ---------- docs as one long page ---------- */
+
+.docs-stream {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.docs-stream .doc {
+  scroll-margin-top: 96px;
+  padding-bottom: clamp(40px, 6vw, 72px);
+  margin-bottom: clamp(40px, 6vw, 72px);
+  border-bottom: 1px solid var(--line);
+}
+
+.docs-stream .doc:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.doc-kicker {
+  margin: 0 0 10px;
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.doc-next {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 28px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: rgb(var(--ink-rgb) / 0.05);
+  font-size: 1.15rem;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.25s var(--ease), transform 0.25s var(--ease);
+}
+
+.doc-next small {
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.doc-next:hover {
+  background: rgb(var(--ink-rgb) / 0.09);
+  transform: translateY(2px);
+}
+
+/* the last article is tall enough for its own heading to reach the top */
+.docs-stream .doc:last-child {
+  min-height: calc(100svh - 200px);
+}
+
+/* how far along a roadmap item is */
+.rm-prog {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.rm-bar {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(var(--ink-rgb) / 0.1);
+}
+
+.rm-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink);
+  transition: width 0.8s var(--ease);
+}
+
+.rm-prog b {
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}

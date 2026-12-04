@@ -1,4 +1,4 @@
-import { STACKS } from "../data/stacks.js";
+import { getStacks } from "./content.js";
 
 // "stop bots hammering my login, in go" -> token-bucket + password-hashing, --lang go.
 // No model and no network: a phrasebook of what people say when they need each block.
@@ -64,7 +64,7 @@ export function understand(q, blocks) {
   const lang = (LANGS.find(([, re]) => re.test(text)) || [])[0] || null;
   const ids = picks.map((p) => p.id);
   // if a stack covers what you asked for and you asked for most of it, offer it
-  const stack = STACKS.find((s) => ids.length >= 2 && ids.every((id) => s.blocks.includes(id)) && s.blocks.length - ids.length <= 1 && s.blocks.every((b) => live.has(b)));
+  const stack = getStacks().find((s) => ids.length >= 2 && ids.every((id) => s.blocks.includes(id)) && s.blocks.length - ids.length <= 1 && s.blocks.every((b) => live.has(b)));
   const presets = ids.map((id) => blocks.find((b) => b.id === id)).filter((b) => /prod|hardened|production|secure|safe/.test(text) && (b.presets || []).length).map((b) => b.presets[0].id);
   const target = stack ? "stack:" + stack.id : ids.join(" ");
   const command = "npx infra-blocks add " + target + (lang ? " --lang " + lang.toLowerCase() : "") + (presets.length && ids.length === 1 && !stack ? " --preset " + presets[0] : "");

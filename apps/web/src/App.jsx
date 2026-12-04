@@ -20,7 +20,7 @@ import Changelog from "./pages/Changelog.jsx";
 import Submit from "./pages/Submit.jsx";
 import Saved from "./pages/Saved.jsx";
 import Stacks from "./pages/Stacks.jsx";
-import { stackById } from "./data/stacks.js";
+import { docById, stackById } from "./lib/content.js";
 import About from "./pages/About.jsx";
 import Auth from "./pages/Auth.jsx";
 import Account from "./pages/Account.jsx";
@@ -34,7 +34,6 @@ import Mail from "./pages/admin/Mail.jsx";
 import Analytics from "./pages/admin/Analytics.jsx";
 import Review from "./pages/admin/Review.jsx";
 import { findBlock as blockById } from "./lib/store.js";
-import { docById } from "./data/docs.jsx";
 
 function Home() {
   return (

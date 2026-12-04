@@ -4,61 +4,14 @@ import MacWindow from "../components/MacWindow.jsx";
 import { ClaudeDemo, CliDemo, VsCodeDemo } from "../sections/Ai.jsx";
 import { toast } from "../components/Toast.jsx";
 import { actions, useStore, validEmail } from "../lib/store.js";
+import { useTools } from "../lib/content.js";
 import { go, Link } from "../lib/route.jsx";
 import NotFound from "./NotFound.jsx";
 import "../sections/Ai.css";
 import "./pages.css";
 
-export const TOOLS = [
-  {
-    id: "claude",
-    name: "Claude plugin",
-    short: "Claude",
-    title: "Claude · infra-blocks",
-    Demo: ClaudeDemo,
-    status: "In design",
-    progress: 0.45,
-    lede: "Describe the problem in plain words. Claude searches the library, imports the right block and runs its tests before it says done.",
-    install: "claude plugin install infra-blocks",
-    features: [
-      ["search_blocks", "Finds tested blocks by the problem you describe."],
-      ["get_block", "Reads the source, tests and notes before deciding."],
-      ["add_block", "Writes the files into your project and wires them in."],
-    ],
-  },
-  {
-    id: "vscode",
-    name: "VS Code extension",
-    short: "VS Code",
-    title: "login.ts · VS Code",
-    Demo: VsCodeDemo,
-    status: "In design",
-    progress: 0.3,
-    lede: "Search the library from the command palette and drop a block next to the file you are editing. No context switch.",
-    install: "code --install-extension infra-blocks.infra",
-    features: [
-      ["infra: add block", "Fuzzy search across every block, with previews."],
-      ["infra: update block", "Shows what changed upstream since you copied it."],
-      ["Inline notes", "Hover a block's file to read its notes and trade-offs."],
-    ],
-  },
-  {
-    id: "cli",
-    name: "Command line",
-    short: "CLI",
-    title: "terminal · infra",
-    Demo: CliDemo,
-    status: "In development",
-    progress: 0.65,
-    lede: "One command per block, from any terminal. Works in CI, in scripts, and on machines without an editor.",
-    install: "npx infra-blocks add token-bucket",
-    features: [
-      ["infra search", "Search by problem, category or language."],
-      ["infra add", "Writes the source and its tests where you want them."],
-      ["infra list", "Everything in the library, filterable, as a table or JSON."],
-    ],
-  },
-];
+// The demos are code, so a tool names the one it uses
+const DEMOS = { claude: ClaudeDemo, vscode: VsCodeDemo, cli: CliDemo };
 
 function Waitlist({ tool }) {
   const joined = useStore((s) => s.waitlist[tool.id]);
@@ -121,9 +74,11 @@ function Waitlist({ tool }) {
 }
 
 export default function Tools({ id }) {
-  const tool = TOOLS.find((t) => t.id === (id || "claude"));
+  const TOOLS = useTools();
+  const tool = TOOLS.find((t) => t.id === (id || TOOLS[0]?.id));
   const waitlist = useStore((s) => s.waitlist);
   if (!tool) return <NotFound what="tool" />;
+  const Demo = DEMOS[tool.demo] || CliDemo;
 
   return (
     <Page className="tools-page">
@@ -153,7 +108,7 @@ export default function Tools({ id }) {
       <div className="tools-stage">
         <MacWindow id={"tool-" + tool.id} title={tool.title} className="ai-win mac-dark win">
           <div className="ai-body" key={tool.id}>
-            <tool.Demo run />
+            <Demo run />
           </div>
         </MacWindow>
 
@@ -163,9 +118,9 @@ export default function Tools({ id }) {
           </p>
           <h2>{tool.name}</h2>
           <p className="tools-lede">{tool.lede}</p>
-          <div className="progress" aria-label={"Progress " + Math.round(tool.progress * 100) + "%"}>
-            <i style={{ width: tool.progress * 100 + "%" }} />
-            <span className="mono">{Math.round(tool.progress * 100)}% built</span>
+          <div className="progress" aria-label={"Progress " + tool.progress + "%"}>
+            <i style={{ width: tool.progress + "%" }} />
+            <span className="mono">{tool.progress}% built</span>
           </div>
           <ul className="tools-feats">
             {tool.features.map(([k, d]) => (

@@ -3,10 +3,11 @@ import Page, { PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
 import { actions, useAllBlocks, useStore, validEmail } from "../lib/store.js";
 import { go, goBlock, Link } from "../lib/route.jsx";
-import { TOOLS } from "./Tools.jsx";
+import { useTools } from "../lib/content.js";
 import "./pages.css";
 
 export default function Account() {
+  const TOOLS = useTools();
   const s = useStore();
   const all = useAllBlocks();
   const user = s.user;

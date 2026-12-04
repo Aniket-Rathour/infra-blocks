@@ -1,0 +1,51 @@
+// The integrations and how far along each one is. The admin can change any of this in the workshop.
+export const SEED_TOOLS = [
+  {
+    id: "claude",
+    name: "Claude plugin",
+    short: "Claude",
+    title: "Claude · infra-blocks",
+    demo: "claude",
+    status: "In design",
+    progress: 45,
+    lede: "Describe the problem in plain words. Claude searches the library, imports the right block and runs its tests before it says done.",
+    install: "claude plugin install infra-blocks",
+    features: [
+      ["search_blocks", "Finds tested blocks by the problem you describe."],
+      ["get_block", "Reads the source, tests and notes before deciding."],
+      ["add_block", "Writes the files into your project and wires them in."],
+    ],
+  },
+  {
+    id: "vscode",
+    name: "VS Code extension",
+    short: "VS Code",
+    title: "login.ts · VS Code",
+    demo: "vscode",
+    status: "In design",
+    progress: 30,
+    lede: "Search the library from the command palette and drop a block next to the file you are editing. No context switch.",
+    install: "code --install-extension infra-blocks.infra",
+    features: [
+      ["infra: add block", "Fuzzy search across every block, with previews."],
+      ["infra: update block", "Shows what changed upstream since you copied it."],
+      ["Inline notes", "Hover a block's file to read its notes and trade-offs."],
+    ],
+  },
+  {
+    id: "cli",
+    name: "Command line",
+    short: "CLI",
+    title: "terminal · infra",
+    demo: "cli",
+    status: "In development",
+    progress: 65,
+    lede: "One command per block, from any terminal. Works in CI, in scripts, and on machines without an editor.",
+    install: "npx infra-blocks add token-bucket",
+    features: [
+      ["infra search", "Search by problem, category or language."],
+      ["infra add", "Writes the source and its tests where you want them."],
+      ["infra list", "Everything in the library, filterable, as a table or JSON."],
+    ],
+  },
+];

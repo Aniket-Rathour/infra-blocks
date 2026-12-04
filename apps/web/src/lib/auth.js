@@ -36,6 +36,7 @@ export const PERMS = {
   "catalog.export": ["admin", "editor"],
   "catalog.import": ["admin"],
   "catalog.reset": ["admin"],
+  "content.edit": ["admin", "editor"],
   "registry.publish": ["admin"],
   "team.view": ["admin", "editor"],
   "team.manage": ["admin"],
