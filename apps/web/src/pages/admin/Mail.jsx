@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { digestDraft } from "../../lib/changelog.js";
 import Page, { Empty, PageHead } from "../../components/Page.jsx";
 import { toast } from "../../components/Toast.jsx";
 import { useStaff } from "../../lib/auth.js";
@@ -18,7 +19,7 @@ import {
   useMail,
   validEmail,
 } from "../../lib/mail.js";
-import { useStore } from "../../lib/store.js";
+import { useAllBlocks, useStore } from "../../lib/store.js";
 import Bar from "./Bar.jsx";
 import "./admin.css";
 
@@ -98,6 +99,15 @@ function Compose({ preset, onQueued }) {
   const big = recipients.length > 1 && !/\{\{\s*unsubscribe\s*\}\}/.test(body) && aud.kind !== "one" && !(aud.kind === "source" && aud.source === "staff");
 
   const insert = (t) => setBody((b) => b + "{{" + t + "}}");
+  const blocks = useAllBlocks();
+  const digest = (days) => {
+    const d = digestDraft(blocks, days);
+    if (!d) return toast("Nothing changed in the last " + days + " days", { sub: "Publish or update a block first", icon: "!" });
+    if (body.trim() && !window.confirm("Replace what you have written with the digest?")) return;
+    setSubject(d.subject);
+    setBody(d.body);
+    toast("Digest drafted", { sub: d.count + " block" + (d.count === 1 ? "" : "s") + " from the last " + days + " days" });
+  };
 
   const queue = () => {
     try {
@@ -198,6 +208,15 @@ function Compose({ preset, onQueued }) {
             </optgroup>
           </select>
         </label>
+        <div className="ml-digest">
+          <span className="mono">Draft from the changelog</span>
+          <button type="button" className="btn btn-line" onClick={() => digest(7)}>
+            Last 7 days
+          </button>
+          <button type="button" className="btn btn-line" onClick={() => digest(30)}>
+            Last 30 days
+          </button>
+        </div>
         <label className="field">
           <span>Subject</span>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="{{first}}, fresh blocks just landed" maxLength={140} />

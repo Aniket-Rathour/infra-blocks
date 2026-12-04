@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Page, { PageHead } from "../components/Page.jsx";
 import { Link } from "../lib/route.jsx";
+import { useBlocks } from "../lib/store.js";
+import { changelogDays } from "../lib/changelog.js";
 import "./pages.css";
 
 const ENTRIES = [
@@ -61,7 +63,18 @@ const KINDS = ["All", "Blocks", "Site"];
 
 export default function Changelog() {
   const [kind, setKind] = useState("All");
-  const list = ENTRIES.filter((e) => kind === "All" || e.kind === kind);
+  const blocks = useBlocks();
+  // entries written by the workshop itself, from each block's save history
+  const auto = changelogDays(blocks).map((d) => ({
+    v: d.date,
+    date: d.date,
+    title: d.title,
+    kind: "Blocks",
+    auto: true,
+    items: d.items.map((c) => (c.isNew ? "New: " : "") + c.title + " " + c.version + (c.note ? " · " + c.note : "")),
+    blocks: d.items.map((c) => c.id),
+  }));
+  const list = [...auto, ...ENTRIES].sort((a, z) => (a.date < z.date ? 1 : a.date > z.date ? -1 : 0)).filter((e) => kind === "All" || e.kind === kind);
   return (
     <Page className="changelog" narrow>
       <PageHead
@@ -90,13 +103,14 @@ export default function Changelog() {
 
       <ol className="cl-list">
         {list.map((e) => (
-          <li key={e.v} className="cl-item">
+          <li key={e.v + e.title} className="cl-item">
             <div className="cl-meta mono">
-              <b>v{e.v}</b>
+              <b>{e.auto ? "live" : "v" + e.v}</b>
               <span>{new Date(e.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
             </div>
             <div className="cl-card mac">
               <span className={"tag" + (e.kind === "Site" ? " tag-ink" : "")}>{e.kind}</span>
+              {e.auto && <span className="tag cl-auto">From the workshop</span>}
               <h3>{e.title}</h3>
               <ul>
                 {e.items.map((t) => (

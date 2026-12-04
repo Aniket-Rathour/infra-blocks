@@ -1736,3 +1736,7 @@ button.stat:hover {
     grid-template-columns: 1fr;
   }
 }
+.cl-auto {
+  margin-left: 6px;
+  background: rgb(var(--ink-rgb) / 0.06);
+}

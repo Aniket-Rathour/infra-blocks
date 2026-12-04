@@ -2216,3 +2216,25 @@ button.an-tr:hover { background: rgb(var(--glass-rgb) / 0.6); }
 
 .rv-langs { display: inline-flex; margin-bottom: 8px; }
 .rv-diff { max-height: 380px; overflow: auto; }
+
+/* ---------- digest from changelog ---------- */
+.ml-digest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.ml-digest > span {
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-right: auto;
+}
+.ml-digest .btn {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
