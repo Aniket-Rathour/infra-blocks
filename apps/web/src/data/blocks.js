@@ -1643,72 +1643,221 @@ const retryOptions = [
 const bucketTs = V(
   "token-bucket.ts",
   C`
+/** One bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept. */
+export class RateLimiter {
+  private buckets = new Map<string, TokenBucket>();
+
+  constructor(
+    private capacity: number,
+    private refillPerSec: number,
+    private maxKeys = 10_000,
+    private now: () => number = Date.now,
+  ) {}
+
+  take(key: string, cost = 1): boolean {
+    return this.bucket(key).take(cost);
+  }
+
+  bucket(key: string): TokenBucket {
+    let b = this.buckets.get(key);
+    if (!b) {
+      if (this.buckets.size >= this.maxKeys) this.sweep();
+      b = new TokenBucket(this.capacity, this.refillPerSec, this.now);
+      this.buckets.set(key, b);
+    }
+    return b;
+  }
+
+  private sweep(): void {
+    for (const [k, b] of this.buckets) if (b.isFull()) this.buckets.delete(k);
+    // still full of fresh keys (someone is rotating them): forget the oldest
+    for (const k of this.buckets.keys()) {
+      if (this.buckets.size < this.maxKeys) break;
+      this.buckets.delete(k);
+    }
+  }
+}
+
+/** Bursts of up to capacity, refilling at refillPerSec tokens per second. */
 export class TokenBucket {
   private tokens: number;
-  private last = Date.now();
-  constructor(private capacity: number, private refillPerSec: number) {
+  private last: number;
+
+  constructor(
+    private capacity: number,
+    private refillPerSec: number,
+    private now: () => number = Date.now,
+  ) {
+    if (!(capacity > 0) || !(refillPerSec > 0)) throw new RangeError("capacity and refillPerSec must be > 0");
     this.tokens = capacity;
+    this.last = now();
   }
+
   take(cost = 1): boolean {
-    const now = Date.now();
-    this.tokens = Math.min(
-      this.capacity,
-      this.tokens + ((now - this.last) / 1000) * this.refillPerSec,
-    );
-    this.last = now;
+    this.refill();
     if (this.tokens < cost) return false;
     this.tokens -= cost;
     return true;
   }
+
+  isFull(): boolean {
+    this.refill();
+    return this.tokens >= this.capacity;
+  }
+
+  private refill(): void {
+    const t = this.now();
+    this.tokens = Math.min(this.capacity, this.tokens + (Math.max(0, t - this.last) / 1000) * this.refillPerSec);
+    this.last = t;
+  }
 }`,
   C`
-const limiter = new TokenBucket(5, 5 / 60); // 5 per minute
+const perIp = new RateLimiter(5, 5 / 60); // bursts of 5, then 5 a minute, per IP
 
-app.post("/login", (req, res, next) => {
-  if (!limiter.take()) return res.status(429).end();
-  next();
-});`,
+app.post("/login", (req, res, next) => (perIp.take(req.ip) ? next() : res.status(429).end()));`,
   C`
+function clock() {
+  let t = 1_000_000;
+  return { now: () => t, tick: (ms: number) => (t += ms) };
+}
+
 test("allows a burst, then refuses", () => {
-  const b = new TokenBucket(3, 1);
-  expect([b.take(), b.take(), b.take(), b.take()])
-    .toEqual([true, true, true, false]);
+  const c = clock();
+  const b = new TokenBucket(3, 1, c.now);
+  expect([b.take(), b.take(), b.take(), b.take()]).toEqual([true, true, true, false]);
+});
+
+test("refills over time, never past capacity", () => {
+  const c = clock();
+  const b = new TokenBucket(2, 1, c.now);
+  b.take();
+  b.take();
+  c.tick(1000);
+  expect(b.take()).toBe(true);
+  expect(b.take()).toBe(false);
+  c.tick(60_000);
+  expect([b.take(), b.take(), b.take()]).toEqual([true, true, false]);
+});
+
+test("keys are limited separately and memory stays bounded", () => {
+  const c = clock();
+  const l = new RateLimiter(1, 1, 3, c.now);
+  expect([l.take("a"), l.take("a"), l.take("b")]).toEqual([true, false, true]);
+  for (let i = 0; i < 100; i++) l.take("k" + i);
+  expect((l as any).buckets.size).toBeLessThanOrEqual(3);
 });`,
 );
 
 const bucketGo = V(
   "bucket.go",
   GO`
+// Bucket allows bursts of up to capacity, refilling at rate tokens per second.
 type Bucket struct {
     mu       sync.Mutex
     tokens   float64
     capacity float64
-    rate     float64 // tokens per second
+    rate     float64
     last     time.Time
+    now      func() time.Time
+}
+
+func New(capacity, perSecond float64) *Bucket {
+    if capacity <= 0 || perSecond <= 0 {
+        panic("ratelimit: capacity and perSecond must be > 0")
+    }
+    return &Bucket{tokens: capacity, capacity: capacity, rate: perSecond, last: time.Now(), now: time.Now}
 }
 
 func (b *Bucket) Take(cost float64) bool {
     b.mu.Lock()
     defer b.mu.Unlock()
-    now := time.Now()
-    b.tokens = math.Min(b.capacity, b.tokens+now.Sub(b.last).Seconds()*b.rate)
-    b.last = now
+    b.refill()
     if b.tokens < cost {
         return false
     }
     b.tokens -= cost
     return true
+}
+
+func (b *Bucket) full() bool {
+    b.mu.Lock()
+    defer b.mu.Unlock()
+    b.refill()
+    return b.tokens >= b.capacity
+}
+
+func (b *Bucket) refill() {
+    t := b.now()
+    if d := t.Sub(b.last).Seconds(); d > 0 {
+        b.tokens = math.Min(b.capacity, b.tokens+d*b.rate)
+    }
+    b.last = t
+}
+
+// Limiter keeps one Bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept.
+type Limiter struct {
+    mu       sync.Mutex
+    buckets  map[string]*Bucket
+    capacity float64
+    rate     float64
+    MaxKeys  int
+}
+
+func NewLimiter(capacity, perSecond float64) *Limiter {
+    return &Limiter{buckets: map[string]*Bucket{}, capacity: capacity, rate: perSecond, MaxKeys: 10000}
+}
+
+func (l *Limiter) Allow(key string) bool { return l.Bucket(key).Take(1) }
+
+func (l *Limiter) Bucket(key string) *Bucket {
+    l.mu.Lock()
+    defer l.mu.Unlock()
+    b, ok := l.buckets[key]
+    if !ok {
+        if len(l.buckets) >= l.MaxKeys {
+            l.sweep()
+        }
+        b = New(l.capacity, l.rate)
+        l.buckets[key] = b
+    }
+    return b
+}
+
+func (l *Limiter) sweep() {
+    for k, b := range l.buckets {
+        if b.full() {
+            delete(l.buckets, k)
+        }
+    }
+    // still full of fresh keys (someone is rotating them): forget some at random
+    for k := range l.buckets {
+        if len(l.buckets) < l.MaxKeys {
+            break
+        }
+        delete(l.buckets, k)
+    }
 }`,
   GO`
-limiter := ratelimit.New(5, 5.0/60) // 5 per minute
+perIP := ratelimit.NewLimiter(5, 5.0/60) // bursts of 5, then 5 a minute, per IP
 
-if !limiter.Take(1) {
+if !perIP.Allow(clientIP) {
     http.Error(w, "slow down", http.StatusTooManyRequests)
     return
 }`,
   GO`
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) now() time.Time { return c.t }
+
+func newFake(capacity, rate float64) (*Bucket, *fakeClock) {
+    c := &fakeClock{t: time.Unix(1000, 0)}
+    b := New(capacity, rate)
+    b.now, b.last = c.now, c.t
+    return b, c
+}
+
 func TestBurstThenRefuse(t *testing.T) {
-    b := New(3, 1)
+    b, _ := newFake(3, 1)
     for i := 0; i < 3; i++ {
         if !b.Take(1) {
             t.Fatal("burst refused")
@@ -1717,45 +1866,158 @@ func TestBurstThenRefuse(t *testing.T) {
     if b.Take(1) {
         t.Fatal("expected refusal")
     }
+}
+
+func TestRefillsButNotPastCapacity(t *testing.T) {
+    b, c := newFake(2, 1)
+    b.Take(1)
+    b.Take(1)
+    c.t = c.t.Add(time.Second)
+    if !b.Take(1) || b.Take(1) {
+        t.Fatal("expected exactly one token after 1s")
+    }
+    c.t = c.t.Add(time.Minute)
+    if !b.Take(2) || b.Take(1) {
+        t.Fatal("capacity not respected")
+    }
+}
+
+func TestKeysAreSeparateAndBounded(t *testing.T) {
+    l := NewLimiter(1, 1)
+    l.MaxKeys = 3
+    if !l.Allow("a") || l.Allow("a") || !l.Allow("b") {
+        t.Fatal("keys not separate")
+    }
+    for i := 0; i < 100; i++ {
+        l.Allow(fmt.Sprint("k", i))
+    }
+    if len(l.buckets) > 3 {
+        t.Fatalf("%d buckets", len(l.buckets))
+    }
+}
+
+func TestConcurrentTakesNeverOverspend(t *testing.T) {
+    b, _ := newFake(100, 1)
+    var wg sync.WaitGroup
+    var got atomic.Int64
+    for i := 0; i < 500; i++ {
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            if b.Take(1) {
+                got.Add(1)
+            }
+        }()
+    }
+    wg.Wait()
+    if got.Load() != 100 {
+        t.Fatalf("granted %d of 100", got.Load())
+    }
 }`,
 );
 
 const bucketPy = V(
   "token_bucket.py",
   C`
+class RateLimiter:
+    """One bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept."""
+
+    def __init__(self, capacity: float, refill_per_sec: float, max_keys: int = 10_000, now=time.monotonic):
+        self.capacity, self.rate, self.max_keys, self.now = capacity, refill_per_sec, max_keys, now
+        self.buckets = {}
+        self.lock = threading.Lock()
+
+    def take(self, key: str, cost: float = 1) -> bool:
+        return self.bucket(key).take(cost)
+
+    def bucket(self, key: str) -> "TokenBucket":
+        with self.lock:
+            b = self.buckets.get(key)
+            if b is None:
+                if len(self.buckets) >= self.max_keys:
+                    self._sweep()
+                b = self.buckets[key] = TokenBucket(self.capacity, self.rate, self.now)
+            return b
+
+    def _sweep(self):
+        for k in [k for k, b in self.buckets.items() if b.is_full()]:
+            del self.buckets[k]
+        # still full of fresh keys (someone is rotating them): forget the oldest
+        for k in list(self.buckets)[: max(0, len(self.buckets) - self.max_keys + 1)]:
+            del self.buckets[k]
+
+
 class TokenBucket:
-    def __init__(self, capacity: float, refill_per_sec: float):
-        self.capacity, self.rate = capacity, refill_per_sec
-        self.tokens, self.last = capacity, time.monotonic()
+    """Bursts of up to capacity, refilling at refill_per_sec tokens per second. Thread-safe."""
+
+    def __init__(self, capacity: float, refill_per_sec: float, now=time.monotonic):
+        if capacity <= 0 or refill_per_sec <= 0:
+            raise ValueError("capacity and refill_per_sec must be > 0")
+        self.capacity, self.rate, self.now = capacity, refill_per_sec, now
+        self.tokens, self.last = capacity, now()
         self.lock = threading.Lock()
 
     def take(self, cost: float = 1) -> bool:
         with self.lock:
-            now = time.monotonic()
-            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
-            self.last = now
+            self._refill()
             if self.tokens < cost:
                 return False
             self.tokens -= cost
-            return True`,
-  C`
-limiter = TokenBucket(5, 5 / 60)  # 5 per minute
+            return True
 
-if not limiter.take():
+    def is_full(self) -> bool:
+        with self.lock:
+            self._refill()
+            return self.tokens >= self.capacity
+
+    def _refill(self):
+        t = self.now()
+        self.tokens = min(self.capacity, self.tokens + max(0.0, t - self.last) * self.rate)
+        self.last = t`,
+  C`
+per_ip = RateLimiter(5, 5 / 60)  # bursts of 5, then 5 a minute, per IP
+
+if not per_ip.take(client_ip):
     abort(429)`,
   C`
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
 def test_burst_then_refuse():
-    b = TokenBucket(3, 1)
-    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]`,
+    b = TokenBucket(3, 1, Clock())
+    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]
+
+
+def test_refills_but_not_past_capacity():
+    c = Clock()
+    b = TokenBucket(2, 1, c)
+    b.take(), b.take()
+    c.t += 1
+    assert [b.take(), b.take()] == [True, False]
+    c.t += 60
+    assert [b.take(), b.take(), b.take()] == [True, True, False]
+
+
+def test_keys_are_separate_and_bounded():
+    limiter = RateLimiter(1, 1, max_keys=3, now=Clock())
+    assert [limiter.take("a"), limiter.take("a"), limiter.take("b")] == [True, False, True]
+    for i in range(100):
+        limiter.take("k%d" % i)
+    assert len(limiter.buckets) <= 3`,
 );
 
 const bucketOptions = [
-  toggle("retry-after", "Add retryAfter()", "Tell callers how long to wait before the next request will succeed.", {
+  toggle("retry-after", "Add retryAfter()", "Tell callers how long to wait before the next request will succeed (for a Retry-After header).", {
     TypeScript: {
       on: [
         append(
           bucketTs.code,
-          ["", "  retryAfter(cost = 1): number {", "    const missing = Math.max(0, cost - this.tokens);", "    return Math.ceil((missing / this.refillPerSec) * 1000); // ms", "  }"],
+          ["", "  /** ms until take(cost) would succeed; 0 if it would now. */", "  retryAfter(cost = 1): number {", "    this.refill();", "    return Math.ceil((Math.max(0, cost - this.tokens) / this.refillPerSec) * 1000);", "  }"],
           true,
         ),
       ],
@@ -1764,11 +2026,12 @@ const bucketOptions = [
       on: [
         append(bucketGo.code, [
           "",
+          "// RetryAfter is how long until Take(cost) would succeed; 0 if it would now.",
           "func (b *Bucket) RetryAfter(cost float64) time.Duration {",
           "\tb.mu.Lock()",
           "\tdefer b.mu.Unlock()",
-          "\tmissing := math.Max(0, cost-b.tokens)",
-          "\treturn time.Duration(missing / b.rate * float64(time.Second))",
+          "\tb.refill()",
+          "\treturn time.Duration(math.Max(0, cost-b.tokens) / b.rate * float64(time.Second))",
           "}",
         ]),
       ],
@@ -1778,7 +2041,9 @@ const bucketOptions = [
         append(bucketPy.code, [
           "",
           "    def retry_after(self, cost: float = 1) -> float:",
+          '        """Seconds until take(cost) would succeed; 0 if it would now."""',
           "        with self.lock:",
+          "            self._refill()",
           "            return max(0.0, cost - self.tokens) / self.rate",
         ]),
       ],
@@ -3292,36 +3557,86 @@ const hookTs = {
   ...V(
     "src/index.ts",
     C`
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { ReplayCache } from "./replay";
-import { verify } from "./verify";
-import type { Handler, Options } from "./types";
+import { sign, verify } from "./verify";
 
 // How far a timestamp may drift from now. Older requests are treated as replays.
 const TOLERANCE_SEC = 300;
 
-export function webhooks(opts: Options): Handler {
-  const seen = new ReplayCache(TOLERANCE_SEC);
-  return (req, res, next) => {
-    const sig = req.get("x-signature") ?? "";
-    const ts = Number(req.get("x-timestamp"));
-    if (!verify(opts.secret, ts, req.rawBody, sig)) return res.status(401).end();
-    if (Math.abs(Date.now() / 1000 - ts) > TOLERANCE_SEC) return res.status(408).end();
-    if (seen.check(sig)) return res.status(409).end();
+export class WebhookError extends Error {
+  name = "WebhookError";
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Framework-free: call check() with the headers and the raw body from anywhere (Express, Next, Hono, Lambda). */
+export class Verifier {
+  private seen = new ReplayCache(TOLERANCE_SEC);
+  constructor(private secret: string, private now: () => number = () => Date.now() / 1000) {
+    if (!secret) throw new Error("webhook secret is empty");
+  }
+
+  check(timestamp: string | undefined, signature: string | undefined, rawBody: Buffer | string): void {
+    const ts = Number(timestamp);
+    const sig = String(signature ?? "").replace(/^sha256=/, "").toLowerCase();
+    if (!Number.isInteger(ts) || !sig) throw new WebhookError(400, "missing timestamp or signature");
+    if (!verify(this.secret, ts, rawBody, sig)) throw new WebhookError(401, "bad signature");
+    if (Math.abs(this.now() - ts) > TOLERANCE_SEC) throw new WebhookError(401, "timestamp outside the window");
+    if (this.seen.check(sig, this.now())) throw new WebhookError(409, "already delivered");
+  }
+}
+
+type Req = IncomingMessage & { rawBody?: Buffer };
+
+/** Express / Connect middleware. Needs req.rawBody (see the usage). */
+export function webhooks(secret: string) {
+  const v = new Verifier(secret);
+  return (req: Req, res: ServerResponse, next: () => void) => {
+    try {
+      if (!req.rawBody) throw new WebhookError(500, "rawBody missing: keep the raw bytes when parsing JSON");
+      v.check(req.headers["x-timestamp"] as string, req.headers["x-signature"] as string, req.rawBody);
+    } catch (e) {
+      const err = e as WebhookError;
+      res.statusCode = err.status ?? 400;
+      res.end(err.message);
+      return;
+    }
     next();
   };
-}`,
-    C`
-import express from "express";
-import { webhooks } from "infra-blocks/webhook-signatures";
+}
 
+export { sign, verify };`,
+    C`
 const app = express();
 app.use(express.json({ verify: (req, _res, buf) => ((req as any).rawBody = buf) }));
-app.post("/stripe", webhooks({ secret: process.env.HOOK_SECRET! }), handleEvent);`,
+app.post("/hooks/billing", webhooks(process.env.HOOK_SECRET!), handleEvent);
+
+// sending your own: headers { "x-timestamp": ts, "x-signature": sign(secret, ts, body) }`,
     C`
-test("rejects a tampered body", () => {
-  const ts = Math.floor(Date.now() / 1000);
-  const sig = sign("s3cret", ts, "{}");
-  expect(verify("s3cret", ts, "{ }", sig)).toBe(false);
+const SECRET = "s3cret";
+const now = () => 1_700_000_000;
+
+test("accepts a fresh, correctly signed body once", () => {
+  const v = new Verifier(SECRET, now);
+  const sig = sign(SECRET, now(), "{}");
+  expect(() => v.check(String(now()), sig, "{}")).not.toThrow();
+  expect(() => v.check(String(now()), sig, "{}")).toThrow("already delivered");
+});
+
+test("rejects a tampered body, a wrong secret and a stale timestamp", () => {
+  const v = new Verifier(SECRET, now);
+  expect(() => v.check(String(now()), sign(SECRET, now(), "{}"), "{ }")).toThrow("bad signature");
+  expect(() => v.check(String(now()), sign("other", now(), "{}"), "{}")).toThrow("bad signature");
+  const old = now() - 3600;
+  expect(() => v.check(String(old), sign(SECRET, old, "{}"), "{}")).toThrow("outside the window");
+});
+
+test("rejects missing headers and accepts a sha256= prefix", () => {
+  const v = new Verifier(SECRET, now);
+  expect(() => v.check(undefined, "abc", "{}")).toThrow("missing");
+  expect(() => v.check(String(now()), "sha256=" + sign(SECRET, now(), "x"), "x")).not.toThrow();
 });`,
   ),
   files: [
@@ -3330,9 +3645,13 @@ test("rejects a tampered body", () => {
       code: C`
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/** hex HMAC-SHA256 of "<timestamp>.<body>": use it to send your own webhooks too. */
+export function sign(secret: string, ts: number, body: Buffer | string): string {
+  return createHmac("sha256", secret).update(ts + ".").update(body).digest("hex");
+}
+
 export function verify(secret: string, ts: number, body: Buffer | string, sig: string): boolean {
-  const expected = createHmac("sha256", secret).update(ts + "." + body).digest("hex");
-  const a = Buffer.from(expected);
+  const a = Buffer.from(sign(secret, ts, body));
   const b = Buffer.from(sig);
   // same length first: timingSafeEqual throws on different sizes
   return a.length === b.length && timingSafeEqual(a, b);
@@ -3341,14 +3660,17 @@ export function verify(secret: string, ts: number, body: Buffer | string, sig: s
     {
       path: "src/replay.ts",
       code: C`
-// Remembers signatures it has seen, just long enough to matter.
+// Remembers signatures just long enough to matter: anything older is refused by the time check anyway.
 export class ReplayCache {
   private seen = new Map<string, number>();
   constructor(private ttlSec: number) {}
 
-  check(sig: string): boolean {
-    const now = Date.now() / 1000;
-    for (const [k, t] of this.seen) if (now - t > this.ttlSec) this.seen.delete(k);
+  /** true if sig was seen in the last ttlSec seconds */
+  check(sig: string, now: number): boolean {
+    for (const [k, t] of this.seen) {
+      if (now - t <= this.ttlSec) break; // Map keeps insertion order: the rest are newer
+      this.seen.delete(k);
+    }
     if (this.seen.has(sig)) return true;
     this.seen.set(sig, now);
     return false;
@@ -3356,47 +3678,17 @@ export class ReplayCache {
 }`,
     },
     {
-      path: "src/types.ts",
-      code: C`
-import type { NextFunction, Request, Response } from "express";
-
-export interface Options {
-  secret: string;
-}
-
-export type Handler = (req: Request & { rawBody: Buffer }, res: Response, next: NextFunction) => void;`,
-    },
-    {
-      path: "test/helpers/sign.ts",
-      code: C`
-import { createHmac } from "node:crypto";
-
-export const sign = (secret: string, ts: number, body: string) =>
-  createHmac("sha256", secret).update(ts + "." + body).digest("hex");`,
-    },
-    {
-      path: "package.json",
-      code: C`
-{
-  "name": "webhook-signatures",
-  "version": "1.0.0",
-  "type": "module",
-  "main": "src/index.ts",
-  "peerDependencies": { "express": ">=4" }
-}`,
-    },
-    {
       path: "README.md",
       code: C`
-# Webhook signatures
+# Webhook receiver
 
 Verifies that a webhook really came from the sender.
 
-- The body is signed with HMAC-SHA256 together with a timestamp.
-- Old timestamps are refused, and each signature works once.
-- Comparison is constant-time.
+- HMAC-SHA256 over "<timestamp>.<raw body>", compared in constant time.
+- Timestamps outside the window are refused, and each signature works once.
+- Headers: X-Timestamp (unix seconds) and X-Signature (hex, optional "sha256=" prefix).
 
-Give it the raw body, not the parsed JSON.`,
+Give it the raw body bytes, not parsed-and-reserialised JSON.`,
     },
   ],
 };
@@ -3405,62 +3697,150 @@ const hookGo = {
   ...V(
     "webhook.go",
     GO`
-package webhooks
-
 // How far a timestamp may drift from now. Older requests are treated as replays.
 const tolerance = 5 * time.Minute
 
+// MaxBody caps how much of a request is read before the signature is checked.
+const MaxBody = 1 << 20
+
+var (
+    ErrMissing   = errors.New("webhook: missing timestamp or signature")
+    ErrSignature = errors.New("webhook: bad signature")
+    ErrStale     = errors.New("webhook: timestamp outside the window")
+    ErrReplayed  = errors.New("webhook: already delivered")
+)
+
+// Verifier checks signatures and remembers them. Safe for concurrent use.
+type Verifier struct {
+    secret []byte
+    seen   *replayCache
+    now    func() time.Time
+}
+
+func NewVerifier(secret []byte) *Verifier {
+    if len(secret) == 0 {
+        panic("webhook: secret is empty")
+    }
+    return &Verifier{secret: secret, seen: newReplayCache(tolerance), now: time.Now}
+}
+
+// Check is framework-free: pass the two headers and the raw body.
+func (v *Verifier) Check(timestamp, signature string, body []byte) error {
+    ts, err := strconv.ParseInt(timestamp, 10, 64)
+    sig := strings.ToLower(strings.TrimPrefix(signature, "sha256="))
+    if err != nil || sig == "" {
+        return ErrMissing
+    }
+    if !hmac.Equal([]byte(Sign(v.secret, ts, body)), []byte(sig)) {
+        return ErrSignature
+    }
+    now := v.now()
+    if now.Sub(time.Unix(ts, 0)).Abs() > tolerance {
+        return ErrStale
+    }
+    if v.seen.check(sig, now) {
+        return ErrReplayed
+    }
+    return nil
+}
+
+// Handler verifies, then hands next a request whose body can be read again.
 func Handler(secret []byte, next http.Handler) http.Handler {
-    seen := newReplayCache(tolerance)
+    v := NewVerifier(secret)
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        body, _ := io.ReadAll(r.Body)
+        body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
+        if err != nil {
+            http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
+            return
+        }
+        err = v.Check(r.Header.Get("X-Timestamp"), r.Header.Get("X-Signature"), body)
+        if err != nil {
+            http.Error(w, err.Error(), statusOf(err))
+            return
+        }
         r.Body = io.NopCloser(bytes.NewReader(body))
-        ts, _ := strconv.ParseInt(r.Header.Get("X-Timestamp"), 10, 64)
-        sig := r.Header.Get("X-Signature")
-        if !verify(secret, ts, body, sig) {
-            http.Error(w, "bad signature", http.StatusUnauthorized)
-            return
-        }
-        if time.Since(time.Unix(ts, 0)).Abs() > tolerance {
-            http.Error(w, "too old", http.StatusRequestTimeout)
-            return
-        }
-        if seen.check(sig) {
-            http.Error(w, "replayed", http.StatusConflict)
-            return
-        }
         next.ServeHTTP(w, r)
     })
+}
+
+func statusOf(err error) int {
+    switch err {
+    case ErrMissing:
+        return http.StatusBadRequest
+    case ErrReplayed:
+        return http.StatusConflict
+    }
+    return http.StatusUnauthorized
 }`,
     GO`
-mux.Handle("/stripe", webhooks.Handler([]byte(os.Getenv("HOOK_SECRET")), http.HandlerFunc(handleEvent)))`,
+mux.Handle("/hooks/billing", webhooks.Handler([]byte(os.Getenv("HOOK_SECRET")), http.HandlerFunc(handleEvent)))
+
+// sending your own: set X-Timestamp and X-Signature: webhooks.Sign(secret, ts, body)`,
     GO`
-func TestRejectsTamperedBody(t *testing.T) {
-    ts := time.Now().Unix()
-    sig := sign("s3cret", ts, "{}")
-    if verify([]byte("s3cret"), ts, []byte("{ }"), sig) {
-        t.Fatal("accepted a changed body")
+var secret = []byte("s3cret")
+
+func fixed(v *Verifier, t int64) { v.now = func() time.Time { return time.Unix(t, 0) } }
+
+func TestAcceptsOnce(t *testing.T) {
+    v := NewVerifier(secret)
+    fixed(v, 1_700_000_000)
+    sig := Sign(secret, 1_700_000_000, []byte("{}"))
+    if err := v.Check("1700000000", sig, []byte("{}")); err != nil {
+        t.Fatal(err)
+    }
+    if err := v.Check("1700000000", sig, []byte("{}")); !errors.Is(err, ErrReplayed) {
+        t.Fatalf("got %v", err)
+    }
+}
+
+func TestRejectsTamperedStaleAndMissing(t *testing.T) {
+    v := NewVerifier(secret)
+    fixed(v, 1_700_000_000)
+    if err := v.Check("1700000000", Sign(secret, 1_700_000_000, []byte("{}")), []byte("{ }")); !errors.Is(err, ErrSignature) {
+        t.Fatalf("tampered: %v", err)
+    }
+    if err := v.Check("1699990000", Sign(secret, 1_699_990_000, []byte("{}")), []byte("{}")); !errors.Is(err, ErrStale) {
+        t.Fatalf("stale: %v", err)
+    }
+    if err := v.Check("", "abc", nil); !errors.Is(err, ErrMissing) {
+        t.Fatalf("missing: %v", err)
+    }
+}
+
+func TestHandlerPassesBodyOn(t *testing.T) {
+    var got string
+    h := Handler(secret, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        b, _ := io.ReadAll(r.Body)
+        got = string(b)
+    }))
+    ts := strconv.FormatInt(time.Now().Unix(), 10)
+    n, _ := strconv.ParseInt(ts, 10, 64)
+    req := httptest.NewRequest("POST", "/", strings.NewReader("{\"ok\":true}"))
+    req.Header.Set("X-Timestamp", ts)
+    req.Header.Set("X-Signature", "sha256="+Sign(secret, n, []byte("{\"ok\":true}")))
+    rec := httptest.NewRecorder()
+    h.ServeHTTP(rec, req)
+    if rec.Code != 200 || got != "{\"ok\":true}" {
+        t.Fatalf("code=%d body=%q", rec.Code, got)
     }
 }`,
   ),
   files: [
     {
-      path: "verify.go",
+      path: "sign.go",
       code: GO`
-package webhooks
-
-func verify(secret []byte, ts int64, body []byte, sig string) bool {
+// Sign is the hex HMAC-SHA256 of "<timestamp>.<body>". Use it to send your own webhooks too.
+func Sign(secret []byte, ts int64, body []byte) string {
     mac := hmac.New(sha256.New, secret)
-    fmt.Fprintf(mac, "%d.%s", ts, body)
-    want := hex.EncodeToString(mac.Sum(nil))
-    return hmac.Equal([]byte(want), []byte(sig))
+    mac.Write([]byte(strconv.FormatInt(ts, 10) + "."))
+    mac.Write(body)
+    return hex.EncodeToString(mac.Sum(nil))
 }`,
     },
     {
       path: "replay.go",
       code: GO`
-package webhooks
-
+// replayCache remembers signatures just long enough to matter: anything older fails the time check anyway.
 type replayCache struct {
     mu   sync.Mutex
     ttl  time.Duration
@@ -3471,10 +3851,9 @@ func newReplayCache(ttl time.Duration) *replayCache {
     return &replayCache{ttl: ttl, seen: map[string]time.Time{}}
 }
 
-func (c *replayCache) check(sig string) bool {
+func (c *replayCache) check(sig string, now time.Time) bool {
     c.mu.Lock()
     defer c.mu.Unlock()
-    now := time.Now()
     for k, t := range c.seen {
         if now.Sub(t) > c.ttl {
             delete(c.seen, k)
@@ -3488,34 +3867,15 @@ func (c *replayCache) check(sig string) bool {
 }`,
     },
     {
-      path: "internal/sign/sign.go",
-      code: GO`
-package sign
-
-// Sign is for tests and for sending your own webhooks.
-func Sign(secret []byte, ts int64, body []byte) string {
-    mac := hmac.New(sha256.New, secret)
-    fmt.Fprintf(mac, "%d.%s", ts, body)
-    return hex.EncodeToString(mac.Sum(nil))
-}`,
-    },
-    {
-      path: "go.mod",
-      code: GO`
-module example.com/webhooks
-
-go 1.22`,
-    },
-    {
       path: "README.md",
       code: C`
-# Webhook signatures
+# Webhook receiver
 
 Verifies that a webhook really came from the sender.
 
-- HMAC-SHA256 over the timestamp and the body.
-- Old timestamps are refused, and each signature works once.
-- Comparison is constant-time.`,
+- HMAC-SHA256 over "<timestamp>.<raw body>", compared in constant time.
+- Timestamps outside the window are refused, and each signature works once.
+- Bodies over 1 MiB are refused before any work is done.`,
     },
   ],
 };
@@ -3524,34 +3884,82 @@ const hookPy = {
   ...V(
     "webhook.py",
     C`
-from replay import ReplayCache
-from verify import verify
+from .replay import ReplayCache
+from .verify import sign, verify
+
+__all__ = ["Verifier", "WebhookError", "sign", "verify"]
 
 # How far a timestamp may drift from now. Older requests are treated as replays.
 TOLERANCE = 300
 
 
-def webhooks(secret: bytes):
-    seen = ReplayCache(TOLERANCE)
+class WebhookError(Exception):
+    def __init__(self, status: int, reason: str):
+        super().__init__(reason)
+        self.status = status
 
-    def check():
-        sig = request.headers.get("X-Signature", "")
-        ts = int(request.headers.get("X-Timestamp", "0"))
-        if not verify(secret, ts, request.get_data(), sig):
-            abort(401)
-        if abs(time.time() - ts) > TOLERANCE:
-            abort(408)
-        if seen.check(sig):
-            abort(409)
 
-    return check`,
+class Verifier:
+    """Framework-free: call check() with the two headers and the raw body (Flask, Django, FastAPI, Lambda)."""
+
+    def __init__(self, secret: bytes, now=time.time):
+        if not secret:
+            raise ValueError("webhook secret is empty")
+        self.secret, self.now = secret, now
+        self.seen = ReplayCache(TOLERANCE)
+
+    def check(self, timestamp, signature, body: bytes) -> None:
+        sig = (signature or "").removeprefix("sha256=").lower()
+        try:
+            ts = int(timestamp)
+        except (TypeError, ValueError):
+            raise WebhookError(400, "missing timestamp or signature") from None
+        if not sig:
+            raise WebhookError(400, "missing timestamp or signature")
+        if not verify(self.secret, ts, body, sig):
+            raise WebhookError(401, "bad signature")
+        now = self.now()
+        if abs(now - ts) > TOLERANCE:
+            raise WebhookError(401, "timestamp outside the window")
+        if self.seen.check(sig, now):
+            raise WebhookError(409, "already delivered")`,
     C`
-app.before_request_funcs.setdefault("stripe", []).append(webhooks(HOOK_SECRET))`,
+hooks = Verifier(os.environ["HOOK_SECRET"].encode())
+
+@app.post("/hooks/billing")
+def billing():
+    try:
+        hooks.check(request.headers.get("X-Timestamp"), request.headers.get("X-Signature"), request.get_data())
+    except WebhookError as e:
+        abort(e.status)
+    ...`,
     C`
-def test_rejects_tampered_body():
-    ts = int(time.time())
-    sig = sign(b"s3cret", ts, b"{}")
-    assert not verify(b"s3cret", ts, b"{ }", sig)`,
+from .webhook import Verifier, WebhookError, sign
+
+SECRET = b"s3cret"
+NOW = 1_700_000_000
+
+
+def test_accepts_once():
+    v = Verifier(SECRET, now=lambda: NOW)
+    sig = sign(SECRET, NOW, b"{}")
+    v.check(str(NOW), sig, b"{}")
+    with pytest.raises(WebhookError, match="already delivered"):
+        v.check(str(NOW), sig, b"{}")
+
+
+def test_rejects_tampered_stale_and_missing():
+    v = Verifier(SECRET, now=lambda: NOW)
+    with pytest.raises(WebhookError, match="bad signature"):
+        v.check(str(NOW), sign(SECRET, NOW, b"{}"), b"{ }")
+    with pytest.raises(WebhookError, match="outside the window"):
+        v.check(str(NOW - 3600), sign(SECRET, NOW - 3600, b"{}"), b"{}")
+    with pytest.raises(WebhookError, match="missing"):
+        v.check(None, "abc", b"{}")
+
+
+def test_accepts_sha256_prefix():
+    Verifier(SECRET, now=lambda: NOW).check(str(NOW), "sha256=" + sign(SECRET, NOW, b"x"), b"x")`,
   ),
   files: [
     {
@@ -3561,48 +3969,45 @@ import hashlib
 import hmac
 
 
+def sign(secret: bytes, ts: int, body: bytes) -> str:
+    """hex HMAC-SHA256 of "<timestamp>.<body>". Use it to send your own webhooks too."""
+    return hmac.new(secret, str(ts).encode() + b"." + body, hashlib.sha256).hexdigest()
+
+
 def verify(secret: bytes, ts: int, body: bytes, sig: str) -> bool:
-    want = hmac.new(secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(want, sig)`,
+    return hmac.compare_digest(sign(secret, ts, body), sig)`,
     },
     {
       path: "replay.py",
       code: C`
-import time
+import threading
 
 
 class ReplayCache:
+    """Remembers signatures just long enough to matter: anything older fails the time check anyway."""
+
     def __init__(self, ttl: float):
         self.ttl, self.seen = ttl, {}
+        self.lock = threading.Lock()
 
-    def check(self, sig: str) -> bool:
-        now = time.time()
-        self.seen = {k: t for k, t in self.seen.items() if now - t <= self.ttl}
-        if sig in self.seen:
-            return True
-        self.seen[sig] = now
-        return False`,
-    },
-    {
-      path: "tests/conftest.py",
-      code: C`
-import hashlib
-import hmac
-
-
-def sign(secret: bytes, ts: int, body: bytes) -> str:
-    return hmac.new(secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()`,
+    def check(self, sig: str, now: float) -> bool:
+        with self.lock:
+            self.seen = {k: t for k, t in self.seen.items() if now - t <= self.ttl}
+            if sig in self.seen:
+                return True
+            self.seen[sig] = now
+            return False`,
     },
     {
       path: "README.md",
       code: C`
-# Webhook signatures
+# Webhook receiver
 
 Verifies that a webhook really came from the sender.
 
-- HMAC-SHA256 over the timestamp and the body.
-- Old timestamps are refused, and each signature works once.
-- Comparison is constant-time.`,
+- HMAC-SHA256 over "<timestamp>.<raw body>", compared in constant time.
+- Timestamps outside the window are refused, and each signature works once.
+- Headers: X-Timestamp (unix seconds) and X-Signature (hex, optional "sha256=" prefix).`,
     },
   ],
 };
@@ -3633,10 +4038,10 @@ const hookOptions = [
       },
     },
   ),
-  toggle("log", "Log rejected requests", "Print a line when a signature is wrong, so attacks show up in your logs.", {
-    TypeScript: { on: [rep(hookTs.code, "if (!verify(opts.secret, ts, req.rawBody, sig)) return res.status(401).end();", 'if (!verify(opts.secret, ts, req.rawBody, sig)) { console.warn("webhook: bad signature"); return res.status(401).end(); }')] },
-    Go: { on: [after(hookGo.code, "if !verify(secret, ts, body, sig) {", '\tlog.Println("webhook: bad signature")')] },
-    Python: { on: [after(hookPy.code, "if not verify(secret, ts, request.get_data(), sig):", '    logging.warning("webhook: bad signature")')] },
+  toggle("log", "Log rejected requests", "Print a line when a request is refused, so attacks show up in your logs.", {
+    TypeScript: { on: [after(hookTs.code, "const err = e as WebhookError;", 'console.warn("webhook refused: " + err.message);')] },
+    Go: { on: [after(hookGo.code, 'err = v.Check(r.Header.Get("X-Timestamp"), r.Header.Get("X-Signature"), body)', "if err != nil {", '\tslog.Warn("webhook refused", "err", err, "path", r.URL.Path)', "}")] },
+    Python: { on: [after(hookPy.code, "def check(self, timestamp, signature, body: bytes) -> None:", "    try:", "        self._check(timestamp, signature, body)", "    except WebhookError as e:", '        logging.getLogger("webhooks").warning("webhook refused: %s", e)', "        raise", "", "def _check(self, timestamp, signature, body: bytes) -> None:")] },
   }),
 ];
 
@@ -3795,15 +4200,17 @@ export const SEED = [
     category: "Security",
     languages: ["TypeScript", "Go", "Python"],
     variants: { TypeScript: hookTs, Go: hookGo, Python: hookPy },
-    deps: "standard library (+ Express for the TypeScript version)",
-    updated: "2026-12-02",
+    deps: "none: standard library only (works with Express, Flask, net/http or no framework)",
+    updated: "2026-12-04",
     note: "A whole folder: verify signatures, refuse old requests, accept each one once.",
     about:
       "A small folder you drop into a project. It checks the HMAC signature on incoming webhooks, refuses requests with old timestamps, and remembers signatures so the same request cannot be replayed.",
     notes: [
       "It needs the raw request body. A parsed and re-serialised body will not match the signature.",
+      "Signature first, then the time window, then replay: 400 missing headers, 401 bad or stale, 409 already delivered.",
+      "Verifier.check is framework-free; the Express middleware and Go Handler are thin wrappers. Go caps bodies at 1 MiB before hashing.",
+      "sign() is exported, so the same folder sends webhooks your partners can verify.",
       "The replay cache is in memory; use a shared store if you run more than one instance.",
-      "Signature checks are constant-time, so they do not leak how close a guess was.",
     ],
     options: hookOptions,
   },
@@ -3887,13 +4294,15 @@ export const SEED = [
     languages: ["TypeScript", "Go", "Python"],
     variants: { TypeScript: bucketTs, Go: bucketGo, Python: bucketPy },
     deps: "none",
-    updated: "2026-11-30",
+    updated: "2026-12-04",
     note: "A token bucket that refills over time. Cheap and easy to reason about.",
     about:
       "A small in-memory token bucket. Each request takes a token; tokens refill at a steady rate up to a cap, which allows short bursts but holds a long-term average.",
     notes: [
-      "In-memory: use one bucket per key, or swap the store for Redis.",
-      "Time is read once per call, so it is safe under load.",
+      "RateLimiter keeps one bucket per key (IP, user, API key); TokenBucket is there when you need just one.",
+      "Memory is bounded: past maxKeys, idle buckets are swept first, then the oldest. Rotating keys can't fill your RAM.",
+      "Thread-safe in Go and Python; the Go test hammers one bucket from 500 goroutines and it never overspends.",
+      "In-memory, so it limits per instance. For a fleet, put the same logic behind Redis (a Lua script or INCR + EXPIRE).",
     ],
     options: bucketOptions,
   },

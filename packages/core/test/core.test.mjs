@@ -103,7 +103,7 @@ test("folder blocks keep their tree and export from the entry file", async () =>
   const ws = await openWorkspace(nodeFs, d);
   const r = await add(ws, reg, ["webhook-signatures"], {});
   assert.ok(r.added[0].files.some((p) => p.endsWith("webhook-signatures/src/verify.ts")));
-  assert.deepEqual(r.added[0].exports, ["webhooks"]);
+  assert.deepEqual(r.added[0].exports, ["WebhookError", "Verifier", "webhooks", "sign", "verify"]);
   assert.match(await readFile(join(d, "blocks/webhook-signatures/index.ts"), "utf8"), /"\.\/src\/index"/);
 });
 

@@ -33,9 +33,9 @@ Signed tokens bound to the session. Bearer requests are skipped.
 A whole folder: verify signatures, refuse old requests, accept each one once.
 
 - Category: Security · tags: http, crypto, webhooks
-- Languages: TypeScript (`webhooks`), Go (`Handler`), Python (`webhooks`)
+- Languages: TypeScript (`WebhookError`, `Verifier`, `webhooks`, `sign`, `verify`), Go (`NewVerifier`, `Handler`, `Verifier`, `MaxBody`), Python (`Verifier`, `WebhookError`, `sign`, `verify`)
 - Options: `window` = **five** / one / fifteen; `log` = **off** / on
-- Needs: standard library (+ Express for the TypeScript version)
+- Needs: none: standard library only (works with Express, Flask, net/http or no framework)
 
 ## cors-allowlist — CORS allowlist
 
@@ -68,7 +68,7 @@ Backoff between attempts, then give up cleanly. Add jitter and logging with a cl
 A token bucket that refills over time. Cheap and easy to reason about.
 
 - Category: Reliability · tags: rate-limit, resilience
-- Languages: TypeScript (`TokenBucket`), Go (`Bucket`), Python (`TokenBucket`)
+- Languages: TypeScript (`RateLimiter`, `TokenBucket`), Go (`New`, `NewLimiter`, `Bucket`, `Limiter`), Python (`RateLimiter`, `TokenBucket`)
 - Options: `retry-after` = **off** / on
 
 ## circuit-breaker — Circuit breaker

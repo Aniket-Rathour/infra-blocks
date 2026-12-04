@@ -203,12 +203,13 @@ export function planBlock(block, opts = {}) {
   // tests are written as if the block were in scope; on disk they import it
   const test = files.find((f) => f.kind === "test");
   if (test && names.length) {
-    const spec = "./" + stripExt(main);
+    // the test sits next to the main file, so it imports it by its own name
+    const spec = "./" + baseName(stripExt(main));
     // Python tests may also reach for module-level names (MASK, request_id) that aren't in __all__
     const extra = lang === "Python" ? [...code.matchAll(/^([A-Za-z]\w*)\s*(?::[^=\n]+)?=(?!=)/gm)].map((m) => m[1]).filter((n) => !names.includes(n)) : [];
     const uses = [...names, ...new Set(extra)].filter((n) => new RegExp("\\b" + n + "\\b").test(test.content));
     if (uses.length && lang === "Python" && !/^from \.\S* import/m.test(test.content))
-      test.content = "from ." + stripExt(main).replace(/\//g, ".") + " import " + uses.join(", ") + "\n\n" + test.content;
+      test.content = "from ." + baseName(stripExt(main)) + " import " + uses.join(", ") + "\n\n" + test.content;
     if (uses.length && (lang === "TypeScript" || lang === "JavaScript") && !new RegExp("from [\"']" + spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"']").test(test.content))
       test.content = "import { " + uses.join(", ") + ' } from "' + spec + '";\n' + test.content;
   }

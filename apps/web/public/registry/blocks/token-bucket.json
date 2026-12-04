@@ -10,36 +10,38 @@
   "variants": {
     "TypeScript": {
       "filename": "token-bucket.ts",
-      "code": "export class TokenBucket {\n  private tokens: number;\n  private last = Date.now();\n  constructor(private capacity: number, private refillPerSec: number) {\n    this.tokens = capacity;\n  }\n  take(cost = 1): boolean {\n    const now = Date.now();\n    this.tokens = Math.min(\n      this.capacity,\n      this.tokens + ((now - this.last) / 1000) * this.refillPerSec,\n    );\n    this.last = now;\n    if (this.tokens < cost) return false;\n    this.tokens -= cost;\n    return true;\n  }\n}",
-      "usage": "const limiter = new TokenBucket(5, 5 / 60); // 5 per minute\n\napp.post(\"/login\", (req, res, next) => {\n  if (!limiter.take()) return res.status(429).end();\n  next();\n});",
-      "tests": "test(\"allows a burst, then refuses\", () => {\n  const b = new TokenBucket(3, 1);\n  expect([b.take(), b.take(), b.take(), b.take()])\n    .toEqual([true, true, true, false]);\n});"
+      "code": "/** One bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept. */\nexport class RateLimiter {\n  private buckets = new Map<string, TokenBucket>();\n\n  constructor(\n    private capacity: number,\n    private refillPerSec: number,\n    private maxKeys = 10_000,\n    private now: () => number = Date.now,\n  ) {}\n\n  take(key: string, cost = 1): boolean {\n    return this.bucket(key).take(cost);\n  }\n\n  bucket(key: string): TokenBucket {\n    let b = this.buckets.get(key);\n    if (!b) {\n      if (this.buckets.size >= this.maxKeys) this.sweep();\n      b = new TokenBucket(this.capacity, this.refillPerSec, this.now);\n      this.buckets.set(key, b);\n    }\n    return b;\n  }\n\n  private sweep(): void {\n    for (const [k, b] of this.buckets) if (b.isFull()) this.buckets.delete(k);\n    // still full of fresh keys (someone is rotating them): forget the oldest\n    for (const k of this.buckets.keys()) {\n      if (this.buckets.size < this.maxKeys) break;\n      this.buckets.delete(k);\n    }\n  }\n}\n\n/** Bursts of up to capacity, refilling at refillPerSec tokens per second. */\nexport class TokenBucket {\n  private tokens: number;\n  private last: number;\n\n  constructor(\n    private capacity: number,\n    private refillPerSec: number,\n    private now: () => number = Date.now,\n  ) {\n    if (!(capacity > 0) || !(refillPerSec > 0)) throw new RangeError(\"capacity and refillPerSec must be > 0\");\n    this.tokens = capacity;\n    this.last = now();\n  }\n\n  take(cost = 1): boolean {\n    this.refill();\n    if (this.tokens < cost) return false;\n    this.tokens -= cost;\n    return true;\n  }\n\n  isFull(): boolean {\n    this.refill();\n    return this.tokens >= this.capacity;\n  }\n\n  private refill(): void {\n    const t = this.now();\n    this.tokens = Math.min(this.capacity, this.tokens + (Math.max(0, t - this.last) / 1000) * this.refillPerSec);\n    this.last = t;\n  }\n}",
+      "usage": "const perIp = new RateLimiter(5, 5 / 60); // bursts of 5, then 5 a minute, per IP\n\napp.post(\"/login\", (req, res, next) => (perIp.take(req.ip) ? next() : res.status(429).end()));",
+      "tests": "function clock() {\n  let t = 1_000_000;\n  return { now: () => t, tick: (ms: number) => (t += ms) };\n}\n\ntest(\"allows a burst, then refuses\", () => {\n  const c = clock();\n  const b = new TokenBucket(3, 1, c.now);\n  expect([b.take(), b.take(), b.take(), b.take()]).toEqual([true, true, true, false]);\n});\n\ntest(\"refills over time, never past capacity\", () => {\n  const c = clock();\n  const b = new TokenBucket(2, 1, c.now);\n  b.take();\n  b.take();\n  c.tick(1000);\n  expect(b.take()).toBe(true);\n  expect(b.take()).toBe(false);\n  c.tick(60_000);\n  expect([b.take(), b.take(), b.take()]).toEqual([true, true, false]);\n});\n\ntest(\"keys are limited separately and memory stays bounded\", () => {\n  const c = clock();\n  const l = new RateLimiter(1, 1, 3, c.now);\n  expect([l.take(\"a\"), l.take(\"a\"), l.take(\"b\")]).toEqual([true, false, true]);\n  for (let i = 0; i < 100; i++) l.take(\"k\" + i);\n  expect((l as any).buckets.size).toBeLessThanOrEqual(3);\n});"
     },
     "Go": {
       "filename": "bucket.go",
-      "code": "type Bucket struct {\n\tmu       sync.Mutex\n\ttokens   float64\n\tcapacity float64\n\trate     float64 // tokens per second\n\tlast     time.Time\n}\n\nfunc (b *Bucket) Take(cost float64) bool {\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tnow := time.Now()\n\tb.tokens = math.Min(b.capacity, b.tokens+now.Sub(b.last).Seconds()*b.rate)\n\tb.last = now\n\tif b.tokens < cost {\n\t\treturn false\n\t}\n\tb.tokens -= cost\n\treturn true\n}",
-      "usage": "limiter := ratelimit.New(5, 5.0/60) // 5 per minute\n\nif !limiter.Take(1) {\n\thttp.Error(w, \"slow down\", http.StatusTooManyRequests)\n\treturn\n}",
-      "tests": "func TestBurstThenRefuse(t *testing.T) {\n\tb := New(3, 1)\n\tfor i := 0; i < 3; i++ {\n\t\tif !b.Take(1) {\n\t\t\tt.Fatal(\"burst refused\")\n\t\t}\n\t}\n\tif b.Take(1) {\n\t\tt.Fatal(\"expected refusal\")\n\t}\n}"
+      "code": "// Bucket allows bursts of up to capacity, refilling at rate tokens per second.\ntype Bucket struct {\n\tmu       sync.Mutex\n\ttokens   float64\n\tcapacity float64\n\trate     float64\n\tlast     time.Time\n\tnow      func() time.Time\n}\n\nfunc New(capacity, perSecond float64) *Bucket {\n\tif capacity <= 0 || perSecond <= 0 {\n\t\tpanic(\"ratelimit: capacity and perSecond must be > 0\")\n\t}\n\treturn &Bucket{tokens: capacity, capacity: capacity, rate: perSecond, last: time.Now(), now: time.Now}\n}\n\nfunc (b *Bucket) Take(cost float64) bool {\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tb.refill()\n\tif b.tokens < cost {\n\t\treturn false\n\t}\n\tb.tokens -= cost\n\treturn true\n}\n\nfunc (b *Bucket) full() bool {\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tb.refill()\n\treturn b.tokens >= b.capacity\n}\n\nfunc (b *Bucket) refill() {\n\tt := b.now()\n\tif d := t.Sub(b.last).Seconds(); d > 0 {\n\t\tb.tokens = math.Min(b.capacity, b.tokens+d*b.rate)\n\t}\n\tb.last = t\n}\n\n// Limiter keeps one Bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept.\ntype Limiter struct {\n\tmu       sync.Mutex\n\tbuckets  map[string]*Bucket\n\tcapacity float64\n\trate     float64\n\tMaxKeys  int\n}\n\nfunc NewLimiter(capacity, perSecond float64) *Limiter {\n\treturn &Limiter{buckets: map[string]*Bucket{}, capacity: capacity, rate: perSecond, MaxKeys: 10000}\n}\n\nfunc (l *Limiter) Allow(key string) bool { return l.Bucket(key).Take(1) }\n\nfunc (l *Limiter) Bucket(key string) *Bucket {\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\tb, ok := l.buckets[key]\n\tif !ok {\n\t\tif len(l.buckets) >= l.MaxKeys {\n\t\t\tl.sweep()\n\t\t}\n\t\tb = New(l.capacity, l.rate)\n\t\tl.buckets[key] = b\n\t}\n\treturn b\n}\n\nfunc (l *Limiter) sweep() {\n\tfor k, b := range l.buckets {\n\t\tif b.full() {\n\t\t\tdelete(l.buckets, k)\n\t\t}\n\t}\n\t// still full of fresh keys (someone is rotating them): forget some at random\n\tfor k := range l.buckets {\n\t\tif len(l.buckets) < l.MaxKeys {\n\t\t\tbreak\n\t\t}\n\t\tdelete(l.buckets, k)\n\t}\n}",
+      "usage": "perIP := ratelimit.NewLimiter(5, 5.0/60) // bursts of 5, then 5 a minute, per IP\n\nif !perIP.Allow(clientIP) {\n\thttp.Error(w, \"slow down\", http.StatusTooManyRequests)\n\treturn\n}",
+      "tests": "type fakeClock struct{ t time.Time }\n\nfunc (c *fakeClock) now() time.Time { return c.t }\n\nfunc newFake(capacity, rate float64) (*Bucket, *fakeClock) {\n\tc := &fakeClock{t: time.Unix(1000, 0)}\n\tb := New(capacity, rate)\n\tb.now, b.last = c.now, c.t\n\treturn b, c\n}\n\nfunc TestBurstThenRefuse(t *testing.T) {\n\tb, _ := newFake(3, 1)\n\tfor i := 0; i < 3; i++ {\n\t\tif !b.Take(1) {\n\t\t\tt.Fatal(\"burst refused\")\n\t\t}\n\t}\n\tif b.Take(1) {\n\t\tt.Fatal(\"expected refusal\")\n\t}\n}\n\nfunc TestRefillsButNotPastCapacity(t *testing.T) {\n\tb, c := newFake(2, 1)\n\tb.Take(1)\n\tb.Take(1)\n\tc.t = c.t.Add(time.Second)\n\tif !b.Take(1) || b.Take(1) {\n\t\tt.Fatal(\"expected exactly one token after 1s\")\n\t}\n\tc.t = c.t.Add(time.Minute)\n\tif !b.Take(2) || b.Take(1) {\n\t\tt.Fatal(\"capacity not respected\")\n\t}\n}\n\nfunc TestKeysAreSeparateAndBounded(t *testing.T) {\n\tl := NewLimiter(1, 1)\n\tl.MaxKeys = 3\n\tif !l.Allow(\"a\") || l.Allow(\"a\") || !l.Allow(\"b\") {\n\t\tt.Fatal(\"keys not separate\")\n\t}\n\tfor i := 0; i < 100; i++ {\n\t\tl.Allow(fmt.Sprint(\"k\", i))\n\t}\n\tif len(l.buckets) > 3 {\n\t\tt.Fatalf(\"%d buckets\", len(l.buckets))\n\t}\n}\n\nfunc TestConcurrentTakesNeverOverspend(t *testing.T) {\n\tb, _ := newFake(100, 1)\n\tvar wg sync.WaitGroup\n\tvar got atomic.Int64\n\tfor i := 0; i < 500; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tif b.Take(1) {\n\t\t\t\tgot.Add(1)\n\t\t\t}\n\t\t}()\n\t}\n\twg.Wait()\n\tif got.Load() != 100 {\n\t\tt.Fatalf(\"granted %d of 100\", got.Load())\n\t}\n}"
     },
     "Python": {
       "filename": "token_bucket.py",
-      "code": "class TokenBucket:\n    def __init__(self, capacity: float, refill_per_sec: float):\n        self.capacity, self.rate = capacity, refill_per_sec\n        self.tokens, self.last = capacity, time.monotonic()\n        self.lock = threading.Lock()\n\n    def take(self, cost: float = 1) -> bool:\n        with self.lock:\n            now = time.monotonic()\n            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)\n            self.last = now\n            if self.tokens < cost:\n                return False\n            self.tokens -= cost\n            return True",
-      "usage": "limiter = TokenBucket(5, 5 / 60)  # 5 per minute\n\nif not limiter.take():\n    abort(429)",
-      "tests": "def test_burst_then_refuse():\n    b = TokenBucket(3, 1)\n    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]"
+      "code": "class RateLimiter:\n    \"\"\"One bucket per key (IP, user id, API key). Memory stays bounded: idle buckets are swept.\"\"\"\n\n    def __init__(self, capacity: float, refill_per_sec: float, max_keys: int = 10_000, now=time.monotonic):\n        self.capacity, self.rate, self.max_keys, self.now = capacity, refill_per_sec, max_keys, now\n        self.buckets = {}\n        self.lock = threading.Lock()\n\n    def take(self, key: str, cost: float = 1) -> bool:\n        return self.bucket(key).take(cost)\n\n    def bucket(self, key: str) -> \"TokenBucket\":\n        with self.lock:\n            b = self.buckets.get(key)\n            if b is None:\n                if len(self.buckets) >= self.max_keys:\n                    self._sweep()\n                b = self.buckets[key] = TokenBucket(self.capacity, self.rate, self.now)\n            return b\n\n    def _sweep(self):\n        for k in [k for k, b in self.buckets.items() if b.is_full()]:\n            del self.buckets[k]\n        # still full of fresh keys (someone is rotating them): forget the oldest\n        for k in list(self.buckets)[: max(0, len(self.buckets) - self.max_keys + 1)]:\n            del self.buckets[k]\n\n\nclass TokenBucket:\n    \"\"\"Bursts of up to capacity, refilling at refill_per_sec tokens per second. Thread-safe.\"\"\"\n\n    def __init__(self, capacity: float, refill_per_sec: float, now=time.monotonic):\n        if capacity <= 0 or refill_per_sec <= 0:\n            raise ValueError(\"capacity and refill_per_sec must be > 0\")\n        self.capacity, self.rate, self.now = capacity, refill_per_sec, now\n        self.tokens, self.last = capacity, now()\n        self.lock = threading.Lock()\n\n    def take(self, cost: float = 1) -> bool:\n        with self.lock:\n            self._refill()\n            if self.tokens < cost:\n                return False\n            self.tokens -= cost\n            return True\n\n    def is_full(self) -> bool:\n        with self.lock:\n            self._refill()\n            return self.tokens >= self.capacity\n\n    def _refill(self):\n        t = self.now()\n        self.tokens = min(self.capacity, self.tokens + max(0.0, t - self.last) * self.rate)\n        self.last = t",
+      "usage": "per_ip = RateLimiter(5, 5 / 60)  # bursts of 5, then 5 a minute, per IP\n\nif not per_ip.take(client_ip):\n    abort(429)",
+      "tests": "class Clock:\n    def __init__(self):\n        self.t = 1000.0\n\n    def __call__(self):\n        return self.t\n\n\ndef test_burst_then_refuse():\n    b = TokenBucket(3, 1, Clock())\n    assert [b.take(), b.take(), b.take(), b.take()] == [True, True, True, False]\n\n\ndef test_refills_but_not_past_capacity():\n    c = Clock()\n    b = TokenBucket(2, 1, c)\n    b.take(), b.take()\n    c.t += 1\n    assert [b.take(), b.take()] == [True, False]\n    c.t += 60\n    assert [b.take(), b.take(), b.take()] == [True, True, False]\n\n\ndef test_keys_are_separate_and_bounded():\n    limiter = RateLimiter(1, 1, max_keys=3, now=Clock())\n    assert [limiter.take(\"a\"), limiter.take(\"a\"), limiter.take(\"b\")] == [True, False, True]\n    for i in range(100):\n        limiter.take(\"k%d\" % i)\n    assert len(limiter.buckets) <= 3"
     }
   },
   "deps": "none",
-  "updated": "2026-11-30",
+  "updated": "2026-12-04",
   "note": "A token bucket that refills over time. Cheap and easy to reason about.",
   "about": "A small in-memory token bucket. Each request takes a token; tokens refill at a steady rate up to a cap, which allows short bursts but holds a long-term average.",
   "notes": [
-    "In-memory: use one bucket per key, or swap the store for Redis.",
-    "Time is read once per call, so it is safe under load."
+    "RateLimiter keeps one bucket per key (IP, user, API key); TokenBucket is there when you need just one.",
+    "Memory is bounded: past maxKeys, idle buckets are swept first, then the oldest. Rotating keys can't fill your RAM.",
+    "Thread-safe in Go and Python; the Go test hammers one bucket from 500 goroutines and it never overspends.",
+    "In-memory, so it limits per instance. For a fleet, put the same logic behind Redis (a Lua script or INCR + EXPIRE)."
   ],
   "options": [
     {
       "id": "retry-after",
       "label": "Add retryAfter()",
-      "help": "Tell callers how long to wait before the next request will succeed.",
+      "help": "Tell callers how long to wait before the next request will succeed (for a Retry-After header).",
       "type": "toggle",
       "default": "off",
       "choices": [
@@ -56,13 +58,14 @@
         "TypeScript": {
           "on": [
             {
-              "at": 17,
+              "at": 67,
               "del": 0,
               "ins": [
                 "",
+                "  /** ms until take(cost) would succeed; 0 if it would now. */",
                 "  retryAfter(cost = 1): number {",
-                "    const missing = Math.max(0, cost - this.tokens);",
-                "    return Math.ceil((missing / this.refillPerSec) * 1000); // ms",
+                "    this.refill();",
+                "    return Math.ceil((Math.max(0, cost - this.tokens) / this.refillPerSec) * 1000);",
                 "  }"
               ]
             }
@@ -71,15 +74,16 @@
         "Go": {
           "on": [
             {
-              "at": 20,
+              "at": 86,
               "del": 0,
               "ins": [
                 "",
+                "// RetryAfter is how long until Take(cost) would succeed; 0 if it would now.",
                 "func (b *Bucket) RetryAfter(cost float64) time.Duration {",
                 "\tb.mu.Lock()",
                 "\tdefer b.mu.Unlock()",
-                "\tmissing := math.Max(0, cost-b.tokens)",
-                "\treturn time.Duration(missing / b.rate * float64(time.Second))",
+                "\tb.refill()",
+                "\treturn time.Duration(math.Max(0, cost-b.tokens) / b.rate * float64(time.Second))",
                 "}"
               ]
             }
@@ -88,12 +92,14 @@
         "Python": {
           "on": [
             {
-              "at": 15,
+              "at": 55,
               "del": 0,
               "ins": [
                 "",
                 "    def retry_after(self, cost: float = 1) -> float:",
+                "        \"\"\"Seconds until take(cost) would succeed; 0 if it would now.\"\"\"",
                 "        with self.lock:",
+                "            self._refill()",
                 "            return max(0.0, cost - self.tokens) / self.rate"
               ]
             }
