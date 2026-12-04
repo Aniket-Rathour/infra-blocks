@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Page, { Command, PageHead } from "../components/Page.jsx";
 import { toast } from "../components/Toast.jsx";
 import { codeFor, variantOf } from "../data/blocks.js";
 import { stackCommand } from "../data/stacks.js";
 import { useStacks } from "../lib/content.js";
+import { useTheme } from "../lib/theme.js";
+import { surfaceURL } from "../lib/surfaces.js";
+import { useReveal } from "../lib/dom.js";
 import { track } from "../lib/analytics.js";
 import { downloadBlob } from "../lib/dom.js";
 import { entriesOf } from "../lib/files.js";
@@ -34,25 +37,47 @@ function zipStack(stack, blocks, lang) {
   toast("Downloaded " + stack.id + ".zip", { sub: files.length + " files · " + lang, icon: "↓" });
 }
 
-function StackCard({ s, blocks }) {
+// Each stack as a row: a big title, and its blocks laid out as printed tiles that
+// slide into place when the row comes into view.
+const SURFACE = ["ink", "glass", "paper", "rule", "dots"];
+const TEX = { ink: "stone", glass: "glass", paper: "news", rule: "chart", dots: "crumpled" };
+const SIZES = [[2, 1], [1, 1], [1, 1], [1, 2], [1, 1], [2, 1]];
+
+function StackRow({ s, blocks, n, tex }) {
+  const ref = useReveal(0.2);
   const list = s.blocks.map((id) => blocks.find((b) => b.id === id)).filter(Boolean);
   const langs = ["TypeScript", "Go", "Python"].filter((l) => list.every((b) => b.languages.includes(l)));
   return (
-    <Link to={"/stacks/" + s.id} className="st-card mac" style={{ "--a": s.tone[0], "--b": s.tone[1] }}>
-      <span className="st-glow" aria-hidden="true" />
-      <span className="st-n mono">{list.length} blocks</span>
-      <h3>{s.title}</h3>
-      <p>{s.tagline}</p>
-      <ul>
-        {list.map((b) => (
-          <li key={b.id}>
-            <i aria-hidden="true" />
-            {b.title}
-          </li>
-        ))}
-      </ul>
-      <small className="mono">{langs.length ? "Complete in " + langs.join(" · ") : "Mixed languages"}</small>
-    </Link>
+    <article className="stk-row reveal" ref={ref} style={tex}>
+      <Link to={"/stacks/" + s.id} className="stk-in" aria-label={s.title + ": " + list.length + " blocks"}>
+        <span className="stk-n mono">{String(n + 1).padStart(2, "0")}</span>
+        <span className="stk-copy">
+          <span className="stk-title">{s.title}</span>
+          <span className="stk-tag">{s.tagline}</span>
+          <span className="stk-meta">
+            <b>{list.length} blocks</b>
+            {langs.map((l) => (
+              <i key={l}>{l}</i>
+            ))}
+          </span>
+        </span>
+        <span className="stk-board" aria-hidden="true">
+          {list.map((b, k) => {
+            const [w, h] = SIZES[k % SIZES.length];
+            const kind = SURFACE[(n + k) % SURFACE.length];
+            return (
+              <i key={b.id} className={"stk-tile face-" + kind} style={{ gridColumn: "span " + w, gridRow: "span " + h, "--k": k }}>
+                <small className="mono">{String(k + 1).padStart(2, "0")}</small>
+                <b>{b.title}</b>
+              </i>
+            );
+          })}
+        </span>
+        <span className="stk-go" aria-hidden="true">
+          ↗
+        </span>
+      </Link>
+    </article>
   );
 }
 
@@ -61,24 +86,36 @@ export default function Stacks({ id }) {
   const STACKS = useStacks();
   const stackById = (x) => STACKS.find((s) => s.id === x);
   const live = STACKS.filter((s) => s.blocks.every((b) => blocks.some((x) => x.id === b)));
+  const theme = useTheme();
+  const tex = useMemo(() => {
+    const out = {};
+    SURFACE.forEach((kind) => {
+      const on = kind === "ink" ? (theme === "light" ? "dark" : "light") : theme === "light" ? "light" : "dark";
+      out["--tex-" + kind] = "url(" + surfaceURL(TEX[kind], on) + ")";
+    });
+    return out;
+  }, [theme]);
   if (id) {
     const s = stackById(id);
     return s ? <StackPage s={s} blocks={blocks} /> : <NotFound what="stack" />;
   }
   return (
     <Page className="stacks">
-      <PageHead
-        eyebrow={"Stacks · " + live.length}
-        title={
-          <>
-            Blocks that <i>belong together.</i>
-          </>
-        }
-        lede="Each stack is a few blocks that solve one bigger job. Add them all with one command, or take the lot as a zip."
-      />
-      <div className="st-grid">
-        {live.map((s) => (
-          <StackCard key={s.id} s={s} blocks={blocks} />
+      <header className="stk-head">
+        <p className="hero-pill">
+          <i aria-hidden="true" /> <b>{live.length}</b> stacks, one command each
+        </p>
+        <h1>
+          <span>Blocks that</span>
+          <span>
+            belong <i>together.</i>
+          </span>
+        </h1>
+        <p className="stk-lede">Each stack is a few blocks that solve one bigger job. Add them all with one command, or take the lot as a zip.</p>
+      </header>
+      <div className="stk-list" role="list">
+        {live.map((s, n) => (
+          <StackRow key={s.id} s={s} blocks={blocks} n={n} tex={tex} />
         ))}
       </div>
     </Page>

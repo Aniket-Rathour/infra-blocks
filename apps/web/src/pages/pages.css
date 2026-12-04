@@ -1878,3 +1878,231 @@ button.stat:hover {
   text-transform: uppercase;
   color: var(--text-3);
 }
+
+/* ---------- stacks: big rows with printed tiles ---------- */
+
+.stk-head {
+  display: grid;
+  gap: 18px;
+  padding-top: clamp(8px, 2vw, 24px);
+  max-width: 1360px;
+}
+
+.stk-head h1 {
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(3.4rem, 10vw, 10rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  color: var(--ink);
+}
+
+.stk-head h1 span:last-child {
+  padding-left: 0.5em;
+  font-size: 0.62em;
+  font-weight: 300;
+  line-height: 1.1;
+}
+
+.stk-head h1 i {
+  font-family: var(--serif);
+  font-size: 1.15em;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.stk-lede {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.stk-list {
+  margin-top: clamp(36px, 6vw, 80px);
+  border-bottom: 1px solid var(--ink);
+}
+
+.stk-row {
+  border-top: 1px solid var(--ink);
+}
+
+.stk-in {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1.1fr) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  padding: clamp(22px, 3vw, 44px) 0;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.stk-n {
+  align-self: start;
+  padding-top: 0.7em;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.stk-copy {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.stk-title {
+  font-family: "Anton", "Inter Tight", sans-serif;
+  font-size: clamp(2.6rem, 6.4vw, 6.4rem);
+  line-height: 1;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: 1.4px var(--ink);
+  transition: color 0.45s var(--ease), letter-spacing 0.45s var(--ease);
+}
+
+.stk-in:hover .stk-title,
+.stk-in:focus-visible .stk-title {
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.stk-tag {
+  max-width: 34ch;
+  font-size: clamp(1rem, 1.4vw, 1.25rem);
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.stk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stk-meta b,
+.stk-meta i {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-style: normal;
+  font-weight: 500;
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.3);
+}
+
+.stk-meta b {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+
+/* the blocks of the stack, as printed tiles that slide in */
+.stk-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: clamp(54px, 6.4vw, 92px);
+  grid-auto-flow: dense;
+  gap: 8px;
+}
+
+.stk-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 9px 11px;
+  overflow: hidden;
+  border-radius: 12px;
+  font-style: normal;
+  color: var(--ink);
+  background-size: 200px 200px;
+  opacity: 0;
+  transform: translate(calc(var(--k) * 14px - 30px), 40px) rotate(calc(var(--k) * 2deg - 4deg)) scale(0.94);
+  transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.5s ease, box-shadow 0.35s var(--ease);
+  transition-delay: calc(var(--k) * 90ms);
+  box-shadow: 0 8px 18px rgb(var(--ink-rgb) / 0.1);
+}
+
+.stk-row.in .stk-tile {
+  opacity: 1;
+  transform: none;
+}
+
+.stk-tile small {
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  opacity: 0.6;
+}
+
+.stk-tile b {
+  font-size: clamp(0.72rem, 1vw, 0.92rem);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.stk-in:hover .stk-tile {
+  transition-delay: calc(var(--k) * 40ms);
+  transform: translateY(-5px);
+  box-shadow: 0 16px 30px rgb(var(--ink-rgb) / 0.18);
+}
+
+.stk-in:hover .stk-tile:nth-child(even) {
+  transform: translateY(-9px) rotate(-1deg);
+}
+
+.stk-go {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  font-size: 1.1rem;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease), transform 0.4s var(--ease);
+}
+
+.stk-in:hover .stk-go {
+  background: var(--ink);
+  color: var(--paper);
+  transform: rotate(45deg);
+}
+
+@media (max-width: 900px) {
+  .stk-in {
+    grid-template-columns: minmax(0, 1fr) 40px;
+  }
+
+  .stk-n {
+    display: none;
+  }
+
+  .stk-board {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .stk-go {
+    grid-column: 2;
+    grid-row: 1;
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stk-tile {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+.stk-head .hero-pill {
+  justify-self: start;
+}
+
+.stk-tile.face-ink {
+  color: var(--paper);
+}
