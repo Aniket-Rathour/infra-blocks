@@ -17,17 +17,17 @@ All routes are hash routes, so the site works on any static host. Every inner pa
 
 | Route | Page |
 | --- | --- |
-| `#/` | Landing page |
-| `#/browse` | Every block, with a filter sidebar (search, category, language, customizable, saved, sort) and a card or list view. Filters stay in the URL. |
-| `#/blocks/:id` | One block: pick a language, flip the admin's toggles and choices and watch the code change, copy a matching install command, share the exact setup by link. |
-| `#/saved` | Starred blocks, with one command to add them all and a download of the lot. |
-| `#/docs/:page` | Introduction, quick start, anatomy of a block, CLI, Claude plugin, VS Code, writing a block, FAQ. |
-| `#/tools/:id` | Claude plugin, VS Code and CLI, each with its live demo, progress and a waitlist. |
-| `#/roadmap` | Now, next and later, with votes. |
-| `#/changelog` | What changed, filterable. |
-| `#/submit` | Propose a block, with validation and a list of your submissions. |
-| `#/about` | Why the library exists. |
-| `#/login`, `#/signup`, `#/account` | Sign in (email or GitHub, simulated) and an account page. |
+| `/` | Landing page |
+| `/browse` | Every block, with a filter sidebar (search, category, language, customizable, saved, sort) and a card or list view. Filters stay in the URL. |
+| `/blocks/:id` | One block: pick a language, flip the admin's toggles and choices and watch the code change, copy a matching install command, share the exact setup by link. |
+| `/saved` | Starred blocks, with one command to add them all and a download of the lot. |
+| `/docs/:page` | Introduction, quick start, anatomy of a block, CLI, Claude plugin, VS Code, writing a block, FAQ. |
+| `/tools/:id` | Claude plugin, VS Code and CLI, each with its live demo, progress and a waitlist. |
+| `/roadmap` | Now, next and later, with votes. |
+| `/changelog` | What changed, filterable. |
+| `/submit` | Propose a block, with validation and a list of your submissions. |
+| `/about` | Why the library exists. |
+| `/login`, `#/signup`, `#/account` | Sign in (email or GitHub, simulated) and an account page. |
 | `/admin` (typed in, never linked) | The workshop, behind a staff ID + password. First visit creates the owner account. Tabs: Blocks, Inbox, Team, Mail, Activity. |
 | `/admin/new`, `/admin/edit/:id` | The block editor: details, code per language, options with a live diff, a visitor preview, and version history. |
 | anything else | A 404 page. |

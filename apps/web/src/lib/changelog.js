@@ -36,7 +36,7 @@ export function changelogDays(blocks) {
   }));
 }
 
-const line = (c) => "• " + c.title + " " + c.version + (c.isNew ? " (new)" : "") + (c.note ? ": " + c.note : "") + "\n  {{site}}/#/blocks/" + c.id;
+const line = (c) => "• " + c.title + " " + c.version + (c.isNew ? " (new)" : "") + (c.note ? ": " + c.note : "") + "\n  {{site}}/blocks/" + c.id;
 
 /** a ready-to-edit mail for the last `days` days; null when nothing happened */
 export function digestDraft(blocks, days = 7) {

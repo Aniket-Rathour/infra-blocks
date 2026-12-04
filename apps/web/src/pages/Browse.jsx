@@ -37,7 +37,7 @@ function syncUrl(f) {
   if (f.folders) p.set("folders", "1");
   if (f.saved) p.set("saved", "1");
   const s = p.toString();
-  history.replaceState(null, "", "#/browse" + (s ? "?" + s : ""));
+  history.replaceState(null, "", "/browse" + (s ? "?" + s : ""));
 }
 
 const Check = ({ on, children, count, onClick }) => (

@@ -113,7 +113,7 @@ export function render(text, c) {
     name,
     email: c.email,
     site,
-    unsubscribe: site + "/#/unsubscribe?e=" + encodeURIComponent(c.email),
+    unsubscribe: site + "/unsubscribe?e=" + encodeURIComponent(c.email),
     date: new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }),
   };
   return String(text || "").replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k in vars ? vars[k] : m));

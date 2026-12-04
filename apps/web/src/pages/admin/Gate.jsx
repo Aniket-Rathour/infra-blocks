@@ -7,12 +7,11 @@ import { Link } from "../../lib/route.jsx";
 import "../pages.css";
 import "./admin.css";
 
-// Everything under /admin passes through here. Three doors, in order:
-//   nobody exists yet  -> create the owner account (only ever once)
+// Everything under /admin passes through here. Two doors, in order:
 //   not signed in      -> staff ID + password
 //   temporary password -> choose your own before anything else
 export default function Gate({ children, need }) {
-  const { ready, me } = useStaff();
+  const { me } = useStaff();
 
   // a busy editor should not be signed out mid-sentence
   useEffect(() => {
@@ -26,7 +25,6 @@ export default function Gate({ children, need }) {
     };
   }, [me]);
 
-  if (!ready) return <Setup />;
   if (!me) return <Login />;
   if (me.mustChange) return <FirstPassword me={me} />;
   if (need && !can(me, need))
@@ -117,55 +115,6 @@ function useForm(init) {
     }
   };
   return { f, set, err, setErr, busy, run };
-}
-
-function Setup() {
-  const { f, set, err, setErr, busy, run } = useForm({ username: "", name: "", email: "", password: "", again: "" });
-  const submit = run(async () => {
-    if (f.password !== f.again) return setErr("The two passwords are different.");
-    const m = await auth.setupOwner(f);
-    toast("Workshop is yours", { sub: "Signed in as " + m.username });
-  });
-  return (
-    <Shell
-      eyebrow="First run"
-      title={
-        <>
-          Claim the <i>workshop.</i>
-        </>
-      }
-      sub="Nobody owns this workshop yet. The account you make now is the owner: the only one who can delete blocks, add employees and send mail. There are no default passwords."
-    >
-      <form className="form" onSubmit={submit} noValidate>
-        <label className="field">
-          <span>Admin ID</span>
-          <input value={f.username} onChange={set("username")} autoComplete="username" placeholder="aniket" spellCheck={false} />
-          {f.username && cleanId(f.username) !== f.username && <small className="mono gate-hint">Will be saved as “{cleanId(f.username)}”</small>}
-        </label>
-        <label className="field">
-          <span>Your name</span>
-          <input value={f.name} onChange={set("name")} autoComplete="name" placeholder="Aniket Rathour" />
-        </label>
-        <label className="field">
-          <span>Email (for replies to mail you send)</span>
-          <input type="email" value={f.email} onChange={set("email")} autoComplete="email" placeholder="you@company.com" />
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <PasswordInput value={f.password} onChange={set("password")} auto="new-password" placeholder="10+ characters, mixed" />
-          <Meter pw={f.password} ctx={[f.username, f.name]} />
-        </label>
-        <label className="field">
-          <span>Password again</span>
-          <PasswordInput value={f.again} onChange={set("again")} auto="new-password" />
-        </label>
-        {err && <p className="gate-err" role="alert">{err}</p>}
-        <button className="btn btn-ink auth-go" type="submit" disabled={busy}>
-          {busy ? "Locking it in…" : "Create owner account"}
-        </button>
-      </form>
-    </Shell>
-  );
 }
 
 function Login() {

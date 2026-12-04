@@ -82,6 +82,35 @@ function commit(next) {
   emit();
 }
 
+// The owner account is made in advance, so there is no first-run screen. Only a
+// salted PBKDF2 hash is kept here, never the password itself. Change the password
+// from the profile page once you are in.
+const OWNER = {
+  id: "m_owner",
+  username: "aniket",
+  name: "Aniket Rathour",
+  email: "aniketrathour9911@gmail.com",
+  role: "admin",
+  owner: true,
+  status: "active",
+  mustChange: false,
+  createdAt: "2026-12-04T00:00:00.000Z",
+  createdBy: "seed",
+  lastLogin: null,
+  salt: "3edbc0f5afbb99463f176a84c25df38f",
+  rounds: 210000,
+  hash: "b7dc712fd07a579f1c3279bfdc239f01f488117af1e8642a672bf5ff9fb7fd54",
+};
+
+if (!db.members.length) {
+  db = { ...db, members: [OWNER] };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+  } catch {
+    /* private mode: memory only */
+  }
+}
+
 function setSession(s) {
   session = s;
   try {
@@ -211,34 +240,6 @@ export const mustReview = (who) => !!who && who.role !== "admin" && !!db.setting
 
 // ---- actions ----
 export const auth = {
-  // the very first account: only possible while nobody exists
-  async setupOwner({ username, name, email, password }) {
-    if (db.members.length) throw new Error("The workshop already has an owner.");
-    const id = cleanId(username);
-    const bad = checkId(id, []);
-    if (bad) throw new Error(bad);
-    const s = strength(password, [id, name]);
-    if (s.score < 3) throw new Error("Choose a stronger password: " + (s.problems[0] || "make it longer"));
-    const m = {
-      id: uid(),
-      username: id,
-      name: String(name || "").trim() || id,
-      email: String(email || "").trim(),
-      role: "admin",
-      owner: true,
-      status: "active",
-      mustChange: false,
-      createdAt: new Date().toISOString(),
-      createdBy: "setup",
-      lastLogin: new Date().toISOString(),
-      ...(await hashNew(password)),
-    };
-    db = { ...db, members: [m] };
-    commit({ members: [m], audit: log("setup", id, "Owner account created", m) });
-    setSession({ uid: m.id, exp: Date.now() + SESSION_MS, at: Date.now() });
-    return m;
-  },
-
   async login(username, password, remember = false) {
     const id = cleanId(username);
     const lock = db.lock[id];

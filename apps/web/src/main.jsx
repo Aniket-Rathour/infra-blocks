@@ -4,10 +4,8 @@ import "./styles.css";
 import App from "./App.jsx";
 import "./dark.css";
 
-// "/admin" typed as a normal path becomes the hash route the app reads
-// (the old "/aniket/admin" address still works and lands in the same place)
-const m = window.location.pathname.match(/^(.*?)\/(?:aniket\/)?(admin(?:\/.*)?)$/);
-if (m) window.history.replaceState(null, "", (m[1] || "") + "/#/" + m[2].replace(/\/$/, ""));
+// Old links look like "/#/blocks/retry-backoff"; show them as "/blocks/retry-backoff"
+if (window.location.hash.startsWith("#/")) window.history.replaceState(null, "", window.location.hash.slice(1));
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

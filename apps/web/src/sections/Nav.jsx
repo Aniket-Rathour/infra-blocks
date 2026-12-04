@@ -49,7 +49,7 @@ export default function Nav({ page }) {
     <header className={"nav mac" + (dark ? " nav-dark" : "") + (open ? " nav-open" : "")}>
       <a
         className="nav-brand"
-        href="#/"
+        href="/"
         onClick={(e) => {
           e.preventDefault();
           goHome();

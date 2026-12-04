@@ -82,7 +82,7 @@ export default function BlockPage({ id, query = {} }) {
     const o = b.options.filter((x) => choiceOf(x, values) !== x.default).map((x) => x.id + ":" + choiceOf(x, values));
     if (o.length) p.set("o", o.join(","));
     const q = p.toString();
-    history.replaceState(null, "", "#/blocks/" + b.id + (q ? "?" + q : ""));
+    history.replaceState(null, "", "/blocks/" + b.id + (q ? "?" + q : ""));
   }, [b, curLang, first, values]);
 
   const result = useMemo(() => (b ? codeFor(b, curLang, values) : null), [b, curLang, values]);
