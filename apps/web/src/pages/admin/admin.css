@@ -2238,3 +2238,68 @@ button.an-tr:hover { background: rgb(var(--glass-rgb) / 0.6); }
   padding: 6px 12px;
   font-size: 0.8rem;
 }
+
+/* history timeline + compare */
+.ed-timeline li {
+  position: relative;
+  padding-left: 26px;
+}
+.ed-timeline li::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgb(var(--ink-rgb) / 0.12);
+}
+.ed-timeline li:first-child::before {
+  top: 22px;
+}
+.ed-timeline li:last-child::before {
+  bottom: calc(100% - 22px);
+}
+.ed-dot {
+  position: absolute;
+  left: 2px;
+  top: 18px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+}
+.ed-timeline li.now .ed-dot {
+  background: var(--ink);
+}
+.ed-timeline li.open {
+  background: rgb(var(--ink-rgb) / 0.02);
+}
+.ed-hist-diff {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 6px;
+}
+.ed-hist-diff > p {
+  margin: 0;
+  font-size: 0.66rem;
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+}
+.ed-pin {
+  font-size: 0.7rem;
+  color: var(--text-2);
+}
+.ed-pin button {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ed-hist li > .ed-hist-diff {
+  flex: 0 0 100%;
+  min-width: 0;
+}

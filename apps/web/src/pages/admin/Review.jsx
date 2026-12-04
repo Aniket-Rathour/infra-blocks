@@ -20,7 +20,7 @@ const FIELDS = [
 ];
 
 // what changed between the live block and the request, field by field and line by line
-function Changes({ live: raw, next }) {
+export function Changes({ live: raw, next }) {
   const live = raw && { ...raw, version: raw.version || "1.0.0" };
   const [lang, setLang] = useState(next.languages[0]);
   const fields = FIELDS.filter(([k]) => String(live?.[k] ?? "") !== String(next[k] ?? ""));

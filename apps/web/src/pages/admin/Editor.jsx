@@ -15,6 +15,7 @@ import { ADMIN, availableLanguages, clone, defaultFile, diffRows, emptyBlock, ne
 import { actions, rawBlock, useAllBlocks } from "../../lib/store.js";
 import { go, Link } from "../../lib/route.jsx";
 import NotFound from "../NotFound.jsx";
+import { Changes } from "./Review.jsx";
 import "./admin.css";
 
 const TABS = [
@@ -563,6 +564,8 @@ function Preview({ d, lang, setLang }) {
 
 function History({ d, set, isNew }) {
   const list = d.history || [];
+  const [open, setOpen] = useState(null); // version being compared
+  const [pin, setPin] = useState(null); // compare two old versions: pinned base
   if (isNew || !list.length)
     return (
       <div className="ed-empty">
@@ -570,38 +573,80 @@ function History({ d, set, isNew }) {
         <p>Every save becomes a version you can come back to. Add a note when you save so future you knows why.</p>
       </div>
     );
+  const current = strip(d);
+  const restore = (h) => {
+    set((x) => ({ ...clone(h.snapshot), history: x.history, version: x.version }));
+    toast("Loaded v" + h.version, { sub: "Save to keep it as a new version", icon: "↺" });
+    setOpen(null);
+  };
+  const pinned = pin && list.find((h) => h.version + h.at === pin);
   return (
     <div className="ed-pane">
-      <p className="ed-hint">The newest version is on top. Restoring loads an old version into the editor; nothing changes until you save.</p>
-      <ul className="ed-hist">
-        {list.map((h, i) => (
-          <li key={h.version + h.at} className={i === 0 ? "now" : ""}>
-            <div>
-              <b className="mono">v{h.version}</b>
-              <span className="mono">{when(h.at)}</span>
-              {i === 0 && <em className="tag tag-ink">Current</em>}
-              <p>{h.note || "No note."}</p>
-              <small className="mono">
-                {h.snapshot.languages.join(" · ")} · {h.snapshot.options.length} options
-              </small>
-            </div>
-            <span className="ad-row-acts">
-              <button
-                className="btn btn-line"
-                disabled={i === 0}
-                onClick={() => {
-                  set((x) => ({ ...clone(h.snapshot), history: x.history, version: x.version }));
-                  toast("Loaded v" + h.version, { sub: "Save to keep it", icon: "↺" });
-                }}
-              >
-                Restore
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <p className="ed-hint">
+        Newest on top. <b>Compare</b> shows what changed since that version; pin one and compare another to diff two old versions. Restoring loads it into the editor; nothing is live until you save.
+      </p>
+      {pinned && (
+        <p className="ed-pin mono">
+          Comparing against v{pinned.version} · <button onClick={() => setPin(null)}>unpin</button>
+        </p>
+      )}
+      <ol className="ed-hist ed-timeline">
+        {list.map((h, i) => {
+          const k = h.version + h.at;
+          const prev = list[i + 1];
+          return (
+            <li key={k} className={(i === 0 ? "now" : "") + (open === k ? " open" : "")}>
+              <span className="ed-dot" aria-hidden="true" />
+              <div>
+                <b className="mono">v{h.version}</b>
+                <span className="mono">
+                  {when(h.at)}
+                  {h.by && " · " + h.by}
+                </span>
+                {i === 0 && <em className="tag tag-ink">Current</em>}
+                {pin === k && <em className="tag">Pinned</em>}
+                <p>{h.note || "No note."}</p>
+                <small className="mono">
+                  {h.snapshot.languages.join(" · ")} · {h.snapshot.options.length} options
+                  {prev && " · " + changeCount(prev.snapshot, h.snapshot) + " vs v" + prev.version}
+                </small>
+              </div>
+              <span className="ad-row-acts">
+                <button className="btn btn-line" onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
+                  {open === k ? "Hide" : "Compare"}
+                </button>
+                {i > 0 && (
+                  <button className="btn btn-line" onClick={() => setPin(pin === k ? null : k)} title="Use as the base for comparisons">
+                    {pin === k ? "Unpin" : "Pin"}
+                  </button>
+                )}
+                <button className="btn btn-line" disabled={i === 0} onClick={() => restore(h)}>
+                  Restore
+                </button>
+              </span>
+              {open === k && (
+                <div className="ed-hist-diff">
+                  <p className="mono">
+                    {pinned && pinned !== h ? "v" + pinned.version + " → v" + h.version : i === 0 && prev ? "v" + prev.version + " → v" + h.version : "v" + h.version + " → what is in the editor now"}
+                  </p>
+                  <Changes key={k + pin} live={pinned && pinned !== h ? pinned.snapshot : i === 0 && prev ? prev.snapshot : h.snapshot} next={pinned && pinned !== h ? h.snapshot : i === 0 && prev ? h.snapshot : current} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
+}
+
+// "3 changes": fields + languages whose code differs
+function changeCount(a, b) {
+  let n = ["title", "category", "note", "about", "deps"].filter((k) => String(a[k] ?? "") !== String(b[k] ?? "")).length;
+  const langs = new Set([...(a.languages || []), ...(b.languages || [])]);
+  langs.forEach((l) => (a.variants?.[l]?.code ?? "") !== (b.variants?.[l]?.code ?? "") && n++);
+  if ((a.options || []).length !== (b.options || []).length) n++;
+  return n ? n + " change" + (n === 1 ? "" : "s") : "no changes";
 }
 
 // ---------------------------------------------------------------- presets
@@ -828,7 +873,7 @@ export default function Editor({ id }) {
     // keep the last 15 saves; a seeded block gets its "original" first
     let history = d.history || [];
     if (!isNew && !history.length) history = [{ version: base.version, at: base.updated + "T00:00:00Z", note: "Original", snapshot: strip(base) }];
-    if (isNew || dirty) history = [{ version: entry.version, at: now, note: note.trim() || (isNew ? "First version" : ""), snapshot: strip(entry) }, ...history].slice(0, 15);
+    if (isNew || dirty) history = [{ version: entry.version, at: now, note: note.trim() || (isNew ? "First version" : ""), by: me?.username, snapshot: strip(entry) }, ...history].slice(0, 15);
     entry.history = history;
     const res = actions.saveBlock(entry, note.trim());
     setD(entry);
