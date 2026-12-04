@@ -1,15 +1,25 @@
 {
-  "name": "@infra-blocks/cli",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Command-line tool to search and add blocks to a project",
+  "name": "infra-blocks",
+  "version": "0.1.0",
+  "description": "Add production-ready code blocks to your project: npx infra-blocks add retry-backoff",
+  "license": "MIT",
+  "type": "module",
   "bin": {
-    "infra": "dist/index.js"
+    "infra-blocks": "bin/infra-blocks.js",
+    "ib": "bin/infra-blocks.js"
   },
   "files": [
-    "dist"
+    "bin",
+    "src"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "@infra-blocks/schema": "*"
-  }
+    "@infra-blocks/core": "^0.1.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": ["infra-blocks", "code-blocks", "snippets", "cli", "auth", "retry", "middleware"]
 }

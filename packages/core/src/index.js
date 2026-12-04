@@ -5,3 +5,4 @@ export { planBlock, barrelFor, resolveValues, pickLanguage, importLineFor, folde
 export { openWorkspace, add, remove, status, update, changedFiles } from "./workspace.js";
 export { exportsOf } from "./exports.js";
 export { resolveCode } from "./patch.js";
+export { doctor, fixBarrels } from "./doctor.js";

@@ -1,5 +1,5 @@
 {
-  "name": "infra-blocks",
+  "name": "infra-blocks-monorepo",
   "private": true,
   "description": "Production-ready code blocks library",
   "workspaces": [

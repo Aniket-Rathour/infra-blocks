@@ -1,6 +1,7 @@
 import { resolveCode } from "./patch.js";
 import { exportsOf, goPackageOf } from "./exports.js";
 import { join } from "./project.js";
+import { withImports } from "./imports.js";
 
 // Turning one block + one language + some option picks into files on disk.
 // Pure: no fs, no network. Node, VS Code and the browser all call this.
@@ -161,15 +162,16 @@ export function planBlock(block, opts = {}) {
   if (conflicts && conflicts.length) problems.push(conflicts.length + " option edit(s) on " + block.id + " overlap; the later one won. Check the code.");
 
   const goPkg = lang === "Go" ? goPackageOf(code) || goPackageOf((v.files || [])[0]?.code || "") || folder : "";
-  const shape = (c) => (lang === "Go" ? goize(c, goPkg) : c);
+  // a file as it must look on disk: package clause (Go) and the imports it uses
+  const shape = (c, path = "") => (/\.(go|py|ts|tsx|mts|js)$/.test(path) || !path ? withImports(lang, lang === "Go" ? goize(c, goPkg) : c) : c);
 
   const files = [];
   const main = v.filename;
-  files.push({ path: join(root, main), content: header(lang, block, values) + shape(code) + "\n", kind: "main" });
-  (v.files || []).forEach((f) => files.push({ path: join(root, f.path), content: shape(f.code) + "\n", kind: "file" }));
+  files.push({ path: join(root, main), content: header(lang, block, values) + shape(code, main) + "\n", kind: "main" });
+  (v.files || []).forEach((f) => files.push({ path: join(root, f.path), content: shape(f.code, f.path) + "\n", kind: "file" }));
   if (opts.tests !== false && v.tests && v.tests.trim()) {
     const t = join(dirOf(main), testName(baseName(main)));
-    files.push({ path: join(root, t), content: shape(v.tests) + "\n", kind: "test" });
+    files.push({ path: join(root, t), content: shape(v.tests, t) + "\n", kind: "test" });
   }
 
   // what this block gives the project
@@ -200,7 +202,9 @@ export function planBlock(block, opts = {}) {
 
   const entryOut = { id: block.id, version: block.version || "1.0.0", lang, folder, values, exports: names, types };
   const importLine = importLineFor(lang, entryOut, { dir, goModule: opts.goModule });
-  files.push({ path: join(root, "README.md"), content: readme(block, lang, values, main, names, importLine), kind: "readme" });
+  // a folder block may bring its own README; ours only fills the gap
+  if (!files.some((f) => f.path === join(root, "README.md")))
+    files.push({ path: join(root, "README.md"), content: readme(block, lang, values, main, names, importLine), kind: "readme" });
 
   return { ...entryOut, files, problems, importLine };
 }
