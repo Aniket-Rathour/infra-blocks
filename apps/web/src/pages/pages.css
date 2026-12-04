@@ -1879,114 +1879,131 @@ button.stat:hover {
   color: var(--text-3);
 }
 
-/* ---------- stacks: big rows with printed tiles ---------- */
+/* ---------- stacks: a bento of boards, each filled with printed tiles ---------- */
 
-.stk-head {
+.stk-top {
   display: grid;
-  gap: 18px;
-  padding-top: clamp(8px, 2vw, 24px);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px clamp(24px, 5vw, 80px);
   max-width: 1360px;
+  padding-top: clamp(4px, 1.5vw, 16px);
 }
 
-.stk-head h1 {
-  display: flex;
-  flex-direction: column;
-  font-size: clamp(3.4rem, 10vw, 10rem);
+.stk-top .hero-pill {
+  justify-self: start;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.stk-top h1 {
+  font-size: clamp(2.8rem, 7vw, 6.6rem);
   font-weight: 600;
-  line-height: 0.9;
+  line-height: 0.94;
   letter-spacing: -0.055em;
   color: var(--ink);
 }
 
-.stk-head h1 span:last-child {
-  padding-left: 0.5em;
-  font-size: 0.62em;
-  font-weight: 300;
-  line-height: 1.1;
-}
-
-.stk-head h1 i {
+.stk-top h1 i {
   font-family: var(--serif);
-  font-size: 1.15em;
   font-weight: 400;
   letter-spacing: -0.02em;
 }
 
 .stk-lede {
-  max-width: 44ch;
-  margin: 0;
+  max-width: 40ch;
+  margin: 0 0 8px;
+  font-size: 1.05rem;
   color: var(--text-2);
 }
 
-.stk-list {
-  margin-top: clamp(36px, 6vw, 80px);
-  border-bottom: 1px solid var(--ink);
+.stk-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(14px, 1.6vw, 24px);
+  margin-top: clamp(28px, 4vw, 56px);
 }
 
-.stk-row {
-  border-top: 1px solid var(--ink);
-}
-
-.stk-in {
+.stk-card {
   position: relative;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1.1fr) minmax(0, 1fr) 48px;
-  align-items: center;
-  gap: clamp(16px, 3vw, 48px);
-  padding: clamp(22px, 3vw, 44px) 0;
-  text-decoration: none;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  grid-column: span 4;
+  padding: clamp(18px, 2vw, 28px);
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px rgb(var(--ink-rgb) / 0.16),
+    0 24px 60px rgb(var(--ink-rgb) / 0.07);
+  transition: box-shadow 0.4s var(--ease), transform 0.4s var(--ease);
+}
+
+.stk-card.w7 {
+  grid-column: span 7;
+}
+
+.stk-card.w5 {
+  grid-column: span 5;
+}
+
+/* a wide card puts the words on the left and the tiles on the right */
+.stk-card.w7 {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: stretch;
+  gap: clamp(18px, 3vw, 40px);
+}
+
+.stk-card:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 1px var(--ink),
+    0 36px 80px rgb(var(--ink-rgb) / 0.14);
+}
+
+.stk-words {
+  display: grid;
+  align-content: start;
+  gap: 10px;
   color: var(--ink);
+  text-decoration: none;
 }
 
 .stk-n {
-  align-self: start;
-  padding-top: 0.7em;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
   color: var(--muted);
 }
 
-.stk-copy {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-
-.stk-title {
-  font-family: "Anton", "Inter Tight", sans-serif;
-  font-size: clamp(2.6rem, 6.4vw, 6.4rem);
+.stk-name {
+  font-size: clamp(1.7rem, 2.6vw, 2.5rem);
+  font-weight: 600;
   line-height: 1;
-  text-transform: uppercase;
-  color: transparent;
-  -webkit-text-stroke: 1.4px var(--ink);
-  transition: color 0.45s var(--ease), letter-spacing 0.45s var(--ease);
-}
-
-.stk-in:hover .stk-title,
-.stk-in:focus-visible .stk-title {
-  color: var(--ink);
-  letter-spacing: 0.02em;
+  letter-spacing: -0.04em;
 }
 
 .stk-tag {
+  margin: 0;
   max-width: 34ch;
-  font-size: clamp(1rem, 1.4vw, 1.25rem);
-  line-height: 1.35;
+  font-size: 0.98rem;
+  line-height: 1.4;
   color: var(--text-2);
 }
 
 .stk-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
+  margin-top: 4px;
 }
 
 .stk-meta b,
 .stk-meta i {
-  padding: 4px 11px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-style: normal;
   font-weight: 500;
   box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.3);
@@ -1998,13 +2015,20 @@ button.stat:hover {
   box-shadow: none;
 }
 
-/* the blocks of the stack, as printed tiles that slide in */
+.stk-right {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* the blocks of the stack, printed tiles that pack a clean rectangle and slide in */
 .stk-board {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: clamp(54px, 6.4vw, 92px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: clamp(64px, 6.2vw, 96px);
   grid-auto-flow: dense;
   gap: 8px;
+  text-decoration: none;
 }
 
 .stk-tile {
@@ -2012,20 +2036,24 @@ button.stat:hover {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 9px 11px;
+  padding: 10px 12px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 14px;
   font-style: normal;
   color: var(--ink);
-  background-size: 200px 200px;
+  background-size: 220px 220px;
   opacity: 0;
-  transform: translate(calc(var(--k) * 14px - 30px), 40px) rotate(calc(var(--k) * 2deg - 4deg)) scale(0.94);
+  transform: translate(calc(var(--k) * 12px - 24px), 36px) rotate(calc(var(--k) * 2deg - 4deg)) scale(0.94);
   transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.5s ease, box-shadow 0.35s var(--ease);
   transition-delay: calc(var(--k) * 90ms);
   box-shadow: 0 8px 18px rgb(var(--ink-rgb) / 0.1);
 }
 
-.stk-row.in .stk-tile {
+.stk-tile.face-ink {
+  color: var(--paper);
+}
+
+.stk-card.in .stk-tile {
   opacity: 1;
   transform: none;
 }
@@ -2037,57 +2065,73 @@ button.stat:hover {
 }
 
 .stk-tile b {
-  font-size: clamp(0.72rem, 1vw, 0.92rem);
+  font-size: clamp(0.76rem, 1vw, 0.95rem);
   font-weight: 500;
   line-height: 1.15;
 }
 
-.stk-in:hover .stk-tile {
-  transition-delay: calc(var(--k) * 40ms);
-  transform: translateY(-5px);
-  box-shadow: 0 16px 30px rgb(var(--ink-rgb) / 0.18);
+.stk-card:hover .stk-tile {
+  transition-delay: calc(var(--k) * 35ms);
+  transform: translateY(-4px);
+  box-shadow: 0 14px 26px rgb(var(--ink-rgb) / 0.18);
 }
 
-.stk-in:hover .stk-tile:nth-child(even) {
-  transform: translateY(-9px) rotate(-1deg);
+.stk-card:hover .stk-tile:nth-child(even) {
+  transform: translateY(-7px) rotate(-1deg);
+}
+
+.stk-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stk-foot .cmd {
+  flex: 1;
+  min-width: 0;
 }
 
 .stk-go {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--ink);
   border-radius: 50%;
-  font-size: 1.1rem;
+  color: var(--ink);
+  text-decoration: none;
   transition: background 0.3s var(--ease), color 0.3s var(--ease), transform 0.4s var(--ease);
 }
 
-.stk-in:hover .stk-go {
+.stk-card:hover .stk-go {
   background: var(--ink);
   color: var(--paper);
   transform: rotate(45deg);
 }
 
-@media (max-width: 900px) {
-  .stk-in {
-    grid-template-columns: minmax(0, 1fr) 40px;
+@media (max-width: 1000px) {
+  .stk-card,
+  .stk-card.w7,
+  .stk-card.w5 {
+    grid-column: span 12;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .stk-n {
-    display: none;
+  .stk-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1001px) and (max-width: 1250px) {
+  .stk-card {
+    grid-column: span 6;
   }
 
-  .stk-board {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .stk-go {
-    grid-column: 2;
-    grid-row: 1;
-    width: 40px;
-    height: 40px;
+  .stk-card.w7,
+  .stk-card.w5 {
+    grid-column: span 6;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2099,10 +2143,39 @@ button.stat:hover {
   }
 }
 
-.stk-head .hero-pill {
-  justify-self: start;
+.stk-right {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.stk-tile.face-ink {
-  color: var(--paper);
+/* the wide card has more room, so its tiles are taller */
+.stk-card.w7 .stk-board {
+  grid-auto-rows: clamp(82px, 8.6vw, 132px);
+}
+
+.stk-card.w7 .stk-words {
+  align-content: space-between;
+}
+
+.stk-card.w7 .stk-right {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.stk-card.w7 .stk-board {
+  grid-auto-rows: minmax(82px, 1fr);
+}
+
+.stk-foot .cmd {
+  padding-left: 12px;
+  font-size: 0.7rem;
+}
+
+.stk-card:not(.w7) .stk-go {
+  display: none;
+}
+
+@media (min-width: 1251px) {
+  .stk-card.w7 {
+    align-content: stretch;
+    grid-template-rows: minmax(0, 1fr);
+  }
 }

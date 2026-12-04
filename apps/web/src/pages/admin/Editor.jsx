@@ -36,7 +36,7 @@ const when = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", 
 
 const tabSize = (lang) => (lang === "Go" ? "\t" : lang === "Python" || lang === "Rust" || lang === "Kotlin" || lang === "Swift" || lang === "Java" || lang === "C#" ? "    " : "  ");
 
-function Field({ label, hint, children, wide }) {
+export function Field({ label, hint, children, wide }) {
   return (
     <label className={"field" + (wide ? " wide" : "")}>
       <span>{label}</span>
@@ -50,7 +50,7 @@ function Field({ label, hint, children, wide }) {
 
 // An id the author can type freely: it commits as soon as it is valid, may be
 // emptied while retyping, and snaps back to the last good value on blur.
-function IdInput({ value, onCommit, taken, className, ...rest }) {
+export function IdInput({ value, onCommit, taken, className, ...rest }) {
   const [text, setText] = useState(value);
   const ref = useRef(null);
   useEffect(() => {
@@ -74,7 +74,7 @@ function IdInput({ value, onCommit, taken, className, ...rest }) {
 }
 
 // A text box that suggests what the site already uses (categories, tags).
-function Combo({ value, onChange, options, placeholder }) {
+export function Combo({ value, onChange, options, placeholder }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(false);
   const q = value.trim().toLowerCase();
@@ -136,7 +136,7 @@ function Combo({ value, onChange, options, placeholder }) {
 }
 
 // Tags as chips. Type and press Enter or comma, or pick from the tags already on the site.
-function TagInput({ tags, onChange, options }) {
+export function TagInput({ tags, onChange, options }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const clean = (t) => t.trim().toLowerCase().replace(/\s+/g, "-");

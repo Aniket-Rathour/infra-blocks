@@ -37,46 +37,58 @@ function zipStack(stack, blocks, lang) {
   toast("Downloaded " + stack.id + ".zip", { sub: files.length + " files · " + lang, icon: "↓" });
 }
 
-// Each stack as a row: a big title, and its blocks laid out as printed tiles that
-// slide into place when the row comes into view.
+// Each stack is a board of printed tiles (one per block) that pack a clean
+// rectangle, with a command to take the lot.
 const SURFACE = ["ink", "glass", "paper", "rule", "dots"];
 const TEX = { ink: "stone", glass: "glass", paper: "news", rule: "chart", dots: "crumpled" };
-const SIZES = [[2, 1], [1, 1], [1, 1], [1, 2], [1, 1], [2, 1]];
+const WIDTHS = ["w7", "w5", "", "", ""];
 
-function StackRow({ s, blocks, n, tex }) {
-  const ref = useReveal(0.2);
+// widths of the tiles in a two-column board, always adding up to whole rows
+function spans(n) {
+  const out = Array(n).fill(1);
+  if (n > 0) out[0] = 2;
+  if ((n - 1) % 2 === 1 && n > 2) out[n - 1] = 2;
+  if (n === 2) return [2, 2];
+  return out;
+}
+
+function StackCard({ s, blocks, n, tex }) {
+  const ref = useReveal(0.15);
   const list = s.blocks.map((id) => blocks.find((b) => b.id === id)).filter(Boolean);
   const langs = ["TypeScript", "Go", "Python"].filter((l) => list.every((b) => b.languages.includes(l)));
+  const w = spans(list.length);
+  const to = "/stacks/" + s.id;
   return (
-    <article className="stk-row reveal" ref={ref} style={tex}>
-      <Link to={"/stacks/" + s.id} className="stk-in" aria-label={s.title + ": " + list.length + " blocks"}>
-        <span className="stk-n mono">{String(n + 1).padStart(2, "0")}</span>
-        <span className="stk-copy">
-          <span className="stk-title">{s.title}</span>
-          <span className="stk-tag">{s.tagline}</span>
-          <span className="stk-meta">
-            <b>{list.length} blocks</b>
-            {langs.map((l) => (
-              <i key={l}>{l}</i>
-            ))}
-          </span>
+    <article className={"stk-card reveal " + WIDTHS[n % WIDTHS.length]} ref={ref} style={tex}>
+      <Link to={to} className="stk-words" aria-label={s.title}>
+        <span className="stk-n mono">{String(n + 1).padStart(2, "0")} · {list.length} blocks</span>
+        <span className="stk-name">{s.title}</span>
+        <span className="stk-tag">{s.tagline}</span>
+        <span className="stk-meta">
+          {langs.map((l) => (
+            <i key={l}>{l}</i>
+          ))}
         </span>
-        <span className="stk-board" aria-hidden="true">
+      </Link>
+      <div className="stk-right">
+        <Link to={to} className="stk-board" aria-hidden="true" tabIndex={-1}>
           {list.map((b, k) => {
-            const [w, h] = SIZES[k % SIZES.length];
             const kind = SURFACE[(n + k) % SURFACE.length];
             return (
-              <i key={b.id} className={"stk-tile face-" + kind} style={{ gridColumn: "span " + w, gridRow: "span " + h, "--k": k }}>
+              <i key={b.id} className={"stk-tile face-" + kind} style={{ gridColumn: "span " + w[k], "--k": k }}>
                 <small className="mono">{String(k + 1).padStart(2, "0")}</small>
                 <b>{b.title}</b>
               </i>
             );
           })}
-        </span>
-        <span className="stk-go" aria-hidden="true">
-          ↗
-        </span>
-      </Link>
+        </Link>
+        <div className="stk-foot">
+          <Command text={stackCommand(s)} />
+          <Link to={to} className="stk-go" aria-label={"Open " + s.title}>
+            ↗
+          </Link>
+        </div>
+      </div>
     </article>
   );
 }
@@ -101,21 +113,18 @@ export default function Stacks({ id }) {
   }
   return (
     <Page className="stacks">
-      <header className="stk-head">
+      <header className="stk-top">
         <p className="hero-pill">
           <i aria-hidden="true" /> <b>{live.length}</b> stacks, one command each
         </p>
         <h1>
-          <span>Blocks that</span>
-          <span>
-            belong <i>together.</i>
-          </span>
+          Blocks that <i>belong together.</i>
         </h1>
         <p className="stk-lede">Each stack is a few blocks that solve one bigger job. Add them all with one command, or take the lot as a zip.</p>
       </header>
-      <div className="stk-list" role="list">
+      <div className="stk-bento">
         {live.map((s, n) => (
-          <StackRow key={s.id} s={s} blocks={blocks} n={n} tex={tex} />
+          <StackCard key={s.id} s={s} blocks={blocks} n={n} tex={tex} />
         ))}
       </div>
     </Page>
