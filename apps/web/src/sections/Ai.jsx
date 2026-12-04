@@ -142,7 +142,7 @@ export function ClaudeDemo({ run }) {
           {stage === 3 && <div className="dim"><CodeLines code={LOGIN_BEFORE} /></div>}
           {stage === 4 && (
             <div className="reveal-lines">
-              <CodeLines code={bucket.code} animate />
+              <CodeLines code={bucket.code} max={15} animate />
             </div>
           )}
           {stage >= 5 && <CodeLines code={LOGIN_AFTER} />}

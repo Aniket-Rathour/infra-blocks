@@ -307,6 +307,7 @@
 }
 
 .ai-win .code {
+  max-height: 22em;
   padding: 14px 0;
   font-size: 0.7rem;
   line-height: 1.8;
