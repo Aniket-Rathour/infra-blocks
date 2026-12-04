@@ -96,26 +96,6 @@
   color: var(--text-1);
 }
 
-.t-k {
-  color: var(--t-k, var(--ink));
-  font-weight: 600;
-}
-
-.t-s {
-  color: var(--t-s, var(--text-2));
-}
-
-.t-c {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.t-n {
-  color: var(--t-n, var(--ink));
-  text-decoration: underline dotted rgb(var(--ink-rgb) / 0.4);
-  text-underline-offset: 3px;
-}
-
 .cw-foot {
   display: flex;
   flex-wrap: wrap;

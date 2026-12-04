@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { variantOf } from "../data/blocks.js";
-import { CodeLines } from "../lib/highlight.jsx";
+import { CodeLines, langOf } from "../lib/highlight.jsx";
 import { entriesOf, fileCountOf, isFolder, listing, styleOf } from "../lib/files.js";
 import { goBlock } from "../lib/route.jsx";
 import { SaveButton } from "./Page.jsx";
@@ -67,7 +67,7 @@ export default function BlockCard({ block, lang, index = 0 }) {
         </div>
       ) : (
         <div className="bc-code mono" aria-hidden="true" key={l}>
-          <CodeLines code={v.code} max={9} />
+          <CodeLines code={v.code} max={9} lang={langOf(v.filename)} />
         </div>
       )}
       <div className="bc-foot">

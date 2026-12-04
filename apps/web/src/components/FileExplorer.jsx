@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CodeLines } from "../lib/highlight.jsx";
+import { CodeLines, langOf } from "../lib/highlight.jsx";
 import { copyText, downloadBlob, downloadText, useFlash } from "../lib/dom.js";
 import { track } from "../lib/analytics.js";
 import { baseName, countFiles, flatFiles, linesOf, styleOf, treeOf } from "../lib/files.js";
@@ -310,7 +310,7 @@ export default function FileExplorer({ id, entries, main, added, customized, onE
             </div>
           ) : (
             <div className="code-view anim fx-code mono" key={cur.path} tabIndex={0} data-lenis-prevent>
-              {cur.kind === "main" && !cur.edited ? <MorphCode code={cur.code} added={added} /> : <CodeLines code={cur.code} animate />}
+              {cur.kind === "main" && !cur.edited ? <MorphCode code={cur.code} added={added} /> : <CodeLines code={cur.code} animate lang={langOf(cur.path)} />}
             </div>
           )}
         </section>

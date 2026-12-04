@@ -50,9 +50,6 @@ html[data-theme="dark"] {
   --glass-rgb: 28 29 35;
   --hi-rgb: 120 124 138;
   --glow: rgba(230, 184, 74, 0.14);
-  --t-k: #a9b8ff;
-  --t-s: #9fd6a8;
-  --t-n: #e9b872;
   color-scheme: dark;
 }
 

@@ -1,4 +1,4 @@
-import { CodeLines } from "../lib/highlight.jsx";
+import { CodeLines, langOf } from "../lib/highlight.jsx";
 import { copyText, downloadText, useFlash } from "../lib/dom.js";
 import { actions } from "../lib/store.js";
 import { track } from "../lib/analytics.js";
@@ -48,7 +48,7 @@ export default function CodeWindow({ block, max = 12, wm, className = "" }) {
   return (
     <MacWindow id={block.id} wm={wm} title={block.filename} className={"cw mac win " + className}>
       <div className="cw-code mono" tabIndex={0}>
-        <CodeLines code={block.code} max={max} animate />
+        <CodeLines code={block.code} max={max} animate lang={langOf(block.filename)} />
       </div>
       <div className="cw-foot">
         <div className="cw-meta">

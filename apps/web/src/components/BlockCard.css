@@ -179,12 +179,6 @@
 }
 
 /* code colours for the dark preview */
-.bc-code .t-c { color: #6f7580; font-style: italic; }
-.bc-code .t-s { color: #9fd6a8; }
-.bc-code .t-n { color: #e9b872; }
-.bc-code .t-k { color: #a9b8ff; }
-.bc-code .t-i { color: #d9dbe0; }
-.bc-code .t-p { color: #9ea3ad; }
 
 /* a folder card shows its tree instead of code */
 .bc-tree {

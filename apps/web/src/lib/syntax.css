@@ -1,0 +1,115 @@
+/* Syntax colours, taken from VS Code: Light+ on light pages, Dark+ on dark ones. */
+
+:root {
+  --c-kw: #0000ff;
+  --c-ctl: #af00db;
+  --c-str: #a31515;
+  --c-com: #008000;
+  --c-num: #098658;
+  --c-type: #267f99;
+  --c-fn: #795e26;
+  --c-var: #001080;
+  --c-const: #0070c1;
+  --c-pun: #3b3b3b;
+}
+
+html[data-theme="dark"],
+.mac-dark,
+.ai-win,
+.bc-code,
+.ce-pre,
+.dark-code {
+  --c-kw: #569cd6;
+  --c-ctl: #c586c0;
+  --c-str: #ce9178;
+  --c-com: #6a9955;
+  --c-num: #b5cea8;
+  --c-type: #4ec9b0;
+  --c-fn: #dcdcaa;
+  --c-var: #9cdcfe;
+  --c-const: #4fc1ff;
+  --c-pun: #d4d4d4;
+}
+
+.t-k { color: var(--c-kw); }
+.t-kc { color: var(--c-ctl); }
+.t-s { color: var(--c-str); }
+.t-c { color: var(--c-com); font-style: normal; }
+.t-n { color: var(--c-num); }
+.t-t { color: var(--c-type); }
+.t-f { color: var(--c-fn); }
+.t-co { color: var(--c-const); }
+.t-i { color: var(--c-var); }
+.t-p { color: var(--c-pun); }
+
+/* ---------- easier to read ----------
+   A little larger, no ligatures (-> and => stay as typed), a stronger weight
+   on light pages, darker line numbers and a solid page behind the code. */
+
+body .fx-code,
+body .code-view,
+body .cw-code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  -webkit-font-smoothing: auto;
+  letter-spacing: 0;
+}
+
+body .fx-code,
+body .code-view {
+  font-size: 0.86rem;
+  line-height: 1.7;
+}
+
+body .cw-code {
+  font-size: 0.78rem;
+  line-height: 1.75;
+}
+
+body .fx-code .tx,
+body .code-view .tx,
+body .cw-code .tx {
+  font-weight: 500;
+}
+
+body .fx-code .no,
+body .code-view .no,
+body .cw-code .no {
+  width: 40px;
+  color: #7c8087;
+  font-weight: 400;
+}
+
+body .code-view {
+  background: #fdfdfc;
+}
+
+html[data-theme="dark"] body .code-view {
+  background: rgb(var(--glass-rgb) / 0.55);
+}
+
+html[data-theme="dark"] body .fx-code .tx,
+html[data-theme="dark"] body .code-view .tx,
+html[data-theme="dark"] body .cw-code .tx,
+.ai-win .tx,
+.bc-code .tx {
+  font-weight: 400;
+}
+
+html[data-theme="dark"] body .fx-code .no,
+html[data-theme="dark"] body .code-view .no,
+html[data-theme="dark"] body .cw-code .no {
+  color: #6b7078;
+}
+
+/* the line under the cursor in the explorer reads more clearly */
+body .fx-code .ln:hover,
+body .code-view .ln:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+/* the stronger Light+ shades that hold up on a white page */
+:root {
+  --c-pun: #1f1f1f;
+  --c-com: #12701b;
+}
