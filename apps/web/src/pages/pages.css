@@ -232,7 +232,16 @@
   position: sticky;
   top: 100px;
   display: grid;
+  align-content: start;
   gap: 24px;
+  max-height: calc(100svh - 124px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.docs-layout {
+  min-height: calc(100svh - 140px);
 }
 
 .docs-group h3 {

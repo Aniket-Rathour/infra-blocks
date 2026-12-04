@@ -85,9 +85,11 @@ export default function MacWindow({ id, wm, title, className = "", children }) {
 // The strip of minimised and closed windows. Click one to bring it back.
 export function WindowTray({ wm, labels }) {
   const away = wm.away();
+  // nothing is minimised: nothing to show (a hint here was only noise)
+  if (!away.length) return null;
   return (
-    <div className={"tray mac" + (away.length ? " has" : "")} aria-live="polite">
-      <span className="tray-label mono">{away.length ? "Minimised" : "Drag, minimise or close any window"}</span>
+    <div className="tray mac has" aria-live="polite">
+      <span className="tray-label mono">Minimised</span>
       {away.map((a) => (
         <button key={a.id} className={"tray-chip mono" + (a.closed ? " closed" : "")} onClick={() => wm.restore(a.id)}>
           <i />

@@ -541,11 +541,11 @@ button.card:hover {
   gap: 24px;
   max-width: 1360px;
   margin: 0 auto;
-  padding: clamp(50px, 7vw, 90px) 0 10px;
+  padding: clamp(36px, 4vw, 56px) 0 6px;
 }
 
 .page-foot .pf-cta h2 {
-  font-size: clamp(2rem, 5vw, 4rem);
+  font-size: clamp(1.5rem, 2.8vw, 2.3rem);
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.04em;

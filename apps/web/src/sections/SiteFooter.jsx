@@ -209,13 +209,14 @@ export default function SiteFooter() {
 
 // Big category links, the link columns and a newsletter box. Shared by the
 // landing page and every inner page.
-export function FooterLinks() {
+export function FooterLinks({ compact = false }) {
   const top = useReveal(0.2);
   const subscribed = useStore((s) => s.newsletter);
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
   return (
     <div className="sf-inner">
+      {!compact && (
       <nav className="sf-big reveal" ref={top} aria-label="Block categories">
         {CATS.map((c, i) => (
           <button key={c} onClick={() => goBrowse("", c)}>
@@ -225,6 +226,7 @@ export function FooterLinks() {
           </button>
         ))}
       </nav>
+      )}
 
       <div className="sf-small">
         {COLUMNS.map((col) => (

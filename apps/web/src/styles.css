@@ -80,7 +80,7 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip; /* not hidden: hidden would turn the body into a scroll box and break position: sticky */
 }
 
 h1,

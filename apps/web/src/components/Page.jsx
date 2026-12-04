@@ -63,7 +63,7 @@ export function PageFooter({ cta = true }) {
           </button>
         </div>
       )}
-      <FooterLinks />
+      <FooterLinks compact />
     </footer>
   );
 }
