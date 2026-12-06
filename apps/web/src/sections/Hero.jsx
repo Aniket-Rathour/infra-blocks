@@ -56,8 +56,6 @@ const Icon = ({ name, size = 22 }) => (
 
 // The loop that plays until someone touches the board: wait, drop five, run
 // the tests, hold, lift them out, again.
-const STEP = 640;
-const HOLD = 4200;
 
 // ---- small hooks ---------------------------------------------------------
 
