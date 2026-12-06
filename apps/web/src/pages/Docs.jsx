@@ -55,6 +55,7 @@ export default function Docs({ section }) {
   const [dims, setDims] = useState({ h: [], viewH: 600 });
   const [current, setCurrent] = useState(Math.max(0, DOCS.findIndex((d) => d.id === wanted)));
   const pending = useRef(wanted);
+  const currentRef = useRef(current); // read inside the frame loop, so it lives above it
 
   // how tall each page is, and how tall the window for reading is
   useLayoutEffect(() => {
@@ -156,7 +157,6 @@ export default function Docs({ section }) {
       window.history.replaceState(null, "", "/docs/" + DOCS[now].id);
     }
   });
-  const currentRef = useRef(current);
 
   // arrive on a page, or follow a link to another one
   useEffect(() => {
